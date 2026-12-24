@@ -64,7 +64,7 @@ Eve đọc lời họp ngay sau khi xác nhận người nói, dùng Model cho v
 | **Tóm tắt**, **Quyết định**, **Còn để ngỏ** | Bấm **Sửa** để sửa cả khối, mỗi dòng là một ý. Bấm giờ bên cạnh để nghe lại chỗ Eve dựa vào |
 | **Việc cần làm** | Mỗi việc có nội dung, người làm, hạn, câu nói làm căn cứ. Bỏ dấu chọn thì không giao; bấm **X** để bỏ hẳn, **Hoàn tác** để lấy lại |
 | **Thiếu người** | Lời họp không nói rõ ai làm. Chọn người, hoặc **Thêm người vào danh bạ**. Còn việc được chọn mà thiếu người thì chưa duyệt được |
-| Hạn | Eve chỉ điền khi tính được ngày từ lời nói ("mai", "thứ Sáu tuần tới", "mười lăm tháng một"); ngày âm lịch thì để trống. Lời họp nêu nhiều hạn khác nhau, kể cả khi có hạn không tính được ngày ("sau Tết"), thì Eve không tự điền: chọn một |
+| Hạn | Eve chỉ điền khi tính được ngày từ lời nói ("mai", "thứ Sáu tuần tới", "mười lăm tháng một"); ngày âm lịch, ngày đã qua hoặc câu nêu hai mốc ("mai hoặc mốt") thì để trống. Lời họp nêu nhiều hạn khác nhau, kể cả khi có hạn không tính được ngày ("sau Tết"), thì Eve không tự điền: chọn một |
 | **Việc nhỏ được nhắc tới** | Việc vặt, để sẵn không chọn |
 | **Có thể trùng với việc ở trên** | Để sẵn không chọn; xem lại rồi quyết định |
 | **Thêm việc** | Thêm việc Eve chưa tìm thấy |

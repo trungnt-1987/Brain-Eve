@@ -479,35 +479,51 @@ _SPELT = (
     rf"(?:(?:{_ONE}) mươi(?: (?:{_ONE}))?|mười(?: (?:{_ONE}))?"
     rf"|(?:{_ONE}) (?:lăm|nhăm|mốt)|(?:{_ONE}))"
 )
+#: Of a day also the short "hai tám", "hăm lăm".
+_SPELT_IN_MONTH = rf"(?:(?:hai|ba|hăm|băm) (?:{_ONE.replace('|năm', '')})|{_SPELT})"
 _SPELT_MONTH = re.compile(rf"\btháng ({_SPELT})\b(?! lần| mươi| mười)")
 #: Of a day only where nothing else can follow: "mỗi ngày một lần" is none.
 _SPELT_DAY = re.compile(
-    rf"(?<=\bngày )({_SPELT})(?= tháng \d|$)|(?<=\bmùng )({_SPELT})\b|(?<=\bmồng )({_SPELT})\b"
-    rf"|(?<!thứ )\b({_SPELT})(?= tháng \d)"
+    rf"(?<=\bngày )(?!mốt\b)({_SPELT_IN_MONTH})(?= tháng \d|$)"
+    rf"|(?<=\bmùng )({_SPELT})\b|(?<=\bmồng )({_SPELT})\b"
+    rf"|(?<!thứ )\b({_SPELT_IN_MONTH})(?= tháng \d)"
 )
 _SPELT_COUNT = re.compile(rf"(?<!thứ )\b({_SPELT})(?= (?:ngày|tuần|tháng) (?:nữa|tới)\b)")
 _SPELT_WITHIN = re.compile(rf"(?<=\btrong )({_SPELT})(?= ngày\b)|(?<=\bvòng )({_SPELT})(?= ngày\b)")
 #: Another calendar: no date can be told from the words alone.
 _MOON = re.compile(r"\b(?:tết|âm|giêng|chạp|nhuận|rằm)\b")
-#: What is over is no deadline. Not the "tuần trước" in "trong tuần, trước thứ sáu".
-_PAST = re.compile(
-    r"\bhôm (?:qua|kia|trước)\b|\bnăm ngoái\b|\b(?:tuần|tháng|năm) (?:vừa )?(?:trước|rồi|qua)\b"
-    r"(?! (?:thứ|chủ|ngày|mùng|mồng|khi|lúc|cuối|\d))"
-)
-_NEXT_YEAR = re.compile(r"\bnăm (?:sau|tới)\b")
-_YEAR = re.compile(r"\bnăm (\d{4})\b")
-#: "thứ hai đầu tiên của tháng 3": which one is not told by the weekday.
-_MONTH = re.compile(r"\btháng \d")
+_YEARS = re.compile(r"\bnăm (?:(\d{4})|(sau|tới)|nay)\b")
 _COUNT = r"(\d{1,2})"
 #: Not the "2 tuần tới" in "thứ 2 tuần tới", nor the "5 tháng tới" in "ngày 5 tháng tới".
 _IN = re.compile(
-    rf"(?<!thứ )(?<!ngày )(?<!mùng )(?<!mồng )\b{_COUNT} (ngày|tuần|tháng) (?:nữa|tới)\b"
+    rf"(?:\b(?:trong|vòng|khoảng|sau) )*(?<!thứ )(?<!ngày )(?<!mùng )(?<!mồng )\b{_COUNT}"
+    r" (ngày|tuần|tháng) (?:nữa|tới|(?:(?:kể|tính) )?từ (?:hôm )?nay)\b"
     rf"|\btrong (?:vòng )?{_COUNT} ngày\b"
 )
 _DAY = re.compile(r"\b(?:ngày (?:mồng |mùng )?|mồng |mùng )(\d{1,2})\b(?: (tháng(?: \w+)?))?")
 _WEEKDAY = re.compile(r"\b(?:thứ (hai|ba|tư|năm|sáu|bảy|bẩy|[2-7])|(chủ nhật))\b")
-_NEXT_WEEK = re.compile(r"\btuần (?:sau|tới)\b( nữa)?")
+_WEEK = re.compile(r"\b(?:(?:trong|đầu|cuối) )?tuần (?:(này)|(?:sau|tới)( nữa)?)\b|\btrong tuần\b")
 _MONTH_END = re.compile(r"\bcuối tháng(?: (\d{1,2}|này|sau|tới))?\b")
+_YEAR_END = re.compile(r"\bcuối năm(?: (?:(\d{4})|(sau|tới)|nay))?\b")
+_THIS_MONTH = re.compile(r"\btrong tháng(?: này)?\b(?! \w*\d)")
+#: The time of a day named elsewhere, and "từ nay đến ...".
+_WITHIN_DAY = re.compile(
+    rf"(?:\b(?:trước|lúc|khoảng|tầm|vào|đến) )*\b(?:\d{{1,2}}|{_SPELT}) ?(?:giờ|h)\b"
+    r"(?: ?(?:\d{1,2}|rưỡi)\b)?(?: phút)?(?: (?:sáng|trưa|chiều|tối)\b(?! (?:mai|nay)\b))?"
+    r"|\b\d{1,2}h\d{2}\b(?: (?:sáng|trưa|chiều|tối)\b(?! (?:mai|nay)\b))?"
+    r"|\b(?:đầu|cuối|hết|trong|nội) (?:giờ|ngày|buổi)\b(?! (?:\d|mai\b|kia\b|mốt\b|mùng\b|mồng\b))"
+    r"|(?<!kể )(?<!tính )\btừ (?:(?:hôm )?nay|(?:bây )?giờ)\b"
+)
+#: Said beside a date, these make it another one, two, or one that is over: "ngày 15 hoặc ngày
+#: 20", "thứ sáu rồi", "sau thứ sáu", "hai năm tháng một". ";" stands where the date was.
+_MORE = re.compile(
+    r"\b(?:ngày|tuần|tháng|năm|hôm|quý|mốt|nay|hoặc|hay|kể|sau|nữa|mỗi|chủ nhật)\b|\d"
+    r"|\bthứ (?:hai|ba|tư|năm|sáu|bảy|bẩy)\b|\b(?:sáng|trưa|chiều|tối) mai\b|\btừ ;"
+    r"|; (?:(?:này|vừa) )?(?:rồi|qua|trước|ngoái|kia)\b|\b(?:lần|đợt|vòng|đoạn|bước) ;"
+)
+_NUMBER_BEFORE = re.compile(rf"\b(?:{_ONE}|mười|mươi|hăm|băm|linh|lẻ) ;")
+#: A deadline further away was misheard.
+_FAR_YEARS = 20
 #: Words that hurry without another deadline: "càng sớm càng tốt", "gấp", "đúng hạn". All else that
 #: was said for a deadline is one: "sau Tết", "khi kế toán duyệt xong".
 _HURRY = re.compile(
@@ -521,7 +537,7 @@ _HOUR = re.compile(
 )
 _SPAN = re.compile(r"(?:(?:trong|nội|hết) )*(tuần|tháng) (này|sau|tới)")
 _NEAR = (
-    (re.compile(r"\b(?:hôm|sáng|trưa|chiều|tối) nay\b|\btrong ngày$"), 0),
+    (re.compile(r"\b(?:hôm|sáng|trưa|chiều|tối) nay\b"), 0),
     (re.compile(r"\b(?:ngày|sáng|trưa|chiều|tối) mai\b|^(?:trước |trong )?mai$"), 1),
     (re.compile(r"\bngày kia\b|\bngày mốt\b|^mốt$"), 2),
 )
@@ -580,8 +596,8 @@ def _number(words: str) -> int:
     """The number some words of ``_SPELT`` stand for."""
     tens, ones = 0, 0
     for word in words.split():
-        if word == "mười":
-            tens = 1
+        if word in ("mười", "hăm", "băm"):
+            tens = {"mười": 1, "hăm": 2, "băm": 3}[word]
         elif word == "mươi":
             tens, ones = ones, 0
         elif ones:  # "hai lăm"
@@ -602,6 +618,7 @@ def _figures(said: str) -> str:
     text = " ".join(unicodedata.normalize("NFC", said).casefold().split())
     text = _SPELT_MONTH.sub(of, text)
     text = _plain(text)
+    text = re.sub(r"\b(\d{1,2}/\d{1,2})/(\d{2})\b", r"\1/20\2", text)
     for pattern in (_SPELT_DAY, _SPELT_COUNT, _SPELT_WITHIN):
         text = pattern.sub(of, text)
     return text
@@ -609,72 +626,127 @@ def _figures(said: str) -> str:
 
 def due_date(said: str, day: date) -> date | None:
     """The date some words stand for in a meeting held on ``day``. None when they leave it
-    open ("tuần sau", "càng sớm càng tốt") or name two: the owner decides then."""
+    open ("tuần sau", "càng sớm càng tốt"), name two, or say more about the time than Eve
+    understands: the owner decides then. A wrong date is worse than none."""
     text = _figures(said)
-    if _MOON.search(text) or _PAST.search(text):
+    if _MOON.search(text):
         return None
-    later = 1 if _NEXT_YEAR.search(text) else 0
-    named_year = {int(y) for y in _YEAR.findall(text)}
+    bare = " ".join(_WITHIN_DAY.sub(" ", text).split())
+    if not bare:
+        return day if text == "trong ngày" else None
+    found, rest = _find_date(bare, day)
+    if found is None or not day <= found <= _add_months(day, 12 * _FAR_YEARS):
+        return None
+    # "ngày thứ sáu", "ngày 25/12"
+    rest = re.sub(r"\b(?:ngày )?(?:(?:mùng|mồng) )?;", ";", " ".join(rest.split()))
+    return None if _MORE.search(rest) else found
+
+
+def _find_date(text: str, day: date) -> tuple[date | None, str]:
+    """The one date in ``text``, and the text with ";" in its place."""
+    nothing = None, text
+    years = {m.groups() for m in _YEARS.finditer(text)}
+    if len(years) > 1:
+        return nothing
+    named, later = next(iter(years)) if years else (None, None)
+    year = int(named) if named else day.year + 1 if later else day.year if years else None
+
+    if m := _YEAR_END.search(text):
+        return date(year or day.year, 12, 31), _YEAR_END.sub(" ; ", text)
+    if m := _MONTH_END.search(text):
+        which, rest = m[1] or "này", _YEARS.sub(" ", _MONTH_END.sub(" ; ", text))
+        if which.isdigit():
+            month = int(which)
+            if not 1 <= month <= 12:
+                return nothing
+            year = year or day.year + (month < day.month)
+        else:
+            year, month = _month(day, 0 if which == "này" else 1)
+        return date(year, month, calendar.monthrange(year, month)[1]), rest
+
     full = {m.groups() for m in _FULL.finditer(text)}
-    if len(full) > 1 or len(named_year) > 1:
-        return None
-    if full:
-        d, month, year = next(iter(full))
-        if year:
-            return _dated(int(year), int(month), int(d))
-        if later:
-            return _dated(day.year + 1, int(month), int(d))
-        found = _dated(day.year, int(month), int(d))
-        if found is None or found >= day:
-            return found
-        return None if day - found <= _JUST_PASSED else _dated(day.year + 1, int(month), int(d))
+    days = set() if full else {m.groups() for m in _DAY.finditer(text)}
+    if len(full) > 1 or len(days) > 1:
+        return nothing
+    if full or days:
+        if full:
+            d, month_said, _ = next(iter(full))
+            rest = _YEARS.sub(" ", _FULL.sub(" ; ", text))
+            found = _in_year(int(d), int(month_said), _full_year(full) or year, day)
+        else:
+            d, which = next(iter(days))
+            rest = _DAY.sub(" ; ", text)
+            only = _THIS_MONTH.search(rest) is not None
+            rest = _THIS_MONTH.sub(" ", rest)
+            found = _in_month(int(d), "tháng này" if only else which, day)
+        rest = " ".join(rest.split())
+        if found is None or _NUMBER_BEFORE.search(_WEEKDAY.sub("", rest)):
+            return nothing  # "hai năm tháng một"
+        if weekday := _WEEKDAY.search(rest):  # "thứ sáu ngày 25": both have to be right
+            if found.weekday() != _weekday(weekday):
+                return nothing
+            rest = _WEEKDAY.sub(" ; ", rest, count=1)
+        return found, rest
+
     if m := _IN.search(text):
         n = int(m[1] or m[3])
         if m[2] == "tháng":
-            return _add_months(day, n)
-        return day + timedelta(days=n * (7 if m[2] == "tuần" else 1))
-    if m := _MONTH_END.search(text):
-        which = m[1] or "này"
-        if which.isdigit():
-            last = int(which)
-            if not 1 <= last <= 12:
-                return None
-            year = day.year + (last < day.month)
-            if named_year or later:
-                year = next(iter(named_year), day.year + 1)
-            month = last
+            found = _add_months(day, n)
         else:
-            year, month = _month(day, 0 if which == "này" else 1)
-        return date(year, month, calendar.monthrange(year, month)[1])
-    if "cuối năm" in text and not re.search(r"cuối năm (?:sau|tới)", text):
-        return date(day.year, 12, 31)
-    days = {m.groups() for m in _DAY.finditer(text)}
-    if len(days) > 1:
-        return None
-    if days:
-        in_month, which = next(iter(days))
-        if which not in (None, "tháng", "tháng này", "tháng sau", "tháng tới"):
-            return None  # "ngày 15 tháng đó"
-        year, month = _month(day, 1 if which in ("tháng sau", "tháng tới") else 0)
-        found = _dated(year, month, int(in_month))
-        if found is not None and found < day:
-            if which == "tháng này":
-                return None
-            found = _dated(*_month(day, 1), int(in_month))
-        return found
-    named = {m.groups() for m in _WEEKDAY.finditer(text)}
-    if len(named) > 1 or (named and _MONTH.search(text)):
-        return None
-    if named:
-        weekday, _ = next(iter(named))
-        wanted = _WEEKDAYS[weekday] if weekday else 6
-        monday = day - timedelta(days=day.weekday())
-        weeks = {14 if m[1] else 7 for m in _NEXT_WEEK.finditer(text)}
+            found = day + timedelta(days=n * (7 if m[2] == "tuần" else 1))
+        rest = " ".join(_IN.sub(" ; ", text, count=1).split())
+        return nothing if _NUMBER_BEFORE.search(rest) else (found, rest)  # "hai ba ngày nữa"
+
+    weekdays = {_weekday(m) for m in _WEEKDAY.finditer(text)}
+    if len(weekdays) > 1:
+        return nothing
+    if weekdays:
+        wanted = weekdays.pop()
+        weeks = {
+            2 if m[2] else 0 if m[1] or m[0] == "trong tuần" else 1 for m in _WEEK.finditer(text)
+        }
+        if len(weeks) > 1:
+            return nothing
         if weeks:
-            return monday + timedelta(days=weeks.pop() + wanted) if len(weeks) == 1 else None
-        # "Thứ tư" said on a Wednesday may be today or in a week.
-        return None if wanted == day.weekday() else day + timedelta((wanted - day.weekday()) % 7)
+            monday = day - timedelta(days=day.weekday())
+            found = monday + timedelta(weeks=weeks.pop(), days=wanted)
+        elif wanted == day.weekday():  # "thứ tư" said on a Wednesday: today or in a week?
+            return nothing
+        else:
+            found = day + timedelta((wanted - day.weekday()) % 7)
+        return found, _WEEK.sub(" ", _WEEKDAY.sub(" ; ", text))
+
     for pattern, ahead in _NEAR:
         if pattern.search(text):
-            return day + timedelta(days=ahead)
-    return None
+            return day + timedelta(days=ahead), pattern.sub(" ; ", text, count=1)
+    return nothing
+
+
+def _weekday(m: re.Match[str]) -> int:
+    return _WEEKDAYS[m[1]] if m[1] else 6
+
+
+def _full_year(full: set[tuple[str | None, ...]]) -> int | None:
+    year = next(iter(full))[2]
+    return int(year) if year else None
+
+
+def _in_year(d: int, month: int, year: int | None, day: date) -> date | None:
+    """ "20/1", of the next year when it is long over in this one."""
+    if year is not None:
+        return _dated(year, month, d)
+    found = _dated(day.year, month, d)
+    if found is None or found >= day:
+        return found
+    return None if day - found <= _JUST_PASSED else _dated(day.year + 1, month, d)
+
+
+def _in_month(d: int, which: str | None, day: date) -> date | None:
+    """ "ngày 15", "ngày 15 tháng sau"."""
+    if which not in (None, "tháng", "tháng này", "tháng sau", "tháng tới"):
+        return None  # "ngày 15 tháng đó"
+    year, month = _month(day, 1 if which in ("tháng sau", "tháng tới") else 0)
+    found = _dated(year, month, d)
+    if found is not None and found < day:
+        return None if which == "tháng này" else _dated(*_month(day, 1), d)
+    return found

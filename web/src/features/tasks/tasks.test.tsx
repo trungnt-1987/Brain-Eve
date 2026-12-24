@@ -369,6 +369,24 @@ describe('Nhiệm vụ, "Của tôi"', () => {
     expect(await screen.findByText('Cuộc họp đã xoá')).toBeInTheDocument();
   });
 
+  it('tells two people with one name apart on the board', async () => {
+    const given = (id: string, member_id: string) => ({ ...CARD, id, title: `Việc ${id}`, member_id, member_name: 'Lê Minh' });
+    api = routedFetch({
+      'GET /api/kanban': () => jsonResponse(200, { backlog: [given('k1', 'm1'), given('k2', 'm2'), given('k3', 'm9')], todo: [], doing: [], done: [] }),
+      'GET /api/kanban/done': () => jsonResponse(200, []),
+      'GET /api/jobs': () => jsonResponse(200, []),
+      'GET /api/projects': () => jsonResponse(200, []),
+      'GET /api/meeting-members': () =>
+        jsonResponse(200, [{ id: 'm1', name: 'Lê Minh', role: 'Kế toán' }, { id: 'm2', name: 'Lê Minh', role: 'Kỹ thuật' }]),
+    });
+    vi.stubGlobal('fetch', api.fn);
+    renderAt('/tasks');
+    expect(await screen.findByText('Người làm: Lê Minh (Kế toán)')).toBeInTheDocument();
+    expect(screen.getByText('Người làm: Lê Minh (Kỹ thuật)')).toBeInTheDocument();
+    // Left the directory: the name on the card is all there is.
+    expect(screen.getByText('Người làm: Lê Minh')).toBeInTheDocument();
+  });
+
   it('saves the title by itself 2 seconds after the last key', async () => {
     const user = setup();
     renderAt('/tasks?card=k1');

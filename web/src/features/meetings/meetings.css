@@ -70,8 +70,14 @@ a.mt-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; 
 .mt-project .mt-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-2); }
 .mt-project .mt-row > .mt-place, .mt-project .mt-row > .mt-go { display: none; }
 
+/* A long name of a project in a chip or a list. */
+.mt-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-field > select { overflow: hidden; overflow-wrap: anywhere; }
+:is(.mt-field, .mt-one) > select::picker-icon { flex: none; align-self: center; }
+
 /* ---- recording ---- */
-.mt-rec { display: grid; justify-items: center; gap: var(--sp-3h); padding: var(--sp-4) 0; text-align: center; }
+.mt-rec { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--sp-3h); padding: var(--sp-4) 0; text-align: center; }
+.mt-rec > * { min-width: 0; max-width: 100%; }
 .mt-rec h2 { overflow-wrap: anywhere; }
 .mt-live { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--err); font-weight: 600; }
 .mt-live > i { width: 10px; height: 10px; border-radius: 50%; background: currentColor; animation: mt-blink 1.4s ease-in-out infinite; }
@@ -320,10 +326,13 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-card { padding: var(--sp-3); gap: var(--sp-2h); }
   /* Everything that is pressed takes a finger: 44 px, with the space between two rows of chips. */
   html.phone-ui .mt-chips > button { min-height: 36px; }
-  html.phone-ui :is(.mt-ph, .sheet) :is(.mt-field, .field) > :is(input, select):not([type='file']) { height: 44px; }
+  html.phone-ui :is(.mt-ph, .sheet) :is(.mt-field, .field) > input:not([type='file']) { height: 44px; }
   html.phone-ui .mt-tasks > .ph-add input { height: 44px; }
+  /* A long name takes a second line where the browser wraps it (Chrome). */
+  html.phone-ui :is(.mt-ph, .sheet) :is(.mt-field, .field) > select { height: auto; min-height: 44px; padding-block: var(--sp-1h); overflow-wrap: anywhere; }
   .mt-ph .ph-tabs, .mt-ph .ph-tabs > button { height: 44px; }
-  .mt-lead > a { display: inline-block; margin-block: -14px; padding-block: 14px; }
+  /* Above the paragraph that follows, which would take the lower part of the touch. */
+  .mt-lead > a { position: relative; z-index: 1; display: inline-block; margin-block: -14px; padding-block: 14px; }
   .mt-ph .ph-chips > .ph-chip::after { height: 44px; }
   html.phone-ui .mt-places > button { min-height: 48px; }
 

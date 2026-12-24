@@ -36,6 +36,8 @@ _LOOP_LONG = 40
 _LOOP_LONGEST = 200
 #: Nobody says more words in a second; an answer with more is not read to its end.
 _WORDS_MOST = 10
+#: The service tells 8 people apart; voices past this many in one answer count as one.
+_VOICES_MOST = 20
 
 
 @dataclass(frozen=True)
@@ -103,6 +105,7 @@ def read_answer(payload: Any, offset: int, length: int) -> list[Turn]:
     left out: they would cover a stretch nobody heard.
     """
     turns: list[Turn] = []
+    voices: set[str] = set()
     room = length * _WORDS_MOST // 1_000 + 100
     candidates = payload.get("candidates") if isinstance(payload, dict) else None
     first = candidates[0] if isinstance(candidates, list) and candidates else None
@@ -126,7 +129,10 @@ def read_answer(payload: Any, offset: int, length: int) -> list[Turn]:
             room -= 1
             words.append(Word(offset + start, offset + max(start, end), text))
         if words:
-            turns.append(Turn(str(heard.get("speakerLabel") or ""), tuple(words)))
+            voice = clean(str(heard.get("speakerLabel") or ""))[:40]
+            if len(voices) < _VOICES_MOST:
+                voices.add(voice)
+            turns.append(Turn(voice if voice in voices else "", tuple(words)))
     return sorted(turns, key=lambda t: t.words[0].start)
 
 

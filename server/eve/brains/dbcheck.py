@@ -153,16 +153,70 @@ def check_schema(path: Path, work: Path) -> str:
     return revision
 
 
+def _ints(value: object) -> bool:
+    return isinstance(value, list) and all(type(one) is int for one in value)
+
+
+def _words(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(one, str) for one in value)
+
+
+def _paper(value: object) -> bool:
+    """What the owner filled in for the minutes: texts, and where two names were given."""
+    if not isinstance(value, dict):
+        return False
+    own = dict(value)
+    names = own.pop("names", {"at": {}})
+    if not isinstance(names, dict) or not isinstance(names.get("at"), dict):
+        return False
+    given, at = {k: v for k, v in names.items() if k != "at"}, names["at"]
+    return (
+        _words([*own.values(), *given.values()])
+        and str(own.get("auto", "")).isascii()
+        and at.keys() <= given.keys()
+        and all(place is None or isinstance(place, str) for place in at.values())
+    )
+
+
+def _people(value: object) -> bool:
+    return isinstance(value, list) and all(
+        isinstance(one, list) and len(one) == 2 and type(one[0]) is int and isinstance(one[1], str)
+        for one in value
+    )
+
+
+def _turns(value: object) -> bool:
+    return isinstance(value, list) and all(
+        isinstance(turn, list)
+        and len(turn) == 2
+        and isinstance(turn[0], str)
+        and isinstance(turn[1], list)
+        and all(
+            isinstance(word, list)
+            and len(word) == 3
+            and _ints(word[:2])
+            and isinstance(word[2], str)
+            for word in turn[1]
+        )
+        for turn in value
+    )
+
+
 #: JSON of the meetings, which Eve reads back without another look.
-_JSON = {
-    ("meetings", "minutes"): dict,
-    ("meeting_terms", "heard"): list,
-    ("meeting_steps", "people"): list,
-    ("meeting_chunks", "turns"): list,
-    ("meeting_notes", "lines"): list,
-    ("meeting_tasks", "lines"): list,
-    ("meeting_tasks", "due_other"): list,
+_JSON: dict[tuple[str, str], Callable[[object], bool]] = {
+    ("meetings", "minutes"): _paper,
+    ("meeting_terms", "heard"): _words,
+    ("meeting_steps", "people"): _people,
+    ("meeting_chunks", "turns"): _turns,
+    ("meeting_notes", "lines"): _ints,
+    ("meeting_tasks", "lines"): _ints,
+    ("meeting_tasks", "due_other"): _words,
 }
+#: The longest text Eve keeps where the column sets no limit, with room to spare: a page of a
+#: million letters without a space takes a PDF minutes.
+_LONGEST = {("meeting_notes", "text"): 2_000, ("meeting_lines", "text"): 20_000}
+#: What Eve takes out of every text, and a Word file cannot hold.
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
 
 
 def _check_meetings(con: sqlite3.Connection) -> None:
@@ -176,17 +230,17 @@ def _check_meetings(con: sqlite3.Connection) -> None:
         except ValueError:
             return False
 
-    def written(kind: type) -> Callable[[object], bool]:
+    def written(fits: Callable[[object], bool]) -> Callable[[object], bool]:
         def ok(value: object) -> bool:
             try:
-                return isinstance(value, str) and isinstance(json.loads(value), kind)
+                return isinstance(value, str) and fits(json.loads(value))
             except (ValueError, RecursionError):
                 return False
 
         return ok
 
     def marks(value: object) -> bool:
-        return written(list)(value) and all(
+        return written(lambda found: isinstance(found, list))(value) and all(
             isinstance(one, dict)
             and isinstance(one.get("at_ms"), int)
             and 0 <= one["at_ms"] <= 86_400_000
@@ -196,9 +250,20 @@ def _check_meetings(con: sqlite3.Connection) -> None:
 
     def due(value: object) -> bool:
         try:
-            return isinstance(value, str) and bool(date.fromisoformat(value))
+            # The years a task may have (eve.jobs.kanban).
+            return isinstance(value, str) and 1970 <= date.fromisoformat(value).year <= 9000
         except ValueError:
             return False
+
+    def text(most: int | None, *, plain: bool) -> Callable[[object], bool]:
+        def ok(value: object) -> bool:
+            return (
+                isinstance(value, str)
+                and (most is None or len(value) <= most)
+                and not (plain and _CONTROL.search(value))
+            )
+
+        return ok
 
     tables = con.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'meeting*'"
@@ -218,7 +283,11 @@ def _check_meetings(con: sqlite3.Connection) -> None:
             elif kind.startswith(("INT", "BOOL")):
                 ok = lambda value: isinstance(value, int)  # noqa: E731
             else:
-                ok = lambda value: isinstance(value, str)  # noqa: E731
+                size = re.search(r"\((\d+)\)", kind)
+                # SQLite keeps longer values than a column declares: only the absurd is refused.
+                most = 4 * int(size[1]) if size else _LONGEST.get((table, column))
+                # The words of the Model as they came (meeting_steps).
+                ok = text(most, plain=column != "answer")
             rows = con.execute(f'SELECT "{column}" FROM "{table}" WHERE "{column}" IS NOT NULL')  # noqa: S608
             if not all(ok(value) for (value,) in rows):
                 raise UnsafeDatabaseError(f"the Brain database holds a broken value in {table}")

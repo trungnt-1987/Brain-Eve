@@ -691,6 +691,15 @@ def test_times_and_amounts_no_sound_can_have() -> None:
     assert len(only.words) == 7_300  # ten in a second and some more
 
 
+def test_the_voices_of_an_answer_are_few_and_can_be_kept() -> None:
+    one = [("1s", "2s", "vâng")]
+    (turn,) = speech.read_answer(answer(("\ud83d", one)), 0, 5_000)
+    json.dumps(speech.dump([turn]), ensure_ascii=False).encode()  # as the database takes it
+    many = speech.read_answer(answer(*((f"spk:{k}", one) for k in range(500))), 0, 60_000)
+    assert len(many) == 500
+    assert len({t.voice for t in many}) == 21  # nobody's voice from the 21st on
+
+
 def spoken(text: str, voice: str = "a") -> list[Turn]:
     words = [Word(k * 500, k * 500 + 400, w) for k, w in enumerate(text.split())]
     return [Turn(voice, tuple(words))]

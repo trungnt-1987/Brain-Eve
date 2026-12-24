@@ -779,7 +779,14 @@ def test_directory(api: TestClient, state: AppState, owner_secret: str) -> None:
     assert api.patch(url, json={"project_ids": [], "role": "Kho"}).json()["project_ids"] == []
     api.post(f"/api/projects/{pid}/restore")
     assert {p["id"]: p["project_ids"] for p in api.get(PEOPLE).json()}[person["id"]] == [pid]
-    for bad in ({"name": " "}, {"name": "A", "email": "khong-phai-email"}):
+    # Copied from a web page: nobody sees the mark in it.
+    assert (
+        api.patch(url, json={"email": "a\u200bn@example.com"}).json()["email"] == "an@example.com"
+    )
+    for bad in (
+        {"name": " "},
+        *({"name": "A", "email": e} for e in ("khong-phai-email", "a@b..co", "a@b.co\x1b[31m")),
+    ):
         assert api.post(PEOPLE, json=bad).status_code == 422
     assert api.post(PEOPLE, json={"name": "A", "project_ids": ["f" * 32]}).status_code == 404
     assert api.delete(url).status_code == 204
@@ -826,6 +833,12 @@ def test_a_lost_network_in_the_middle_of_a_piece_is_no_error() -> None:
         "deleted_at = '9999-12-31 00:00:00'",
         "duration_ms = 'dài'",
         "title = x'00ff'",
+        "title = 'Họp' || char(0)",
+        "title = printf('%.*c', 5000, 'a')",
+        """minutes = '{"names":[1]}'""",
+        """minutes = '{"names":{"org":"Kho"}}'""",
+        """minutes = '{"names":{"at":{"org":null}}}'""",
+        """minutes = '{"auto":"BB-2026-12-20-²"}'""",
     ],
 )
 def test_a_brain_file_with_a_meeting_nobody_can_read_is_refused(
@@ -838,6 +851,51 @@ def test_a_brain_file_with_a_meeting_nobody_can_read_is_refused(
         con.execute(f"UPDATE meetings SET {change} WHERE id = ?", (mid,))  # noqa: S608
         with pytest.raises(dbcheck.UnsafeDatabaseError):
             dbcheck.check_values(con)
+        con.rollback()
+    con.close()
+
+
+@pytest.mark.parametrize(
+    ("row", "good", "bad"),
+    [
+        (
+            "meeting_notes (meeting_id, kind, position, text, edited, lines) "
+            "VALUES (?, 'point', 0, 'a', 0, ?)",
+            "[1, 2]",
+            '["x", null]',
+        ),
+        (
+            "meeting_terms (word, created_at, heard) SELECT 'Eve', created_at, ?2 "
+            "FROM meetings WHERE id = ?1",
+            '["i vờ"]',
+            '[1, {"a": 1}]',
+        ),
+        (
+            "meeting_chunks (meeting_id, depth, start_ms, end_ms, keep_start_ms, keep_end_ms, "
+            "state, attempts, turns) VALUES (?, 0, 0, 9, 0, 9, 'done', 0, ?)",
+            '[["1", [[0, 9, "vâng"]]]]',
+            '[["1", [[0, "9", "vâng"]]]]',
+        ),
+        (
+            'meeting_steps (meeting_id, kind, first, "end", state, attempts, waits, people) '
+            "VALUES (?, 'tasks', 0, 1, 'done', 0, 0, ?)",
+            '[[1, "Lan (PM)"]]',
+            '[["1", "Lan"]]',
+        ),
+    ],
+)
+def test_the_lists_in_a_brain_file_hold_what_eve_puts_there(
+    api: TestClient, state: AppState, row: str, good: str, bad: str
+) -> None:
+    mid = start(api)
+    with sqlite3.connect(state.paths.db_file) as con:
+        for value in (good, bad):
+            con.execute(f"INSERT INTO {row}", (mid, value))
+            if value == good:
+                dbcheck.check_values(con)
+                continue
+            with pytest.raises(dbcheck.UnsafeDatabaseError):
+                dbcheck.check_values(con)
         con.rollback()
     con.close()
 

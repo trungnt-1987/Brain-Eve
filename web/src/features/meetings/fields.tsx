@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { fromField, toField } from '../../ui/datetime';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
-import { KINDS, listMembers, type Meeting, type MeetingKind, type MeetingPatch, type Member, patchMeeting } from './api';
+import { KINDS, listMembers, type Meeting, type MeetingKind, type MeetingPatch, type Member, nameAmong, patchMeeting } from './api';
 import { meetingError, type Place } from './common';
 import { forgetDraft, hasDraft, useDraft } from './drafts';
 import { FormBox, MemberBox, Toggles } from './MemberBox';
@@ -136,7 +136,7 @@ export function PeopleField({
     <div className="mt-field" role="group" aria-label={t('meetings.new.people')}>
       <span>{t('meetings.new.people')}</span>
       {members?.length === 0 && <p className="muted small">{t('meetings.new.noPeople')}</p>}
-      <Toggles items={sorted} chosen={value} onChange={onChange} onAdd={() => setAdding(true)} />
+      <Toggles items={sorted.map((m) => ({ id: m.id, name: nameAmong(m, sorted) }))} chosen={value} onChange={onChange} onAdd={() => setAdding(true)} />
       {adding && (
         <MemberBox
           member={null}

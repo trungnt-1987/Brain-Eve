@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import unicodedata
 import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -35,7 +36,7 @@ MAX_MEMBERS = 500
 #: A Zalo account of the owner (:data:`eve.channels.zalo_personal.ACCOUNT_ID`), a person there.
 _ACCOUNT = re.compile(r"^[a-f0-9]{12}$")
 _FRIEND = re.compile(r"^[0-9]{1,40}$")
-_EMAIL = re.compile(r"^[^\s@<>\"',;]+@[^\s@<>\"',;]+\.[^\s@<>\"',;.]+$")
+_EMAIL = re.compile(r"^[^\s@<>\"',;]+@[^\s@<>\"',;.]+(?:\.[^\s@<>\"',;.]+)+$")
 
 
 class InvalidMemberError(EveError):
@@ -108,8 +109,9 @@ class MemberStore:
         return sorted(views, key=lambda m: (m.name.casefold(), m.id))
 
     def _contact(self, email: str, zalo: ZaloFriend | None) -> str | None:
-        email = email.strip()
-        if email and (len(email) > 254 or not _EMAIL.match(email)):
+        # A pasted address brings zero-width characters nobody sees; it could not be sent to.
+        email = "".join(ch for ch in email if unicodedata.category(ch) != "Cf").strip()
+        if email and (len(email) > 254 or not email.isprintable() or not _EMAIL.match(email)):
             raise InvalidMemberError("this is not an e-mail address", field="email")
         contact: dict[str, Any] = {"email": email} if email else {}
         if zalo is not None:

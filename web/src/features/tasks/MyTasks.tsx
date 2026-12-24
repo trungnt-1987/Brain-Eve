@@ -54,6 +54,7 @@ import {
 } from './api';
 import { CardDrawer } from './CardDrawer';
 import { CardFace } from './CardFace';
+import { useCardNames } from './cardPeople';
 import { allDayIso, dayKey, type Filter, FILTERS, matchesFilter, zoneOrDevice } from './dates';
 import { jobErrorMessage } from './errors';
 import { TaskRow } from './phone';
@@ -213,6 +214,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
     const seen = new Set(board.done.map((c) => c.id));
     return [...board.done, ...older.filter((c) => !seen.has(c.id))].filter(visible);
   }, [board.done, older, visible]);
+  const named = useCardNames([...all, ...doneAll]);
   const counts = useMemo(() => {
     const out = {} as Record<Filter, number>;
     for (const f of FILTERS) out[f] = f === 'done' ? doneAll.length : all.filter((c) => matchesFilter(c, f, now, timeZone)).length;
@@ -417,7 +419,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
 
   const face = (card: Card) => (
     <CardFace
-      card={card}
+      card={named(card)}
       now={now}
       timeZone={timeZone}
       project={!projectId && !project && card.project_id ? projects.get(card.project_id) : undefined}
@@ -492,7 +494,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
     const taskRow = (card: Card) => (
       <TaskRow
         key={card.id}
-        card={card}
+        card={named(card)}
         now={now}
         timeZone={timeZone}
         project={!projectId && !project && card.project_id ? projects.get(card.project_id)?.name : undefined}
@@ -779,7 +781,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
 
         {table && (
           <TaskTable
-            cards={filter === 'done' ? doneAll : COLUMNS.flatMap((c) => shownIn(c))}
+            cards={(filter === 'done' ? doneAll : COLUMNS.flatMap((c) => shownIn(c))).map(named)}
             now={now}
             timeZone={timeZone}
             projects={projects}

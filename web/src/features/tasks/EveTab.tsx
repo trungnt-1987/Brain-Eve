@@ -55,6 +55,7 @@ import {
   unskipJob,
 } from './api';
 import { CardFace } from './CardFace';
+import { useCardNames } from './cardPeople';
 import { clockText, zoneOrDevice } from './dates';
 import { jobErrorMessage } from './errors';
 import { JobDrawer } from './JobDrawer';
@@ -233,6 +234,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
     reload();
   }
 
+  const named = useCardNames(cards);
   const cardTitle = useMemo(() => new Map(cards.map((c) => [c.id, c.title])), [cards]);
   const time = (iso: string, zone?: string) => formatDateTime(iso, { ...currentOptions(), timeZone: zone ?? timeZone });
   const tr = (key: string, options?: Record<string, unknown>) => t(key, options ?? {});
@@ -559,7 +561,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
               timeZone={timeZone}
               onOpenCard={openCard}
               onOpenJob={(job) => setEditing({ job })}
-              renderCard={(card) => <TaskRow key={card.id} card={card} now={now} timeZone={timeZone} onOpen={() => openCard(card.id)} />}
+              renderCard={(card) => <TaskRow key={card.id} card={named(card)} now={now} timeZone={timeZone} onOpen={() => openCard(card.id)} />}
               phone
             />
           );
@@ -661,7 +663,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
             timeZone={timeZone}
             onOpenCard={openCard}
             onOpenJob={(job) => setEditing({ job })}
-            renderCard={(card) => <CardFace card={card} now={now} timeZone={timeZone} onOpen={() => openCard(card.id)} />}
+            renderCard={(card) => <CardFace card={named(card)} now={now} timeZone={timeZone} onOpen={() => openCard(card.id)} />}
           />
         ) : (
           <>

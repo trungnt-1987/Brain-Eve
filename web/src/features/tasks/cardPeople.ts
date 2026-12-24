@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Who a task was given to and the meeting it comes from (v0.1.30), for the drawer of a card.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { ApiError } from '../../api';
 import { getMeeting, listMembers, type Member, nameAmong } from '../meetings/api';
@@ -22,6 +22,32 @@ export function useMembers(): readonly Member[] {
     };
   }, []);
   return members;
+}
+
+/** Tasks as the lists show them: with what the person does where two have the same name. The
+ * directory is read only when somebody was given one of the tasks. */
+export function useCardNames(cards: readonly Card[]): (card: Card) => Card {
+  const [members, setMembers] = useState<readonly Member[]>([]);
+  const people = [...new Set(cards.map((c) => c.member_id).filter(Boolean))].sort().join(' ');
+  useEffect(() => {
+    if (!people) return;
+    let active = true;
+    listMembers()
+      .then((rows) => {
+        if (active) setMembers(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [people]);
+  return useCallback(
+    (card: Card) => {
+      const who = members.find((m) => m.id === card.member_id);
+      return who && who.name === card.member_name ? { ...card, member_name: nameAmong(who, members) } : card;
+    },
+    [members],
+  );
 }
 
 /** The choices for a card. Empty: there is nobody to give it to. */

@@ -235,7 +235,7 @@ function List({
       <div className="chips" role="group" aria-label={t('meetings.filter.label')}>
         {[{ id: ALL, name: t('meetings.filter.all') }, { id: COMMON, name: t('meetings.common') }, ...used].map(({ id, name }) => (
           <button key={id} type="button" aria-pressed={place === id} onClick={() => setPlace(id)}>
-            {name}
+            <span className="mt-cut">{name}</span>
           </button>
         ))}
         <span className="spacer" />
