@@ -279,7 +279,15 @@ class JobsModule:
             title = GENERIC_PUSH_TITLE
         elif self.settings.push_show_body and item.category not in INBOX_ONLY_BODY:
             body = item.body[:200]
-        return PushMessage(title, body, url=url, tag=f"inbox-{item.id}", nid=nid, conversation=chat)
+        return PushMessage(
+            title,
+            body,
+            url=url,
+            tag=f"inbox-{item.id}",
+            nid=nid,
+            conversation=chat,
+            reminder=item.kind == InboxKind.REMINDER,
+        )
 
     def _reading(self, conversation: str) -> bool:
         return self.presence is not None and self.presence.watching(conversation)

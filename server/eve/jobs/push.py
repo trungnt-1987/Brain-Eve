@@ -157,6 +157,8 @@ class PushMessage:
     nid: str | None = None
     #: A push about one chat: a device that shows this chat to the owner stays quiet (N4).
     conversation: str | None = None
+    #: A reminder the owner set: Windows offers to ring again later (never sent to phones).
+    reminder: bool = False
 
     def encode(self) -> bytes:
         """JSON bytes, clipped to fit one record."""

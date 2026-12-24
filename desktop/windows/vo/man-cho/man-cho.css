@@ -1,12 +1,43 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-:root { color-scheme: light dark; --bg: #f6f8fb; --ink: #14233a; --muted: #4d5d73; --line: #e2e8f0; --brand: #2567cb; }
-@media (prefers-color-scheme: dark) { :root { --bg: #0a1120; --ink: #e8eef8; --muted: #a3b1c6; --line: #223049; --brand: #79afff; } }
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--ink); font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", sans-serif; }
-main { width: 240px; text-align: center; }
-h1 { margin: 0; font-size: 20px; font-weight: 600; }
-p { margin: 4px 0 20px; color: var(--muted); }
+/* The window's own two pages. Colours are those of Eve's default palette (web/src/ui/tokens.css). */
+:root {
+  color-scheme: light dark;
+  --bg: #f8fbff; --surface: #fff; --ink: #172941; --muted: #52647b; --line: #d8e2ef; --edge: #8091a7;
+  --brand: #2567cb; --btn: #1c5fc5; --btn-ink: #fff; --warn: #8f5600; --hover: #e4eefc;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a1120; --surface: #121c30; --ink: #e8eef8; --muted: #a3b1c6; --line: #223049; --edge: #6d7f9b;
+    --brand: #79afff; --btn: #79afff; --btn-ink: #0a1120; --warn: #f2b65a; --hover: #1b2a45;
+  }
+}
+* { box-sizing: border-box; }
+/* The whole empty page moves the window, like a title bar. */
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 48px 24px; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", sans-serif; app-region: drag; user-select: none; }
+a, main.failed { app-region: no-drag; }
+.caption { position: fixed; inset: 0 0 auto auto; display: flex; }
+.caption a { display: grid; place-items: center; width: 46px; height: 32px; color: var(--ink); }
+.caption a:hover { background: var(--hover); }
+.caption a.x:hover { background: #c42b1c; color: #fff; }
+.caption svg { width: 11px; height: 11px; fill: none; stroke: currentColor; }
+h1 { margin: 14px 0 0; font-size: 20px; font-weight: 600; line-height: 1.3; }
+.wait { width: 240px; text-align: center; }
+.wait p { margin: 4px 0 22px; color: var(--muted); }
 .bar { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
-.bar span { display: block; width: 40%; height: 100%; background: var(--brand); animation: run 1.4s ease-in-out infinite; }
+.bar span { display: block; width: 40%; height: 100%; border-radius: 2px; background: var(--brand); animation: run 1.4s ease-in-out infinite; }
 @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.failed { width: min(480px, 100%); user-select: text; }
+.failed p { margin: 6px 0 0; }
+.sign { width: 36px; height: 36px; fill: none; stroke: var(--warn); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); color: var(--ink); font-weight: 500; text-decoration: none; }
+.button:hover { background: var(--hover); }
+.button.main { border-color: var(--btn); background: var(--btn); color: var(--btn-ink); }
+.button.main:hover { filter: brightness(0.92); }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ask { display: none; margin-top: 20px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.ask:target { display: block; }
+.ask .row { margin-top: 14px; }
+html[lang="vi"] .en, html[lang="en"] .vi { display: none; }
 @media (prefers-reduced-motion: reduce) { .bar span { width: 100%; animation: none; } }

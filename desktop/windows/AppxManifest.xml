@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright 2026 Ngô Thành Trung and Eve One contributors -->
-<!-- Trial package (stage 0). Name and Publisher are replaced by the ones Partner Center gives. -->
+<!-- Name and Publisher are placeholders until Partner Center gives the real ones. -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
@@ -30,6 +30,12 @@
         <desktop:Extension Category="windows.startupTask" Executable="EveBrain.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="EveBrain" Enabled="false" DisplayName="Eve Brain" />
         </desktop:Extension>
+        <!-- A pressed notice comes back as evebrain:/inbox. Only paths of Eve's own pages open. -->
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="evebrain">
+            <uap:DisplayName>Eve Brain</uap:DisplayName>
+          </uap:Protocol>
+        </uap:Extension>
       </Extensions>
     </Application>
   </Applications>

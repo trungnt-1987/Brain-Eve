@@ -39,6 +39,7 @@ from sqlalchemy import func, select, update
 from eve.agents.lessons import split_markers
 from eve.agents.persona import PersonaService
 from eve.agents.store import Agent
+from eve.core import load
 from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
@@ -898,7 +899,9 @@ class TeamRunner:
         request = ProviderRequest(
             messages=[Message(Role.USER, prompt)], system=system, max_tokens=self.max_tokens()
         )
-        async with self._lock(team_id, agent.slug), self._slot(provider):
+        # Work on a job takes its turn with the other background work; a reply does not wait.
+        turn = load.background.turn() if job_id else contextlib.nullcontext()
+        async with turn, self._lock(team_id, agent.slug), self._slot(provider):
             await asyncio.to_thread(self._spent, turn_id, job_id)
             answered: list[tuple[Any, str]] = []
             if gate is None:

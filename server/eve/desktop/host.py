@@ -56,9 +56,12 @@ SETTINGS_FILE = "windows.json"
 LOCKED_TITLE = "Eve có thông báo mới"
 
 Level = Literal["save", "balanced", "strong"]
-#: Most memory Eve and all it starts may use together, in MB, and how many heavy background
-#: jobs (Codex sessions kept open) that leaves room for.
+#: Most memory Eve and all it starts may use together, in MB. The window sets the limit.
 LEVEL_MB: dict[str, int] = {"save": 1024, "balanced": 2048, "strong": 4096}
+#: Scheduled and team jobs at the same time (0: no limit), and the memory Codex sessions may
+#: keep while they wait for the next question.
+LEVEL_TURNS: dict[str, int] = {"save": 1, "balanced": 2, "strong": 0}
+LEVEL_CODEX_MB: dict[str, int] = {"save": 300, "balanced": 700, "strong": 1200}
 
 
 class DesktopSettings(BaseModel):
@@ -195,6 +198,7 @@ class Desktop:
             body=message.body[:300],
             url=message.url,
             tag=(message.tag or "")[:64],
+            reminder=message.reminder,
         )
 
     # -- the numbers of the window ---------------------------------------------------------------

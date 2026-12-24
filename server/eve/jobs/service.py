@@ -40,6 +40,7 @@ from apscheduler.jobstores.base import JobLookupError
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy import delete, func, select, update
 
+from eve.core import load
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level, error_text
@@ -817,7 +818,9 @@ class JobsService:
         untrusted = bool(job.card_id) and await asyncio.to_thread(self._untrusted, job)
         try:
             if job.action == JobAction.PROMPT:
-                call = asyncio.ensure_future(self._run_prompt(job))
+                call = asyncio.ensure_future(
+                    self._run_prompt(job) if manual else self._in_turn(job)
+                )
                 self._calls[job_id] = call
                 if job_id in self._stopping:
                     call.cancel()  # "Dừng" came while the run was starting
@@ -889,6 +892,11 @@ class JobsService:
         except Exception:
             logger.warning("card source unknown; treating it as untrusted", exc_info=True)
             return True
+
+    async def _in_turn(self, job: JobView) -> str:
+        """A job nobody waits for: on a personal computer it takes its turn."""
+        async with load.background.turn():
+            return await self._run_prompt(job)
 
     async def _run_prompt(self, job: JobView) -> str:
         if self.providers is None:

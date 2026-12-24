@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-# Technical trial (stage 0): build the window and the MSIX package, install it on a clean
-# GitHub machine and use it. No secret, no release, no write access.
-name: Windows package trial
+# Eve for Windows: build the window and the MSIX package, install it on a clean GitHub machine
+# and use it. No secret, no release, no write access.
+name: Windows package
 
 on:
   push:
@@ -40,6 +40,8 @@ jobs:
           Receive-Job $pages -Wait | Select-Object -Last 5
           if (-not (Test-Path web/dist/index.html)) { exit 1 }
           "{0:N1} MB EveBrain.exe" -f ((Get-Item desktop/windows/vo/target/release/EveBrain.exe).Length / 1MB)
+      - name: Tests of the window
+        run: cargo test --release --locked --manifest-path desktop/windows/vo/Cargo.toml
       - name: Package
         run: |
           pip install uv==0.14.0

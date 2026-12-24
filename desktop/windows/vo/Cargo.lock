@@ -816,10 +816,12 @@ dependencies = [
 name = "eve-windows"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
- "windows-sys 0.101.0",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

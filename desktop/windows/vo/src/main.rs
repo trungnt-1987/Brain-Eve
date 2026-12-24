@@ -1,100 +1,228 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-//! Eve Brain for Windows (technical trial, stage 0).
+//! Eve Brain for Windows (ADR 0027).
 //!
 //! One window (WebView2), one tray icon and one child process: Eve's server, bound to
-//! 127.0.0.1 only. The page Eve serves gets no Tauri command at all, so a script in it can do
-//! no more than in a browser. Closing the window hides it; "Thoát hẳn" ends everything.
+//! 127.0.0.1 only. The page Eve serves gets no Tauri command at all: it can only open an
+//! `eve-window:` address with one of the few words in [`order`], so a script in it can do no
+//! more than press the window's own buttons.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(not(windows))]
+compile_error!("Eve Brain's window is for Windows; on Linux Eve runs in Docker");
+
 mod core;
+mod http;
+mod job;
+mod keeper;
+mod kept;
+mod text;
+mod tray;
+mod win;
+mod window;
 
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::mpsc::Sender;
 use std::sync::Mutex;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent};
 
-struct Running(Mutex<Option<core::Core>>);
+/// What the whole program shares. Never hold a lock while asking the window something.
+pub struct Eve {
+    pub home: PathBuf,
+    pub kept: Mutex<kept::Kept>,
+    pub core: Mutex<Option<core::Core>>,
+    /// Set while the server answers.
+    pub address: Mutex<Option<http::Address>>,
+    pub quitting: AtomicBool,
+    /// The error page shows: only there "Thử lại" and "Khôi phục" mean something.
+    pub failed: AtomicBool,
+    /// Eve's page runs and listens; until then what it must know waits in `news`.
+    pub page_ready: AtomicBool,
+    pub news: Mutex<Vec<Value>>,
+    /// The page asked what closing means; a second try closes without asking.
+    pub asked: AtomicBool,
+    /// Started with Windows: the window waits in the tray until it is asked for.
+    pub hidden_start: AtomicBool,
+    /// "Try again": whether to restore the newest backup first.
+    pub retry: Sender<bool>,
+}
 
-fn show(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+impl Eve {
+    pub fn english(&self) -> bool {
+        self.kept.lock().unwrap().english
+    }
+
+    pub fn words(&self) -> &'static text::Words {
+        text::words(self.english())
+    }
+
+    /// End the server, politely first.
+    pub fn stop_core(&self) {
+        let core = self.core.lock().unwrap().take();
+        if let Some(core) = core {
+            core.stop();
+        }
+    }
+}
+
+/// Run something that may wait for the server, away from the window's thread.
+pub fn aside(app: &AppHandle, work: impl FnOnce(&AppHandle, &Eve) + Send + 'static) {
+    let app = app.clone();
+    std::thread::spawn(move || work(&app, &app.state::<Eve>()));
+}
+
+/// Tell Eve's page something, now or as soon as it listens.
+pub fn tell(app: &AppHandle, news: Value) {
+    let eve = app.state::<Eve>();
+    if !eve.page_ready.load(SeqCst) {
+        let mut waiting = eve.news.lock().unwrap();
+        waiting.retain(|old| old["kind"] != news["kind"]);
+        waiting.push(news);
+        return;
+    }
+    if let Some(window) = window::get(app) {
+        let _ = window.eval(format!("window.dispatchEvent(new CustomEvent('eve-desktop', {{ detail: {news} }}))"));
+    }
+}
+
+/// The words a page may say to the window, through `eve-window:<word>`.
+pub fn order(app: &AppHandle, word: &str) {
+    let eve = app.state::<Eve>();
+    let failed = eve.failed.load(SeqCst);
+    match word {
+        "minimize" => window::minimize(app),
+        "maximize" => window::maximize(app),
+        "close" => window::close(app),
+        // The owner changed their mind in the "what does closing mean" question.
+        "stay" => eve.asked.store(false, SeqCst),
+        "ready" => {
+            eve.page_ready.store(true, SeqCst);
+            let waiting = std::mem::take(&mut *eve.news.lock().unwrap());
+            for news in waiting {
+                tell(app, news);
+            }
+        }
+        // The session of the page ended (signed out elsewhere, data restored).
+        "signin" => aside(app, |app, _| keeper::sign_in(app)),
+        "language-vi" | "language-en" => {
+            let english = word == "language-en";
+            let changed = {
+                let mut kept = eve.kept.lock().unwrap();
+                let changed = kept.english != english;
+                kept.english = english;
+                kept.save(&eve.home);
+                changed
+            };
+            if changed {
+                tray::rebuild(app);
+            }
+        }
+        "log" => win::open_folder(&eve.home.join("logs")),
+        "retry" if failed => drop(eve.retry.send(false)),
+        "restore" if failed => drop(eve.retry.send(true)),
+        _ => {}
+    }
+}
+
+/// Lock Eve. Without a PIN there is nothing to open it with: offer to set one instead.
+pub fn lock(app: &AppHandle, reason: &'static str) {
+    aside(app, move |app, eve| {
+        let Some(address) = eve.address.lock().unwrap().clone() else { return };
+        let Ok(answer) = address.post("/api/desktop/shell/lock", json!({ "reason": reason })) else { return };
+        if answer.body["locked"] == true {
+            win::clear_notices();
+            tell(app, json!({ "kind": "locked" }));
+        } else if reason == "user" && answer.status == 200 {
+            window::show(app);
+            tell(app, json!({ "kind": "pin" }));
+        }
+    });
+}
+
+pub fn quit(app: &AppHandle) {
+    app.state::<Eve>().quitting.store(true, SeqCst);
+    window::put_away(app);
+    app.exit(0);
+}
+
+/// Another start of the program, or a pressed notice: `evebrain:/inbox`.
+fn arrived(app: &AppHandle, arguments: &[String]) {
+    window::show(app);
+    let path = arguments.iter().skip(1).find_map(|a| a.strip_prefix(win::SCHEME));
+    if let Some(path) = path.filter(|p| *p != "/" && win::inside(p)) {
+        tell(app, json!({ "kind": "open", "url": path }));
     }
 }
 
 fn main() {
+    let home = match kept::home() {
+        Ok(home) => home,
+        Err(_) => return win::warn("Không tìm thấy thư mục người dùng của Windows."),
+    };
+    if tauri::webview_version().is_err() {
+        win::warn(
+            "Eve cần Microsoft Edge WebView2 Runtime để hiện cửa sổ. Trang tải của Microsoft sẽ mở sau khi bấm OK. Cài xong rồi mở lại Eve.",
+        );
+        if let Ok(page) = "https://go.microsoft.com/fwlink/p/?LinkId=2124703".parse() {
+            win::open_address(&page);
+        }
+        return;
+    }
+    let arguments: Vec<String> = std::env::args().collect();
+    let hidden = arguments.iter().any(|a| a == "--tray") || win::started_with_windows();
+    let (retry, retries) = std::sync::mpsc::channel();
+    let eve = Eve {
+        kept: Mutex::new(kept::Kept::load(&home)),
+        home,
+        core: Mutex::new(None),
+        address: Mutex::new(None),
+        quitting: AtomicBool::new(false),
+        failed: AtomicBool::new(false),
+        page_ready: AtomicBool::new(false),
+        news: Mutex::new(Vec::new()),
+        asked: AtomicBool::new(false),
+        hidden_start: AtomicBool::new(hidden),
+        retry,
+    };
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
-        .manage(Running(Mutex::new(None)))
-        .setup(|app| {
-            let port = core::free_port()?;
-            let home = format!("http://127.0.0.1:{port}/");
-            let allowed = home.clone();
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Eve Brain")
-                .inner_size(1200.0, 800.0)
-                .min_inner_size(400.0, 560.0)
-                // Only Eve itself and the waiting page open inside the window.
-                .on_navigation(move |url| {
-                    url.as_str().starts_with(&allowed)
-                        || url.scheme() == "tauri"
-                        || url.host_str() == Some("tauri.localhost")
-                })
-                .build()?;
-
-            let open = MenuItem::with_id(app, "open", "Mở Eve", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Thoát hẳn", true, None::<&str>)?;
-            let line = PredefinedMenuItem::separator(app)?;
-            let menu = Menu::with_items(app, &[&open, &line, &quit])?;
-            let mut tray = TrayIconBuilder::new()
-                .tooltip("Eve Brain")
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id().as_ref() {
-                    "open" => show(app),
-                    "quit" => app.exit(0),
-                    _ => {}
-                })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        show(tray.app_handle());
-                    }
-                });
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
+        .plugin(tauri_plugin_single_instance::init(|app, arguments, _| arrived(app, &arguments)))
+        .manage(eve)
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            // The server first: it gets ready while the window is still being made.
+            let keeping = handle.clone();
+            std::thread::spawn(move || keeper::keep(&keeping, &retries));
+            window::make(&handle)?;
+            tray::make(&handle)?;
+            if arguments.iter().any(|a| a.starts_with(win::SCHEME)) {
+                arrived(&handle, &arguments);
             }
-            tray.build(app)?;
-
-            let started = core::Core::start(port)?;
-            *app.state::<Running>().0.lock().unwrap() = Some(started);
-            std::thread::spawn(move || {
-                if core::wait_ready(port, std::time::Duration::from_secs(90)) {
-                    if let Ok(url) = home.parse() {
-                        let _ = window.navigate(url);
-                    }
+            let watching = handle.clone();
+            win::watch_session(move |news| match news {
+                win::Session::Locked => lock(&watching, "windows"),
+                win::Session::Ending => {
+                    let eve = watching.state::<Eve>();
+                    eve.quitting.store(true, SeqCst);
+                    eve.stop_core();
                 }
             });
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
-            }
-        })
-        .build(tauri::generate_context!())
-        .expect("Eve Brain could not start");
-    app.run(|app, event| {
-        if let RunEvent::Exit = event {
-            app.state::<Running>().0.lock().unwrap().take();
+        .build(tauri::generate_context!());
+    let app = match app {
+        Ok(app) => app,
+        Err(error) => return win::warn(&format!("Eve chưa mở được cửa sổ. {error}")),
+    };
+    app.run(|app, event| match event {
+        RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        RunEvent::Exit => {
+            let eve = app.state::<Eve>();
+            eve.quitting.store(true, SeqCst);
+            eve.stop_core();
         }
+        _ => {}
     });
 }

@@ -19,8 +19,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from eve import __version__
 from eve.auth.routes import SessionDep, set_session_cookie
 from eve.auth.service import SessionInfo
+from eve.core import load
 from eve.core.errors import NotFoundError, PermissionDeniedError, RateLimitedError
-from eve.desktop.host import LEVEL_MB, Desktop, DesktopReport, Level
+from eve.desktop.host import LEVEL_MB, LEVEL_TURNS, Desktop, DesktopReport, Level
 from eve.desktop.sizes import folder_mb
 from eve.providers.claude_login import LoginState
 from eve.security.web import client_ip, host_without_port
@@ -198,7 +199,8 @@ async def change(
         raise PermissionDeniedError("set a PIN first")
     values = body.model_dump(exclude_none=True, exclude={"autostart"})
     if values:
-        await asyncio.to_thread(desktop.change, **values)
+        settings = await asyncio.to_thread(desktop.change, **values)
+        load.background.change(LEVEL_TURNS[settings.level])
     if body.autostart is not None:
         desktop.emit("autostart", on=body.autostart)
     changed = body.model_dump(exclude_none=True)

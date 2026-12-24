@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
 from eve import __version__
-from eve.core import hostos
+from eve.core import hostos, load
 
 if TYPE_CHECKING:
     from eve.core.config import Settings
@@ -246,6 +246,11 @@ def run(args: Namespace) -> int:
         write_state(home, "starting")
         zalo_port = free_port()
         os.environ.update(environment(home, app, port=args.port, zalo_port=zalo_port))
+        from eve.desktop.host import LEVEL_CODEX_MB, LEVEL_TURNS, read_settings
+
+        level = read_settings(home).level
+        load.background.limit = LEVEL_TURNS[level]
+        os.environ["EVE_CODEX_POOL_MB"] = str(LEVEL_CODEX_MB[level])
         add_programs(app)
         from eve.core.config import get_settings
 

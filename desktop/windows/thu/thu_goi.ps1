@@ -53,7 +53,7 @@ function Start-Eve {
     }
 }
 $port = Start-Eve
-Get-Content "$env:USERPROFILE/Eve Brain/data/eve.log" -Tail 15 -ErrorAction SilentlyContinue
+Get-Content "$env:USERPROFILE/Eve Brain/logs/eve.log" -Tail 15 -ErrorAction SilentlyContinue
 if (-not $port) { Save-Screen "loi"; throw "Eve did not start in 120 s" }
 "Server listening after {0:N1} s on {1}" -f $clock.Elapsed.TotalSeconds, $port.LocalAddress
 Start-Sleep 12
