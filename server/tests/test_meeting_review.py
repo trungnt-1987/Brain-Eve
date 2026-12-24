@@ -793,6 +793,14 @@ def test_groups_never_join_two_people_or_two_kinds() -> None:
     assert whole.summary == [("Tóm tắt", (0,))]
     assert whole.same_tasks == [(0, 3)]
     assert whole.same_points == []
+    # What the Model takes for one stays two unless it says the same.
+    points = [
+        FoundPoint("decision", text, (k,))
+        for k, text in enumerate(("Dùng tạm đường cũ", "Dùng cáp mới", "Dùng tạm đường cũ nhé"))
+    ]
+    answer = {"summary": [{"text": "Tóm tắt", "points": [1]}], "same_points": [[1, 2, 3]]}
+    whole = digest.read_whole(json.dumps(answer), points, [])
+    assert whole.same_points == [(0, 2)]
 
 
 @pytest.mark.parametrize(
@@ -836,6 +844,11 @@ def test_groups_never_join_two_people_or_two_kinds() -> None:
         ("thứ hai đầu tiên của tháng ba", None),
         ("mỗi ngày một lần", None),
         ("5 tháng một lần", None),
+        ("thứ sáu tuần trước", None),
+        ("ngày 10 tháng tư năm ngoái", None),
+        ("cuối tháng trước", None),
+        ("trong tuần, trước thứ sáu", "2026-12-25"),
+        ("trong tháng, trước ngày 28", "2026-12-28"),
     ],
 )
 def test_dates_are_worked_out_by_eve_or_left_open(said: str, day: str | None) -> None:

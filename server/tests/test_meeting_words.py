@@ -683,6 +683,14 @@ def test_an_answer_is_read_carefully() -> None:
         assert speech.read_answer(junk, 0, 1000) == []
 
 
+def test_times_and_amounts_no_sound_can_have() -> None:
+    odd = answer(("a", [("Infinity", "1s", "x"), ("nan", "1s", "y"), ("1s", "1e400s", "z")]))
+    assert speech.read_answer(odd, 0, 5_000) == []
+    flood = answer(("a", [("1s", "2s", "ừ")] * 40_000), ("b", [("1s", "2s", "ừ")] * 40_000))
+    (only,) = speech.read_answer(flood, 0, 720_000)
+    assert len(only.words) == 7_300  # ten in a second and some more
+
+
 def spoken(text: str, voice: str = "a") -> list[Turn]:
     words = [Word(k * 500, k * 500 + 400, w) for k, w in enumerate(text.split())]
     return [Turn(voice, tuple(words))]
@@ -834,6 +842,10 @@ def test_the_next_key_takes_over_and_a_used_up_one_rests_until_tomorrow() -> Non
     heard, models = ask(handler, main="k1", two="k2")
     assert isinstance(heard, Heard)
     assert models.rest.resting("gemini", "main", "gemini-transcribe-1") is not None
+    # Every meeting that waits is told the same hour, the later ones too (QA14-01).
+    assert models.rest.resting("gemini", "main", "gemini-transcribe-1").until == (  # type: ignore[union-attr]
+        next_quota_day(NOW)
+    )
     alone, _ = ask(handler)
     assert alone.code == "quota"
     # Midnight in California is 15:00 in Vietnam in winter.

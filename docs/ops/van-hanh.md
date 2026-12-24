@@ -303,12 +303,16 @@ không đọc được CSDL mới). Phải chạy bằng **image của bản m�
 
 ```bash
 docker compose down
-docker compose run --rm eve-server eve db downgrade <revision-của-bản-cũ>   # ví dụ 0006_channels
+docker compose run --rm eve-server eve db downgrade <revision-của-bản-cũ> --brain <mã>   # ví dụ 0043_goal_project; chạy cho từng Bộ não
 git -C /opt/brain-eve checkout <bản-cũ> && docker compose build && docker compose up -d
 ```
 
 > **Cảnh báo:** hạ migration có thể xoá cột/bảng mà bản mới thêm vào, cùng dữ liệu trong đó.
 > Luôn làm bước sao lưu 5.2.2 trước. Nếu không chắc, dùng cách A.
+>
+> Hạ từ 0044 về 0043 xoá các bảng cuộc họp nhưng không xoá tệp ghi âm. Khoá giải mã mất cùng bảng nên
+> không ai nghe lại được các tệp đó. Muốn lấy lại chỗ trống thì xoá thư mục `meetings` của từng Bộ não
+> (`<EVE_DATA_DIR>/brains/<mã>/meetings`) sau khi hạ xong.
 >
 > Từ bản sửa migration sau PR4 (26/11/2026), `eve db upgrade`/`downgrade` chạy với khoá ngoại tắt
 > trên SQLite, nên việc dựng lại bảng không còn xoá dây chuyền dữ liệu bảng con. Sau mỗi revision,

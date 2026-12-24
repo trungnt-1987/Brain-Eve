@@ -912,7 +912,7 @@ class MeetingService:
         for meeting_id in gone:
             self._try(lambda one: self.purge(one, actor="eve"), meeting_id)
         for project_id in self._lost_projects():
-            self.forget_project(project_id)
+            self._try(self.forget_project, project_id)
         old = [m for m in old if m not in gone]
         for meeting_id in old:
             self._try(self._drop_sound, meeting_id)
@@ -988,7 +988,7 @@ class MeetingService:
             )
         self.terms.forget_project(project_id)
         for meeting_id in ids:
-            self.purge(meeting_id, actor="eve")
+            self._try(lambda one: self.purge(one, actor="eve"), meeting_id)
 
     def _remove_strays(self) -> None:
         """Folders without a meeting (a crash between two steps). Only old ones: after a

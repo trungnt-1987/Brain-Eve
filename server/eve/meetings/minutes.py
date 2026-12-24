@@ -15,7 +15,8 @@ import json
 import logging
 import re
 import threading
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, fields
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
@@ -30,7 +31,13 @@ from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError
 from eve.jobs.models import KanbanCard
 from eve.learning.extract import slugify
-from eve.meetings.models import Meeting, MeetingAttendee, MeetingNote, MeetingTask
+from eve.meetings.models import (
+    Meeting,
+    MeetingAttendee,
+    MeetingMember,
+    MeetingNote,
+    MeetingTask,
+)
 from eve.meetings.paper import TEMPLATES, Block, Duty, Info, Minutes, Template, blocks, markdown
 from eve.meetings.paper_files import pdf_gaps
 from eve.meetings.speech import clean
@@ -197,7 +204,7 @@ class MinutesDesk:
             select(MeetingAttendee)
             .where(MeetingAttendee.meeting_id == row.id)
             .order_by(MeetingAttendee.id)
-        )
+        ).all()
         notes: dict[str, list[str]] = {"summary": [], "decision": [], "open": []}
         for note in session.scalars(
             select(MeetingNote)
@@ -211,7 +218,8 @@ class MinutesDesk:
             select(MeetingTask)
             .where(MeetingTask.meeting_id == row.id, MeetingTask.dropped.is_(False), wanted)
             .order_by(MeetingTask.position, MeetingTask.id)
-        )
+        ).all()
+        called = self._called(session, people, tasks)
         return Minutes(
             title=row.title,
             start=start,
@@ -221,12 +229,30 @@ class MinutesDesk:
             decisions=notes["decision"],
             open=notes["open"],
             duties=[
-                Duty(t.text, t.name, date.fromisoformat(t.due) if t.due else None) for t in tasks
+                Duty(
+                    t.text,
+                    called.get(t.member_id, t.name),
+                    date.fromisoformat(t.due) if t.due else None,
+                )
+                for t in tasks
             ],
             info=self._info(session, row),
             number=self._number(session, row),
             approved=approved,
         )
+
+    @staticmethod
+    def _called(
+        session: Session, people: Sequence[MeetingAttendee], tasks: Sequence[MeetingTask]
+    ) -> dict[str | None, str]:
+        """Who has the name of someone else in these minutes, by id: with what the person does."""
+        who = {p.member_id: (p.name, p.role) for p in people if p.member_id}
+        for task in tasks:
+            if task.member_id and task.member_id not in who:
+                member = session.get(MeetingMember, task.member_id)
+                who[task.member_id] = (task.name, member.role if member else "")
+        names = Counter(name for name, _ in who.values())
+        return {k: f"{n} ({role})" for k, (n, role) in who.items() if role and names[n] > 1}
 
     def read(self, meeting_id: str, template: Template | None = None) -> tuple[Minutes, Template]:
         """The minutes and the template to write them with."""

@@ -388,6 +388,15 @@ describe('sending', () => {
     expect(no).toHaveBeenCalledOnce();
   });
 
+  it('tells two people of one name apart in the result', async () => {
+    post = { ...post, recipients: [...post.recipients, { member_id: 'm3', name: 'Lê An', role: 'Kho', zalo: false, email: true }], sent: [delivery(1, AN, 'email'), delivery(2, { ...BINH, id: 'm3', name: 'Lê An' }, 'email')] };
+    open();
+    await press('Gửi qua Zalo, Email');
+    const result = await screen.findByRole('region', { name: 'Kết quả gửi' });
+    expect(within(result).getByText('Lê An (Kỹ thuật)')).toBeInTheDocument();
+    expect(within(result).getByText('Lê An (Kho)')).toBeInTheDocument();
+  });
+
   it('sends only the way that has not arrived', async () => {
     post.sent = [delivery(1, AN, 'zalo', { state: 'failed', error: 'zalo_off' }), delivery(2, AN, 'email'), delivery(3, BINH, 'email')];
     open('?view=send');

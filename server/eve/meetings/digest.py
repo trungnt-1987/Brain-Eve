@@ -384,17 +384,30 @@ def read_part(
     return found
 
 
-def _alike(one: str, other: str) -> bool:
-    """Whether two tasks are worded alike and name nothing different. The Model also puts steps
+def _alike(one: str, other: str, share: float = 0.6) -> bool:
+    """Whether two findings are worded alike and name nothing different. The Model also puts steps
     of one piece of work together, or the same work in two places: those are two tasks."""
     a, b = set(_plain(one).split()), set(_plain(other).split())
-    if not a or not b or len(a & b) < 0.6 * min(len(a), len(b)):
+    if not a or not b or len(a & b) < share * min(len(a), len(b)):
         return False
     names = [
         {w.casefold() for w in re.findall(r"\w+", text)[1:] if w[0].isupper() or w[0].isdigit()}
         for text in (one, other)
     ]
     return not (names[0] - names[1] and names[1] - names[0])
+
+
+def _clusters(which: Iterable[int], texts: Sequence[str], share: float) -> list[tuple[int, ...]]:
+    """Those of ``which`` whose texts are alike, together."""
+    clusters: list[list[int]] = []
+    for k in which:
+        for cluster in clusters:
+            if any(_alike(texts[k], texts[other], share) for other in cluster):
+                cluster.append(k)
+                break
+        else:
+            clusters.append([k])
+    return [tuple(c) for c in clusters if len(c) > 1]
 
 
 def read_whole(answer: str, points: Sequence[FoundPoint], tasks: Sequence[FoundTask]) -> Whole:
@@ -432,20 +445,13 @@ def read_whole(answer: str, points: Sequence[FoundPoint], tasks: Sequence[FoundT
         elif nobody:
             by[None] = nobody
         for same in by.values():
-            clusters: list[list[int]] = []
-            for k in same:
-                for cluster in clusters:
-                    if any(_alike(tasks[k].text, tasks[other].text) for other in cluster):
-                        cluster.append(k)
-                        break
-                else:
-                    clusters.append([k])
-            whole.same_tasks += [tuple(c) for c in clusters if len(c) > 1]
+            whole.same_tasks += _clusters(same, [t.text for t in tasks], 0.6)
     for group in groups("same_points", len(points)):
         kinds: dict[str, list[int]] = {}
         for k in group:
             kinds.setdefault(points[k].kind, []).append(k)
-        whole.same_points += [tuple(g) for g in kinds.values() if len(g) > 1]
+        for same in kinds.values():  # only one of them stays, so they must say the same
+            whole.same_points += _clusters(same, [p.text for p in points], 0.8)
     return whole
 
 
@@ -483,6 +489,11 @@ _SPELT_COUNT = re.compile(rf"(?<!thứ )\b({_SPELT})(?= (?:ngày|tuần|tháng) 
 _SPELT_WITHIN = re.compile(rf"(?<=\btrong )({_SPELT})(?= ngày\b)|(?<=\bvòng )({_SPELT})(?= ngày\b)")
 #: Another calendar: no date can be told from the words alone.
 _MOON = re.compile(r"\b(?:tết|âm|giêng|chạp|nhuận|rằm)\b")
+#: What is over is no deadline. Not the "tuần trước" in "trong tuần, trước thứ sáu".
+_PAST = re.compile(
+    r"\bhôm (?:qua|kia|trước)\b|\bnăm ngoái\b|\b(?:tuần|tháng|năm) (?:vừa )?(?:trước|rồi|qua)\b"
+    r"(?! (?:thứ|chủ|ngày|mùng|mồng|khi|lúc|cuối|\d))"
+)
 _NEXT_YEAR = re.compile(r"\bnăm (?:sau|tới)\b")
 _YEAR = re.compile(r"\bnăm (\d{4})\b")
 #: "thứ hai đầu tiên của tháng 3": which one is not told by the weekday.
@@ -600,7 +611,7 @@ def due_date(said: str, day: date) -> date | None:
     """The date some words stand for in a meeting held on ``day``. None when they leave it
     open ("tuần sau", "càng sớm càng tốt") or name two: the owner decides then."""
     text = _figures(said)
-    if _MOON.search(text):
+    if _MOON.search(text) or _PAST.search(text):
         return None
     later = 1 if _NEXT_YEAR.search(text) else 0
     named_year = {int(y) for y in _YEAR.findall(text)}

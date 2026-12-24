@@ -134,8 +134,13 @@ class MemberStore:
         )
         if known != wanted:
             raise NotFoundError("project not found")
+        # A project in the trash is not on show: its members are there again when it is.
+        trashed = select(Project.id).where(Project.deleted_at.is_not(None))
         session.execute(
-            delete(MeetingMemberProject).where(MeetingMemberProject.member_id == member_id)
+            delete(MeetingMemberProject).where(
+                MeetingMemberProject.member_id == member_id,
+                MeetingMemberProject.project_id.not_in(trashed),
+            )
         )
         session.add_all(
             MeetingMemberProject(member_id=member_id, project_id=p) for p in sorted(wanted)

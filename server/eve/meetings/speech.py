@@ -34,6 +34,8 @@ _LINE_PAUSE_MS = 3_000
 _LOOP_WORDS = 24
 _LOOP_LONG = 40
 _LOOP_LONGEST = 200
+#: Nobody says more words in a second; an answer with more is not read to its end.
+_WORDS_MOST = 10
 
 
 @dataclass(frozen=True)
@@ -90,7 +92,7 @@ def _ms(value: Any) -> int | None:
         return 0
     try:
         return round(float(str(value).removesuffix("s")) * 1000)
-    except ValueError:
+    except (ValueError, OverflowError):  # "Infinity"
         return None
 
 
@@ -101,6 +103,7 @@ def read_answer(payload: Any, offset: int, length: int) -> list[Turn]:
     left out: they would cover a stretch nobody heard.
     """
     turns: list[Turn] = []
+    room = length * _WORDS_MOST // 1_000 + 100
     candidates = payload.get("candidates") if isinstance(payload, dict) else None
     first = candidates[0] if isinstance(candidates, list) and candidates else None
     content = first.get("content") if isinstance(first, dict) else None
@@ -118,6 +121,9 @@ def read_answer(payload: Any, offset: int, length: int) -> list[Turn]:
             start, end = _ms(item.get("startOffset")), _ms(item.get("endOffset"))
             if not text or start is None or end is None or not 0 <= start <= length + 1_000:
                 continue
+            if room <= 0:
+                break
+            room -= 1
             words.append(Word(offset + start, offset + max(start, end), text))
         if words:
             turns.append(Turn(str(heard.get("speakerLabel") or ""), tuple(words)))

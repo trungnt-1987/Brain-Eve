@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 
 import { ApiError } from '../../api';
-import { getMeeting, listMembers, type Member } from '../meetings/api';
+import { getMeeting, listMembers, type Member, nameAmong } from '../meetings/api';
 import type { Card } from './api';
 
 /** The directory of members, by name; empty while it loads or when nobody is in it. */
@@ -32,7 +32,7 @@ export function personOptions(card: Card, members: readonly Member[], nobody: st
     // Someone who left the directory keeps their name on the card.
     { value: '', label: gone && !card.member_id ? (card.member_name ?? '') : nobody },
     ...(gone && card.member_id ? [{ value: card.member_id, label: card.member_name ?? '' }] : []),
-    ...members.map((m) => ({ value: m.id, label: m.name })),
+    ...members.map((m) => ({ value: m.id, label: nameAmong(m, members) })),
   ];
 }
 

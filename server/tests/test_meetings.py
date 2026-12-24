@@ -9,6 +9,7 @@ import errno
 import hashlib
 import os
 import shutil
+import sqlite3
 import subprocess
 import tarfile
 import time
@@ -24,6 +25,7 @@ from fastapi.testclient import TestClient
 from starlette.requests import ClientDisconnect
 
 from eve.backup.archive import BrainSource, create_full_backup
+from eve.brains import dbcheck
 from eve.core.db import utcnow
 from eve.core.errors import DiskFullError
 from eve.meetings import audio, routes, store
@@ -33,7 +35,7 @@ from eve.meetings.worker import MeetingWorker
 from eve.projects.service import TRASH_DAYS
 from eve.state import AppState
 from tests.conftest import login
-from tests.test_projects import new_project
+from tests.test_projects import new_project, next_code
 
 API = "/api/meetings"
 PEOPLE = "/api/meeting-members"
@@ -154,6 +156,8 @@ def test_a_recording_becomes_one_encrypted_sound(
         assert audio.recognise(raw[12:]) is None
         assert whole.content[:400] not in raw
         assert path.stat().st_mode & 0o077 == 0
+        for folder in path.relative_to(state.paths.meetings).parents:
+            assert (state.paths.meetings / folder).stat().st_mode & 0o077 == 0
 
 
 def test_the_same_piece_twice_changes_nothing(api: TestClient, webm: bytes) -> None:
@@ -750,7 +754,7 @@ def test_backups_hold_no_sound(
 # -- the directory ---------------------------------------------------------------------------
 
 
-def test_directory(api: TestClient, state: AppState) -> None:
+def test_directory(api: TestClient, state: AppState, owner_secret: str) -> None:
     pid = new_project(api)["id"]
     made = api.post(
         PEOPLE,
@@ -768,6 +772,13 @@ def test_directory(api: TestClient, state: AppState) -> None:
     assert api.patch(url, json={"role": "Trưởng nhóm"}).json()["email"] == "an@example.com"
     assert api.patch(url, json={"email": ""}).json()["email"] == ""
     assert api.patch(url, json={"project_ids": []}).json()["project_ids"] == []
+    # Changed while a project is in the trash: it has its people again when it comes back.
+    api.patch(url, json={"project_ids": [pid]})
+    code = {"code": next_code(owner_secret)}
+    assert api.post(f"/api/projects/{pid}/trash", json=code).status_code == 200
+    assert api.patch(url, json={"project_ids": [], "role": "Kho"}).json()["project_ids"] == []
+    api.post(f"/api/projects/{pid}/restore")
+    assert {p["id"]: p["project_ids"] for p in api.get(PEOPLE).json()}[person["id"]] == [pid]
     for bad in ({"name": " "}, {"name": "A", "email": "khong-phai-email"}):
         assert api.post(PEOPLE, json=bad).status_code == 422
     assert api.post(PEOPLE, json={"name": "A", "project_ids": ["f" * 32]}).status_code == 404
@@ -803,3 +814,39 @@ def test_a_lost_network_in_the_middle_of_a_piece_is_no_error() -> None:
     )
     assert answer is not None
     assert answer.status_code == 499
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "minutes = '['",
+        "minutes = '[]'",
+        "marks = '[1]'",
+        "started_at = 'hôm qua'",
+        "deleted_at = '9999-12-31 00:00:00'",
+        "duration_ms = 'dài'",
+        "title = x'00ff'",
+    ],
+)
+def test_a_brain_file_with_a_meeting_nobody_can_read_is_refused(
+    api: TestClient, state: AppState, change: str
+) -> None:
+    mid = start(api)
+    with sqlite3.connect(state.paths.db_file) as con:
+        con.execute("UPDATE meetings SET started_at = '1970-01-01 00:00:00'")
+        dbcheck.check_values(con)
+        con.execute(f"UPDATE meetings SET {change} WHERE id = ?", (mid,))  # noqa: S608
+        with pytest.raises(dbcheck.UnsafeDatabaseError):
+            dbcheck.check_values(con)
+        con.rollback()
+    con.close()
+
+
+def test_a_meeting_that_cannot_be_removed_does_not_stop_the_sweep(state: AppState) -> None:
+    service = state.meetings
+    service._lost_projects = lambda: ["a" * 32]  # type: ignore[method-assign]
+    service.forget_project = Mock(side_effect=ValueError("a broken row"))  # type: ignore[method-assign]
+    done = Mock()
+    service._remove_strays = done  # type: ignore[method-assign]
+    service.sweep()
+    done.assert_called_once_with()

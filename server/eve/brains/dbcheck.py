@@ -12,10 +12,12 @@ paths must have the same shape the API allows (H2).
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import date, datetime
 from pathlib import Path
 
 from eve.brain.store import InvalidPathError, normalize_path
@@ -151,6 +153,77 @@ def check_schema(path: Path, work: Path) -> str:
     return revision
 
 
+#: JSON of the meetings, which Eve reads back without another look.
+_JSON = {
+    ("meetings", "minutes"): dict,
+    ("meeting_terms", "heard"): list,
+    ("meeting_steps", "people"): list,
+    ("meeting_chunks", "turns"): list,
+    ("meeting_notes", "lines"): list,
+    ("meeting_tasks", "lines"): list,
+    ("meeting_tasks", "due_other"): list,
+}
+
+
+def _check_meetings(con: sqlite3.Connection) -> None:
+    """One row Eve cannot read would hide the whole list of meetings, with no way to delete it."""
+
+    def moment(value: object) -> bool:
+        try:
+            # With room for the hours of a time zone and the days in the trash. A file without a
+            # date says 1970, and the owner may write any due date.
+            return isinstance(value, str) and 2 <= datetime.fromisoformat(value).year <= 9990
+        except ValueError:
+            return False
+
+    def written(kind: type) -> Callable[[object], bool]:
+        def ok(value: object) -> bool:
+            try:
+                return isinstance(value, str) and isinstance(json.loads(value), kind)
+            except (ValueError, RecursionError):
+                return False
+
+        return ok
+
+    def marks(value: object) -> bool:
+        return written(list)(value) and all(
+            isinstance(one, dict)
+            and isinstance(one.get("at_ms"), int)
+            and 0 <= one["at_ms"] <= 86_400_000
+            and one.get("kind") in ("important", "decision", "task")
+            for one in json.loads(str(value))
+        )
+
+    def due(value: object) -> bool:
+        try:
+            return isinstance(value, str) and bool(date.fromisoformat(value))
+        except ValueError:
+            return False
+
+    tables = con.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'meeting*'"
+    ).fetchall()
+    for (table,) in tables:  # the schema was checked: these are the names Eve gave
+        for _, column, declared, *_ in con.execute(f'PRAGMA table_info("{table}")').fetchall():
+            kind = str(declared).upper()
+            ok: Callable[[object], bool]
+            if column == "marks":
+                ok = marks
+            elif (table, column) in _JSON:
+                ok = written(_JSON[table, column])
+            elif (table, column) == ("meeting_tasks", "due"):
+                ok = due
+            elif kind.startswith("DATE"):
+                ok = moment
+            elif kind.startswith(("INT", "BOOL")):
+                ok = lambda value: isinstance(value, int)  # noqa: E731
+            else:
+                ok = lambda value: isinstance(value, str)  # noqa: E731
+            rows = con.execute(f'SELECT "{column}" FROM "{table}" WHERE "{column}" IS NOT NULL')  # noqa: S608
+            if not all(ok(value) for (value,) in rows):
+                raise UnsafeDatabaseError(f"the Brain database holds a broken value in {table}")
+
+
 def check_values(con: sqlite3.Connection) -> None:
     """Values Eve turns into file paths must look like the ones the API writes (H2)."""
 
@@ -180,3 +253,4 @@ def check_values(con: sqlite3.Connection) -> None:
     for sql, ok in checks:
         if bad(sql, ok):
             raise UnsafeDatabaseError("the Brain database holds an unsafe file path")
+    _check_meetings(con)

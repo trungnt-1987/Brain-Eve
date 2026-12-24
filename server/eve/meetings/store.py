@@ -65,7 +65,9 @@ class SoundStore:
 
     def _write(self, path: Path, key: str, label: str, data: bytes) -> None:
         """Encrypt to a neighbouring name, flush to the disk, then put it in place."""
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # One after the other: ``parents=True`` would leave those above open to other accounts.
+        for folder in (self.root, *reversed(path.relative_to(self.root).parents[:-1])):
+            (self.root / folder).mkdir(parents=True, exist_ok=True, mode=0o700)
         nonce = os.urandom(_NONCE)
         box = nonce + self._aead(key).encrypt(nonce, data, label.encode("ascii"))
         tmp = path.with_name(f"{path.name}.{os.urandom(4).hex()}.tmp")

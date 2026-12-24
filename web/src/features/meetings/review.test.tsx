@@ -190,6 +190,18 @@ describe('the way to the draft', () => {
     expect(await screen.findByText('Eve đang đọc lời họp')).toBeInTheDocument();
   });
 
+  it('says that there is no meeting at an address that is cut off', async () => {
+    fetchApi.fn.mockImplementation((input) => Promise.resolve(String(input).endsWith('/meetings/abc') ? jsonResponse(422, { error: { code: 'invalid_request', message: 'invalid request', details: {} } }) : jsonResponse(200, [])));
+    render(
+      <MemoryRouter initialEntries={['/meetings/abc']}>
+        <Routes>
+          <Route path="meetings/*" element={<MeetingsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Cuộc họp hoặc dự án không còn nữa.')).toBeInTheDocument();
+  });
+
   it('gives a reason it does not know a plain text', async () => {
     meeting = { ...MEETING, status: 'text', review_error: 'xyz' };
     open();

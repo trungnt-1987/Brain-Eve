@@ -12,8 +12,8 @@ import { confirm } from '../../ui/confirm';
 import { formatDate } from '../../ui/datetime';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
-import { type Channel, CHANNELS, type Delivery, getMinutes, getSend, listMembers, type Meeting, type Member, newKey, type Recipient, sendAgain, sendMinutes, type SendState } from './api';
-import { meetingError, nameAmong, type Place } from './common';
+import { type Channel, CHANNELS, type Delivery, getMinutes, getSend, listMembers, type Meeting, type Member, nameAmong, newKey, type Recipient, sendAgain, sendMinutes, type SendState } from './api';
+import { meetingError, type Place } from './common';
 import { forgetDraft, useDraft } from './drafts';
 import { MemberBox } from './MemberBox';
 import { Frame, type Head } from './MeetingParts';
@@ -227,7 +227,7 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
       }
     >
       {!phone && problem}
-      {sent.length > 0 && <Sent sent={sent} busy={busy} onAgain={(some) => void again(some)} />}
+      {sent.length > 0 && <Sent sent={sent} recipients={recipients} busy={busy} onAgain={(some) => void again(some)} />}
       <div className="mt-blocks">
         <div className="mt-card">
           <div className="mt-field" role="group" aria-label={t('meetings.send.by')}>
@@ -245,12 +245,12 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
               })}
             </div>
             {!usable.zalo && (
-              <p className="muted small">
+              <p className="muted small mt-lead">
                 {t(state.zalo_error ? 'meetings.send.zaloDown' : 'meetings.send.zaloOff')} <Link to="/channels">{t('meetings.send.openZalo')}</Link>
               </p>
             )}
             {!usable.email && (
-              <p className="muted small">
+              <p className="muted small mt-lead">
                 {t('meetings.send.mailOff')} <Link to="/connections">{t('meetings.send.openMail')}</Link>
               </p>
             )}
@@ -356,13 +356,14 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
 }
 
 /** What became of the messages: the last one to each person by each channel. */
-function Sent({ sent, busy, onAgain }: { sent: readonly Delivery[]; busy: boolean; onAgain: (some: readonly Delivery[]) => void }) {
+function Sent({ sent, recipients, busy, onAgain }: { sent: readonly Delivery[]; recipients: readonly Recipient[]; busy: boolean; onAgain: (some: readonly Delivery[]) => void }) {
   const { t } = useTranslation();
   const last = new Map<string, Delivery>();
   for (const one of sent) last.set(`${one.member_id ?? `#${one.id}`} ${one.channel}`, one);
   const rows = [...last.values()];
   const failed = rows.filter(bad);
   const arrived = new Set(rows.filter((d) => d.state === 'sent').map((d) => d.member_id ?? `#${d.id}`)).size;
+  const called = (d: Delivery) => nameAmong({ name: d.name, role: recipients.find((who) => who.member_id === d.member_id)?.role ?? '' }, recipients);
   const moving = rows.some(onItsWay);
   let title: ReactNode;
   if (moving) title = t('meetings.send.moving', { done: rows.filter((d) => !onItsWay(d)).length, total: rows.length });
@@ -384,14 +385,14 @@ function Sent({ sent, busy, onAgain }: { sent: readonly Delivery[]; busy: boolea
             <li key={d.id}>
               <By aria-hidden="true" />
               <span>
-                <b>{d.name}</b>
+                <b>{called(d)}</b>
                 <small className={bad(d) ? 'mt-late' : undefined}>
                   {t(`meetings.send.channels.${d.channel}`)}: {t(`meetings.send.states.${d.state}`)}
                   {bad(d) && `. ${t([`meetings.send.reasons.${d.error ?? 'error'}`, 'meetings.send.reasons.error'])}`}
                 </small>
               </span>
               {bad(d) && !moving && (
-                <button type="button" className="btn-link" disabled={busy} aria-label={t('meetings.send.againTo', { name: d.name, channel: t(`meetings.send.channels.${d.channel}`) })} onClick={() => onAgain([d])}>
+                <button type="button" className="btn-link" disabled={busy} aria-label={t('meetings.send.againTo', { name: called(d), channel: t(`meetings.send.channels.${d.channel}`) })} onClick={() => onAgain([d])}>
                   {t('meetings.send.again')}
                 </button>
               )}

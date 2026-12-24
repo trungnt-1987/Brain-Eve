@@ -366,6 +366,11 @@ export const putNotes = (id: string, kind: NoteKind, texts: readonly string[], b
 export const addTask = (id: string, text: string) => request<Task>('POST', at(id, '/review/tasks'), { text });
 export const patchTask = (id: string, task: number, { member, ...rest }: TaskPatch) =>
   request<Task>('PATCH', at(id, `/review/tasks/${task}`), { ...rest, ...(member !== undefined && { member_id: member?.id ?? null }) });
+/** The name, with what the person does when somebody else in the list has the same one. */
+export function nameAmong(who: { name: string; role: string }, all: readonly { name: string }[]): string {
+  return who.role && all.filter((one) => one.name === who.name).length > 1 ? `${who.name} (${who.role})` : who.name;
+}
+
 /** ``seen``: refused when the draft is not the one on show any more. */
 export const approveReview = (id: string, { notes, tasks }: Pick<Review, 'notes' | 'tasks'>) =>
   request<Meeting>('POST', at(id, '/review/approve'), {

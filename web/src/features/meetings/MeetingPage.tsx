@@ -71,6 +71,8 @@ const WAITING_MS = 30_000;
 /** Pieces come every 5 seconds: heard from within this time, another device is recording. */
 const FRESH_MS = 20_000;
 /** Reading these files again finds the same. */
+/** What the address of a meeting ends with. */
+const ID = /^[0-9a-f]{32}$/;
 const FOR_GOOD = ['expired', 'empty', 'unreadable', 'no_audio', 'too_long'];
 
 export function MeetingPage() {
@@ -119,7 +121,7 @@ function OneMeeting({ id }: { id: string }) {
         .catch((err: unknown) => {
           // Without a network the meeting on show stays; it is read again in a moment.
           if (!(err instanceof ApiError)) return;
-          setUnread(meetingError(err, t));
+          setUnread(ID.test(id) ? meetingError(err, t) : t('meetings.errors.not_found'));
           if (!isGone(err)) return;
           if (currentLive()?.meeting === id) void lookAgain();
           void whereIs(id).then((now) => setGone(now !== 'tab'));

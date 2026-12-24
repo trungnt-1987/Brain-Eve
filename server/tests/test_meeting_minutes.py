@@ -357,6 +357,17 @@ def test_the_minutes_follow_the_board_when_asked(
     assert meetings.get(mid).given == 0
 
 
+def test_two_people_of_one_name_are_told_apart(meetings: MeetingService) -> None:
+    one = meetings.members.create(
+        name="Minh", role="Kỹ thuật", email="", project_ids=[], actor="t"
+    ).id
+    two = meetings.members.create(name="Minh", role="Kho", email="", project_ids=[], actor="t").id
+    mid = meeting(meetings, one)
+    assert [d.who for d in meetings.minutes.read(mid)[0].duties] == ["Minh"]
+    both = meeting(meetings, one, two)
+    assert [d.who for d in meetings.minutes.read(both)[0].duties] == ["Minh (Kỹ thuật)"]
+
+
 def test_the_number_is_fixed_by_the_approval(meetings: MeetingService) -> None:
     first, second = meeting(meetings), meeting(meetings)
     assert meetings.minutes.view(first).auto == "BB-2026-12-23-01"

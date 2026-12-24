@@ -147,11 +147,6 @@ export function usePeople({ attendees, project_id }: Pick<Meeting, 'attendees' |
 /** Something still happens to it without the person: the page reads it again. */
 export const isMoving = (meeting: Pick<Meeting, 'status'>): boolean => MOVING.includes(meeting.status);
 
-/** The name, with what the person does when somebody else in the list has the same one. */
-export function nameAmong(who: { name: string; role: string }, all: readonly { name: string }[]): string {
-  return who.role && all.filter((one) => one.name === who.name).length > 1 ? `${who.name} (${who.role})` : who.name;
-}
-
 export function meetingError(error: unknown, t: TFunction): string {
   if (error instanceof MicError) return t(`meetings.mic.${error.reason}`);
   if (error instanceof ApiError) {

@@ -42,6 +42,7 @@ MAX_VOCABULARY = 200
 #: A key that just failed for another reason than its quota does not cut short the wait of others.
 FAILED_REST = {"down": 60.0, "key_refused": 600.0, "no_model": 600.0}
 #: Google answers 400, not 401, to a key that is wrong or has run out.
+_DAY_S = 24 * 3600
 _BAD_KEY = ("API_KEY_INVALID", "API key not valid", "API key expired")
 #: Google counts a day of free requests in this time zone.
 _QUOTA_ZONE = ZoneInfo("America/Los_Angeles")
@@ -147,7 +148,7 @@ class Listener:
                 heard = await self._ask(key, mp3, offset, length, words)
             except ProviderError as exc:
                 failed = self._understand(exc, account)
-            except (httpx.HTTPError, ValueError, RecursionError) as exc:
+            except (httpx.HTTPError, ValueError, ArithmeticError, RecursionError) as exc:
                 logger.warning("meeting not heard", extra={"error": type(exc).__name__})
                 failed = ListenError("down", now + 60)
             else:
@@ -167,7 +168,8 @@ class Listener:
         )
         if error.kind == "limit":
             again = _quota_wait(error, now)
-            self._models.rest.rest(CARD, account, self.model, again - now, "limit")
+            # Until the very hour the free requests are back, for every meeting that waits.
+            self._models.rest.rest(CARD, account, self.model, again - now, "limit", most=_DAY_S)
             return ListenError("quota", again)
         if error.kind == "auth" or any(sign in (error.body or "") for sign in _BAD_KEY):
             return ListenError("key_refused")

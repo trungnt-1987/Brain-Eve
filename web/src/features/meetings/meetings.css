@@ -2,7 +2,7 @@
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
 /* Cuộc họp (v0.1.30). On a phone the bar, the tabs, the scrolling part, the buttons and the bottom menu
    stand under each other: nothing lies over the content. */
-.mt-page { display: grid; gap: var(--sp-4); align-content: start; }
+.mt-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); align-content: start; }
 .mt-toolbar, .mt-head { display: flex; align-items: center; gap: var(--sp-2h); flex-wrap: wrap; }
 .mt-head h2 { margin: 0; font-size: var(--fs-2xl); line-height: var(--lh-tight); overflow-wrap: anywhere; }
 .mt-page [hidden], .mt-ph [hidden] { display: none; }
@@ -128,8 +128,8 @@ button.mt-play > svg { width: 18px; height: 18px; }
 @keyframes mt-run { from { left: -45%; } to { left: 100%; } }
 .mt-left { color: var(--warn); }
 .mt-said > .mt-nobody { color: var(--muted); font-weight: 500; }
-.mt-count { display: flex; align-items: center; gap: var(--sp-3); }
-.mt-count > p { flex: 1; margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.mt-count { display: flex; min-width: 0; align-items: center; gap: var(--sp-3); }
+.mt-count > p { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-md); font-weight: 600; }
 .mt-page > .mt-foot { position: sticky; bottom: var(--sp-3); padding: var(--sp-3) var(--sp-3h); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); }
 .mt-voice { display: grid; grid-template-columns: 36px minmax(0, 1fr) 260px; align-items: center; gap: var(--sp-2) var(--sp-3h); padding: var(--sp-3) var(--sp-3h); }
 button.mt-hear { width: 36px; height: 36px; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--brand); }
@@ -306,7 +306,7 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-ph > * { flex: none; }
   .mt-ph > .mt-scroll { flex: 1 1 0; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; }
   .mt-pad { display: grid; align-content: start; gap: var(--sp-3); padding: var(--sp-3); }
-  .mt-foot { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--surface); border-top: 1px solid var(--line); }
+  .mt-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--surface); border-top: 1px solid var(--line); }
   .mt-foot > p { margin: 0; }
   .mt-foot .mt-tick { align-items: center; min-height: 44px; }
   .mt-foot .mt-tick > input { width: 22px; height: 22px; margin: 0; }
@@ -323,6 +323,7 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   html.phone-ui :is(.mt-ph, .sheet) :is(.mt-field, .field) > :is(input, select):not([type='file']) { height: 44px; }
   html.phone-ui .mt-tasks > .ph-add input { height: 44px; }
   .mt-ph .ph-tabs, .mt-ph .ph-tabs > button { height: 44px; }
+  .mt-lead > a { display: inline-block; margin-block: -14px; padding-block: 14px; }
   .mt-ph .ph-chips > .ph-chip::after { height: 44px; }
   html.phone-ui .mt-places > button { min-height: 48px; }
 
