@@ -198,6 +198,23 @@ docker compose -f deploy/docker-compose.yml exec eve-server sh -c 'echo "Xin ch�
 
 Lệnh in một tệp `.wav` vài chục KB. Mỗi lần Piper đọc dùng khoảng 100-200 MB RAM, đọc từng lượt một.
 
+### Cuộc họp (v0.1.30)
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Âm thanh | `<data>/brains/<mã>/meetings/`, mã hoá; **không có trong bản sao lưu**, tự xoá theo hạn. Không sửa hay chép tay |
+| ffmpeg | Gói Debian trong image, chạy như tiến trình riêng, mỗi lúc một ghi âm, ưu tiên thấp |
+| Dung lượng | Khoảng 29 MB cho mỗi giờ họp sau khi xử lý; tệp tải lên cần chỗ trống gấp đôi cỡ tệp trong lúc xử lý |
+| Micro | Chỉ chạy trên trang HTTPS hoặc `localhost` |
+| nginx | Đoạn ghi âm tối đa 33 MB mỗi yêu cầu, chuyển thẳng, không đệm ra tệp |
+
+| Biến `.env` | Mặc định | Ý nghĩa |
+|---|---|---|
+| `EVE_MEETING_MAX_MINUTES` | 180 | Cuộc họp dài nhất (phút) |
+| `EVE_MEETING_MAX_UPLOAD_MB` | 600 | Tệp tải lên lớn nhất (MB) |
+| `EVE_MEETING_AUDIO_DAYS` | 30 | Số ngày giữ ghi âm rồi tự xoá |
+| `EVE_MEETING_MIN_FREE_MB` | 300 | Ổ dữ liệu còn ít hơn mức này thì từ chối cuộc họp mới |
+
 ### 4.8. Ảnh trong chat và Tạo ảnh (v0.0.3 Đợt 5, 5D)
 
 Gửi ảnh cho Model và tạo ảnh bằng ChatGPT (ADR 0024). Không cần cài thêm: Pillow có sẵn trong

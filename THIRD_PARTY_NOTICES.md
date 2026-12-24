@@ -71,6 +71,15 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   The voice `vi_VN-vais1000-medium` (rhasspy/piper-voices, MIT) is trained on
   the VAIS-1000 corpus (CC BY 4.0); attribution in
   `licenses/piper-voice-vais1000.txt` and `/usr/local/share/doc/piper/VOICE`.
+- Server image (v0.1.30): **FFmpeg** (LGPL-2.1-or-later, with GPL-2.0-or-later
+  parts as Debian builds it) reads the recordings of meetings. It is the
+  unmodified Debian package `ffmpeg`, installed with `apt-get` at image build
+  time together with the libraries it depends on; Eve runs it as a separate
+  program over pipes and does not import or link it, and nothing of it is in
+  this repository. Its copyright file is in the image at
+  `/usr/share/doc/ffmpeg/copyright`; the corresponding source is the Debian
+  source package `ffmpeg` (https://packages.debian.org/source/stable/ffmpeg,
+  snapshots at https://snapshot.debian.org/package/ffmpeg/).
 - Not copied into the repository, installed from npm at image build time:
   the Zalo personal sidecar depends on `zca-js` 2.3.0 (MIT, unofficial Zalo
   client) and its dependencies (MIT, ISC, BSD-3-Clause, MIT AND Zlib,

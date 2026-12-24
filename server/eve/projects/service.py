@@ -323,6 +323,8 @@ class ProjectService:
         self.provider_check: Callable[[str], None] | None = None
         #: Called with the ids of deleted jobs so the scheduler drops them.
         self.on_jobs_removed: Callable[[list[str]], None] | None = None
+        #: Called with the id of a project deleted for good: its meetings go too (v0.1.30).
+        self.on_purged: Callable[[str], None] | None = None
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ projects
@@ -627,6 +629,8 @@ class ProjectService:
             session.delete(row)
         if self.on_jobs_removed is not None and jobs:
             self.on_jobs_removed(jobs)
+        if self.on_purged is not None:
+            self.on_purged(project_id)
         try:
             self.brain.remove_folder(f"{PROJECTS_DIR}/{folder}", actor=actor)
         except EveError as exc:

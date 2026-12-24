@@ -751,6 +751,7 @@
       "chat": "Chat"
     },
     "recurring": "Recurring work",
+    "meetings": "Meetings",
     "files": "Files",
     "approvals": "Approvals",
     "teams": "Teams"
@@ -1046,6 +1047,7 @@
     "settings": "Display, account, Brains, tools and other options",
     "notifications": "Updates and messages from Eve",
     "recurring": "Loops that run on a rhythm, incidents of background work and the log",
+    "meetings": "Record meetings, kept apart by project",
     "files": "Every file in the brain: view, edit, upload, download",
     "approvals": "What chatbots and Team steps wait for you to decide",
     "teams": "Groups of assistants that chat and work together, with a coordinator"

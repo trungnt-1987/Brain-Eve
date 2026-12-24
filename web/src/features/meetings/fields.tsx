@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+// What a meeting is about: its name, place, kind and people (v0.1.30). The new meeting fills it in, the
+// boxes of a kept meeting change parts of it.
+import { FolderLock, Globe } from 'lucide-react';
+import { type FormEvent, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePhone } from '../../ui/usePhone';
+import { KINDS, listMembers, type Meeting, type MeetingKind, type MeetingPatch, type Member, patchMeeting } from './api';
+import { meetingError, type Place } from './common';
+import { FormBox, MemberBox, Toggles } from './MemberBox';
+
+export function PlaceField({
+  value,
+  projects,
+  onChange,
+}: {
+  value: string | null;
+  projects: readonly Place[];
+  onChange: (projectId: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  // Kept apart from the choice: "Một dự án" can be on before there is a project to choose.
+  const [own, setOwn] = useKept('meetings.place.own', value !== null);
+  const first = projects[0]?.id ?? null;
+  return (
+    <div className="mt-field" role="group" aria-label={t('meetings.new.place')}>
+      <span>{t('meetings.new.place')}</span>
+      <div className="mt-places">
+        <button
+          type="button"
+          aria-pressed={!own}
+          onClick={() => {
+            setOwn(false);
+            onChange(null);
+          }}
+        >
+          <Globe aria-hidden="true" />
+          {t('meetings.common')}
+        </button>
+        <button
+          type="button"
+          aria-pressed={own}
+          onClick={() => {
+            setOwn(true);
+            onChange(value ?? first);
+          }}
+        >
+          <FolderLock aria-hidden="true" />
+          {t('meetings.oneProject')}
+        </button>
+      </div>
+      {own &&
+        (projects.length > 0 ? (
+          <select aria-label={t('meetings.new.project')} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+            {value === null && <option value="">{t('meetings.new.project')}</option>}
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <p className="muted small">{t('meetings.new.noProject')}</p>
+        ))}
+    </div>
+  );
+}
+
+export function KindField({ value, onChange }: { value: MeetingKind; onChange: (kind: MeetingKind) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="mt-field" role="group" aria-label={t('meetings.new.kind')}>
+      <span>{t('meetings.new.kind')}</span>
+      <div className="chips mt-chips">
+        {KINDS.map((kind) => (
+          <button key={kind} type="button" aria-pressed={value === kind} onClick={() => onChange(kind)}>
+            {t(`meetings.kinds.${kind}`)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function PeopleField({
+  value,
+  projectId,
+  projects,
+  onChange,
+}: {
+  value: readonly string[];
+  projectId: string | null;
+  projects: readonly Place[];
+  onChange: (ids: readonly string[]) => void;
+}) {
+  const { t } = useTranslation();
+  const [members, setMembers] = useState<readonly Member[] | null>(null);
+  const [adding, setAdding] = useKept('meetings.people.adding', false);
+  useEffect(() => {
+    let active = true;
+    listMembers()
+      .then((rows) => {
+        if (active) setMembers(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  // The people of the project come first; the whole directory stays within reach.
+  const inside = (m: Member) => (projectId !== null && m.project_ids.includes(projectId) ? 0 : 1);
+  const sorted = [...(members ?? [])].sort((a, b) => inside(a) - inside(b));
+  return (
+    <div className="mt-field" role="group" aria-label={t('meetings.new.people')}>
+      <span>{t('meetings.new.people')}</span>
+      {members?.length === 0 && <p className="muted small">{t('meetings.new.noPeople')}</p>}
+      <Toggles items={sorted} chosen={value} onChange={onChange} onAdd={() => setAdding(true)} />
+      {adding && (
+        <MemberBox
+          member={null}
+          projects={projects}
+          onClose={() => setAdding(false)}
+          onSaved={(member) => {
+            setAdding(false);
+            if (!member) return;
+            setMembers((all) => [...(all ?? []), member]);
+            onChange([...value, member.id]);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Save a change and close, or say why not. */
+function useSave(meeting: Meeting, key: string, onSaved: (meeting: Meeting) => void) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useKeptNote<string | null>(`${key}.error`, null);
+  async function save(patch: MeetingPatch) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await patchMeeting(meeting.id, patch));
+    } catch (err) {
+      setError(meetingError(err, t));
+      setBusy(false);
+    }
+  }
+  return { busy, error, save };
+}
+
+interface BoxProps {
+  meeting: Meeting;
+  projects: readonly Place[];
+  onClose: () => void;
+  onSaved: (meeting: Meeting) => void;
+}
+
+function Ends({ busy, error, label, disabled = false, onClose }: { busy: boolean; error: string | null; label: string; disabled?: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="mt-form-end">
+        <span className="spacer" />
+        <button type="button" className="secondary" onClick={onClose}>
+          {t('common.cancel')}
+        </button>
+        <button type="submit" disabled={busy || disabled}>
+          {label}
+        </button>
+      </div>
+    </>
+  );
+}
+
+export function EditBox({ meeting, projects, onClose, onSaved }: BoxProps) {
+  const { t } = useTranslation();
+  const phone = usePhone();
+  const key = `meetings.edit.${meeting.id}`;
+  const [title, setTitle] = useKept(`${key}.title`, meeting.title);
+  const [kind, setKind] = useKept<MeetingKind>(`${key}.kind`, meeting.kind);
+  const [people, setPeople] = useKept<readonly string[]>(`${key}.people`, () =>
+    meeting.attendees.flatMap((a) => (a.member_id === null ? [] : [a.member_id])),
+  );
+  const { busy, error, save } = useSave(meeting, key, onSaved);
+  return (
+    <FormBox title={t('meetings.menu.edit')} onClose={onClose}>
+      <form
+        className={phone ? 'ph-form' : 'mt-form'}
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          if (title.trim()) void save({ title: title.trim(), kind, member_ids: [...people] });
+        }}
+      >
+        <label className="field">
+          <span>{t('meetings.new.name')}</span>
+          <input required maxLength={200} autoComplete="off" value={title} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <KindField value={kind} onChange={setKind} />
+        <PeopleField value={people} projectId={meeting.project_id} projects={projects} onChange={setPeople} />
+        <Ends busy={busy} error={error} label={t('meetings.save')} disabled={!title.trim()} onClose={onClose} />
+      </form>
+    </FormBox>
+  );
+}
+
+export function MoveBox({ meeting, projects, onClose, onSaved }: BoxProps) {
+  const { t } = useTranslation();
+  const phone = usePhone();
+  const key = `meetings.move.${meeting.id}`;
+  const [place, setPlace] = useKept<string | null>(`${key}.place`, meeting.project_id);
+  const { busy, error, save } = useSave(meeting, key, onSaved);
+  return (
+    <FormBox title={t('meetings.menu.move')} onClose={onClose}>
+      <form
+        className={phone ? 'ph-form' : 'mt-form'}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save({ project_id: place });
+        }}
+      >
+        <p>{t('meetings.move.text')}</p>
+        <PlaceField value={place} projects={projects} onChange={setPlace} />
+        {place === null && meeting.project_id !== null && <p className="note-warn">{t('meetings.move.warn')}</p>}
+        <Ends busy={busy} error={error} label={t('meetings.move.submit')} disabled={place === meeting.project_id} onClose={onClose} />
+      </form>
+    </FormBox>
+  );
+}

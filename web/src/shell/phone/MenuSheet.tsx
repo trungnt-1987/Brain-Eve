@@ -16,8 +16,8 @@ import { useIsDark, useTheme } from '../../ui/theme';
 import { NAV_GROUPS, type Screen, screenById } from '../nav';
 import { shownName, UserAvatar } from '../UserAvatar';
 
-/** Without a heading: the notes, the files, what repeats and what waits for a yes. */
-const FIRST: readonly Screen[] = [screenById('brain'), screenById('files'), screenById('recurring'), screenById('approvals')];
+/** Without a heading: the meetings, the notes, the files, what repeats and what waits for a yes. */
+const FIRST: readonly Screen[] = [screenById('meetings'), screenById('brain'), screenById('files'), screenById('recurring'), screenById('approvals')];
 /** The other groups of the sidebar as they are ("Công việc" is in the bar or in the first rows). */
 const GROUPS = NAV_GROUPS.filter((group) => group.id !== 'work');
 

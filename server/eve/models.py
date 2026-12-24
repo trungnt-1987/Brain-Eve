@@ -45,6 +45,14 @@ from eve.jobs.models import (
 from eve.learning.models import Evidence, LearnedMemory, LearningRun, Proposal
 from eve.loops.models import Incident, LoopRun, LoopState
 from eve.mcp.models import McpServer, PluginState, ToolResultRecord, ToolSetting
+from eve.meetings.models import (
+    Meeting,
+    MeetingAttendee,
+    MeetingMember,
+    MeetingMemberProject,
+    MeetingPart,
+    MeetingTake,
+)
 from eve.projects.models import Project, ProjectChunk, ProjectDocument
 from eve.providers.models import ModelsSettingRecord
 from eve.resonance.models import (
@@ -119,6 +127,12 @@ __all__ = [
     "LoopRun",
     "LoopState",
     "McpServer",
+    "Meeting",
+    "MeetingAttendee",
+    "MeetingMember",
+    "MeetingMemberProject",
+    "MeetingPart",
+    "MeetingTake",
     "MessageFeedback",
     "MessageReaction",
     "ModelsSettingRecord",

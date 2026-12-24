@@ -751,6 +751,7 @@
       "chat": "Trò chuyện"
     },
     "recurring": "Việc định kỳ",
+    "meetings": "Cuộc họp",
     "files": "Tệp tin",
     "approvals": "Phê duyệt",
     "teams": "Team"
@@ -1046,6 +1047,7 @@
     "settings": "Hiển thị, tài khoản, bộ não, công cụ và tuỳ chọn khác",
     "notifications": "Cập nhật và tin từ Eve",
     "recurring": "Việc lặp tự chạy theo nhịp, sự cố của việc nền và nhật ký",
+    "meetings": "Ghi âm cuộc họp, giữ riêng theo từng dự án",
     "files": "Mọi tệp trong bộ não: xem, sửa, tải lên, tải về",
     "approvals": "Việc chatbot và Team chờ bạn quyết",
     "teams": "Nhóm trợ lý trò chuyện và cùng làm việc, có Điều phối"

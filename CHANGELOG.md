@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+### Thêm
+
+- **Cuộc họp:** ghi âm ngay trong Eve hoặc tải tệp có sẵn, lưu vào Họp chung hoặc một dự án. Gửi từng đoạn trong lúc họp nên mất mạng, đóng trang hay khoá màn hình không làm mất phần đã ghi. Đánh dấu Quan trọng, Quyết định, Việc cần làm; nghe lại từ đoạn đã đánh dấu.
+- **Danh bạ thành viên** dùng chung, mỗi dự án chọn người của mình; thành viên không cần tài khoản Eve.
+- Thẻ **Cuộc họp** trong từng dự án.
+- Image máy chủ có thêm **ffmpeg** để đọc tệp ghi âm.
+
+### Bảo mật
+
+- Chỉ ghi khi đã xác nhận mọi người đồng ý. Ghi âm mã hoá bằng khoá riêng từng cuộc họp, tự xoá sau 30 ngày, không có trong bản sao lưu ([ADR 0027](docs/adr/0027-ghi-am-cuoc-hop.md)).
+- Cơ sở dữ liệu: migration `0044_meetings`.
+
 ## [0.1.29] - 2026-12-23
 
 Bản làm lại giao diện trên điện thoại (khung hẹp từ 720 px trở xuống) và chặn trợ lý đọc ghi chú của dự án khác. Bố cục trên máy tính và máy tính bảng giữ nguyên. Chi tiết ở [docs/release/v0.1.29.md](docs/release/v0.1.29.md).

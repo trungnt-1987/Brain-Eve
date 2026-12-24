@@ -37,6 +37,7 @@ import {
   ConnectPage,
   FilesPage,
   LearningPage,
+  MeetingsPage,
   NotificationsPage,
   PartnersPage,
   ProjectPage,
@@ -449,6 +450,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
             <Route path="teams" element={<TeamsPage />} />
             <Route path="skills" element={<SkillsPage owner={session.role === 'owner'} />} />
             <Route path="recurring" element={<RecurringPage />} />
+            <Route path="meetings/*" element={<MeetingsPage />} />
             <Route path="projects" element={<ProjectsPage />} />
             <Route path="projects/:projectId" element={<ProjectPage />} />
             {['connections', 'connections/:tab'].map((path) => (

@@ -69,6 +69,7 @@ const vi = {
       documents: 'Tài liệu',
       memory: 'Ghi nhớ',
       tasks: 'Nhiệm vụ',
+      meetings: 'Cuộc họp',
       settings: 'Cài đặt',
     },
     phone: {
@@ -278,6 +279,7 @@ const en: typeof vi = {
       documents: 'Documents',
       memory: 'Memory',
       tasks: 'Tasks',
+      meetings: 'Meetings',
       settings: 'Settings',
     },
     phone: {

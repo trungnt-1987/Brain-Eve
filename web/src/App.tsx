@@ -110,6 +110,8 @@ function Screens() {
   }
 
   async function signOut() {
+    // A meeting being recorded lets go of the microphone (features/meetings/live.ts).
+    window.dispatchEvent(new Event('eve:sign-out'));
     try {
       await logout();
     } finally {

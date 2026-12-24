@@ -204,7 +204,7 @@ Mã ở `web/src/shell/phone/` (thanh trên, menu "Thêm"), `web/src/ui/phoneKit
 | Phần | Mục |
 |---|---|
 | Nhóm trên cùng (không tiêu đề) | Tổng quan · Trò chuyện · Second Brain · Tệp tin |
-| Công việc | Dự án · Nhiệm vụ · Việc định kỳ |
+| Công việc | Dự án · Nhiệm vụ · Cuộc họp (v0.1.30) · Việc định kỳ |
 | Trợ lý AI | Trợ lý · Team · Chatbot · Kỹ năng · Tự học |
 | Kết nối | Kết nối MCP · Kênh nhắn tin · Webhook |
 | Chân thanh bên | Cài đặt · Tài khoản (menu: Hồ sơ, Khoá màn hình trên điện thoại, Đăng xuất) |

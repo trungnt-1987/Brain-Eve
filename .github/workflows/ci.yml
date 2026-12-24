@@ -84,6 +84,9 @@ jobs:
           cache-dependency-path: server/pyproject.toml
       - name: Install
         run: python -m pip install --upgrade pip && pip install -e ".[dev]"
+      # The meeting tests convert real sound (v0.1.30); they are skipped where ffmpeg is missing.
+      - name: ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Ruff lint
         run: ruff check --output-format=github .
       - name: Ruff format

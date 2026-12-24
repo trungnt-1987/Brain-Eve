@@ -1,0 +1,432 @@
+// SPDX-License-Identifier: MIT
+// Copyright 2026 Ngô Thành Trung and Eve One contributors
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../../i18n';
+import { setCsrfToken } from '../../api';
+import i18n from '../../i18n';
+import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
+import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
+import type { Meeting } from './api';
+import { clock, shortClock } from './common';
+import { addMark, currentLive, drop, finishLive, pauseLive, resumeLive, startLive } from './live';
+import { MeetingsPage } from './MeetingsPage';
+import { ProjectMeetings } from './ProjectMeetings';
+
+const MID = 'a'.repeat(32);
+const PID = 'b'.repeat(32);
+
+const MEETING: Meeting = {
+  id: MID,
+  title: 'Họp tiến độ',
+  kind: 'project',
+  project_id: PID,
+  source: 'record',
+  status: 'saved',
+  error: null,
+  consent_at: '2026-12-24T03:00:00Z',
+  marks: [{ at_ms: 65_000, kind: 'decision' }],
+  file_name: null,
+  file_bytes: 0,
+  duration_ms: 600_000,
+  has_audio: true,
+  audio_bytes: 4_800_000,
+  keep_audio: false,
+  audio_delete_at: '2027-01-23T03:00:00Z',
+  deleted_at: null,
+  purge_at: null,
+  started_at: '2026-12-24T03:00:00Z',
+  ended_at: '2026-12-24T03:10:00Z',
+  updated_at: '2026-12-24T03:10:00Z',
+  attendees: [{ member_id: 'm1', name: 'Lê An', role: 'Kỹ thuật' }],
+  received: [],
+};
+const LIMITS = { max_minutes: 180, max_upload_bytes: 10 * 1024 * 1024, max_part_bytes: 32 * 1024 * 1024, audio_days: 30 };
+const MEMBER = { id: 'm1', name: 'Lê An', role: 'Kỹ thuật', email: 'an@example.com', project_ids: [PID] };
+
+let fetchApi: ReturnType<typeof routedFetch>;
+/** What the server answers; a test puts its own answer in place of one. */
+let routes: Parameters<typeof routedFetch>[0] & object;
+let meetings: Meeting[];
+/** Bodies of the pieces that arrived, by "take/seq". */
+let parts: Map<string, number>;
+
+const urlOf = (input: unknown) => String(input);
+
+function setMeetings(...rows: Meeting[]) {
+  meetings = rows;
+}
+
+/** The recorder of the browser: ``hear`` hands over a slice as the real one does every few seconds. */
+class FakeRecorder extends EventTarget {
+  static last: FakeRecorder;
+  static isTypeSupported = (type: string) => type.startsWith('audio/webm');
+  state: RecordingState = 'inactive';
+  ondataavailable: ((event: { data: Blob }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(readonly stream: MediaStream) {
+    super();
+    FakeRecorder.last = this;
+  }
+  start() {
+    this.state = 'recording';
+  }
+  pause() {
+    this.state = 'paused';
+  }
+  resume() {
+    this.state = 'recording';
+  }
+  requestData() {
+    this.hear('phần dở');
+  }
+  hear(text: string) {
+    this.ondataavailable?.({ data: new Blob([text]) });
+  }
+  stop() {
+    this.state = 'inactive';
+    this.hear('cuối');
+    this.dispatchEvent(new Event('stop'));
+  }
+}
+
+class FakeTrack extends EventTarget {
+  label = 'Micro bàn';
+  stop = vi.fn();
+}
+let track: FakeTrack;
+const stream = () => ({ getTracks: () => [track], getAudioTracks: () => [track] }) as unknown as MediaStream;
+let getUserMedia: ReturnType<typeof vi.fn>;
+
+beforeEach(async () => {
+  await i18n.changeLanguage('vi');
+  setCsrfToken('t');
+  setMeetings(MEETING);
+  parts = new Map();
+  track = new FakeTrack();
+  getUserMedia = vi.fn(() => Promise.resolve(stream()));
+  vi.stubGlobal('MediaRecorder', FakeRecorder);
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+  const one = () => jsonResponse(200, meetings.find((m) => m.id === MID));
+  routes = {
+    'GET /api/meetings': () => jsonResponse(200, { meetings, limits: LIMITS }),
+    'GET /api/meetings?deleted=true': () =>
+      jsonResponse(200, { meetings: [{ ...MEETING, title: 'Họp cũ', deleted_at: '2026-12-24T04:00:00Z', purge_at: '2027-01-23T04:00:00Z' }], limits: LIMITS }),
+    [`GET /api/meetings/${MID}`]: one,
+    [`PATCH /api/meetings/${MID}`]: (init) => {
+      setMeetings({ ...MEETING, ...(JSON.parse(init?.body as string) as Partial<Meeting>) });
+      return one();
+    },
+    [`DELETE /api/meetings/${MID}`]: () => jsonResponse(204, null),
+    [`POST /api/meetings/${MID}/restore`]: one,
+    [`POST /api/meetings/${MID}/retry`]: () => {
+      setMeetings({ ...MEETING, status: 'processing' });
+      return one();
+    },
+    [`POST /api/meetings/${MID}/takes`]: () => jsonResponse(201, { take: 1 }),
+    [`PUT /api/meetings/${MID}/marks`]: () => jsonResponse(204, null),
+    [`POST /api/meetings/${MID}/finish`]: () => {
+      setMeetings({ ...MEETING, status: 'processing' });
+      return one();
+    },
+    'POST /api/meetings': (init) => {
+      const body = JSON.parse(init?.body as string) as { title: string; upload?: { size: number; name: string } };
+      setMeetings({
+        ...MEETING,
+        title: body.title,
+        status: body.upload ? 'uploading' : 'recording',
+        source: body.upload ? 'upload' : 'record',
+        file_name: body.upload?.name ?? null,
+        file_bytes: body.upload?.size ?? 0,
+        duration_ms: 0,
+        marks: [],
+      });
+      return jsonResponse(201, meetings[0]);
+    },
+    'GET /api/meeting-members': () => jsonResponse(200, [MEMBER]),
+    'POST /api/meeting-members': (init) => jsonResponse(201, { ...MEMBER, ...(JSON.parse(init?.body as string) as object), id: 'm2' }),
+    'GET /api/projects': () => jsonResponse(200, [{ id: PID, name: 'Mạng văn phòng' }]),
+  };
+  for (const seq of [0, 1, 2, 3, 4])
+    routes[`PUT /api/meetings/${MID}/takes/1/parts/${seq}`] = (init) => {
+      parts.set(`1/${seq}`, (init?.body as Blob).size);
+      return jsonResponse(204, null);
+    };
+  fetchApi = routedFetch(routes);
+  vi.stubGlobal('fetch', fetchApi.fn);
+});
+
+afterEach(() => {
+  drop();
+  setCsrfToken(null);
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const bodyOf = (route: string) => {
+  const [method, path] = route.split(' ');
+  const call = [...fetchApi.fn.mock.calls].reverse().find(([input, init]) => urlOf(input).split('?')[0]?.endsWith(path ?? '') && (init?.method ?? 'GET') === method);
+  return JSON.parse((call?.[1]?.body as string | undefined) ?? 'null') as unknown;
+};
+
+function open(path = '/meetings', phone = false) {
+  const page = (
+    <Routes>
+      <Route path="meetings/*" element={<MeetingsPage />} />
+    </Routes>
+  );
+  render(<MemoryRouter initialEntries={[path]}>{phone ? <PhoneScreen title="Cuộc họp">{page}</PhoneScreen> : page}</MemoryRouter>);
+}
+
+describe('the list', () => {
+  it('shows name, length, place and state, and filters by place', async () => {
+    setMeetings(MEETING, { ...MEETING, id: 'c'.repeat(32), title: 'Giao ban tuần', project_id: null, status: 'failed' });
+    open();
+    const row = await screen.findByRole('link', { name: /Họp tiến độ/ });
+    expect(row).toHaveAttribute('href', `/meetings/${MID}`);
+    expect(row).toHaveTextContent('10:00');
+    expect(row).toHaveTextContent('Đã lưu ghi âm');
+    await waitFor(() => expect(row).toHaveTextContent('Mạng văn phòng'));
+    expect(screen.getByRole('link', { name: /Giao ban tuần/ })).toHaveTextContent('Chưa đọc được');
+    await userEvent.click(screen.getByRole('button', { name: 'Họp chung' }));
+    expect(screen.queryByText('Họp tiến độ')).not.toBeInTheDocument();
+    expect(screen.getByText('Giao ban tuần')).toBeInTheDocument();
+  });
+
+  it('restores from the trash', async () => {
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Thùng rác' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Khôi phục: Họp cũ' }));
+    await waitFor(() => expect(fetchApi.fn.mock.calls.some(([u]) => urlOf(u).endsWith('/restore'))).toBe(true));
+  });
+
+  it('keeps people without accounts', async () => {
+    open('/meetings?tab=members');
+    expect(await screen.findByText('an@example.com')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Thêm thành viên' }));
+    const box = screen.getByRole('dialog', { name: 'Thêm thành viên' });
+    await userEvent.type(within(box).getByLabelText('Họ tên'), 'Trần Bình');
+    await userEvent.click(within(box).getByRole('button', { name: 'Mạng văn phòng' }));
+    await userEvent.click(within(box).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(bodyOf('POST /api/meeting-members')).toEqual({ name: 'Trần Bình', role: '', email: '', project_ids: [PID] });
+  });
+
+  it('shows a project its own meetings only', async () => {
+    setMeetings(MEETING, { ...MEETING, id: 'c'.repeat(32), title: 'Giao ban tuần', project_id: null });
+    render(
+      <MemoryRouter>
+        <ProjectMeetings project={{ id: PID, name: 'Mạng văn phòng', archived: false }} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Họp tiến độ')).toBeInTheDocument();
+    expect(screen.queryByText('Giao ban tuần')).not.toBeInTheDocument();
+  });
+});
+
+describe('a new meeting', () => {
+  it('starts only after everyone agreed, in the chosen project', async () => {
+    open(`/meetings/new?project=${PID}`);
+    const start = await screen.findByRole('button', { name: 'Bắt đầu ghi' });
+    expect(start).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Tải tệp ghi âm lên' })).toBeDisabled();
+    await userEvent.click(await screen.findByRole('button', { name: 'Lê An' }));
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(start);
+    expect(await screen.findByText('Đang ghi')).toBeInTheDocument();
+    expect(bodyOf('POST /api/meetings')).toMatchObject({ project_id: PID, member_ids: ['m1'], consent: true, kind: 'project' });
+    expect(screen.getByText(/Micro bàn/)).toBeInTheDocument();
+  });
+
+  it('makes no meeting when the microphone is refused', async () => {
+    getUserMedia.mockRejectedValue(new DOMException('no', 'NotAllowedError'));
+    open('/meetings/new');
+    await userEvent.click(await screen.findByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Bắt đầu ghi' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('chưa được phép dùng micro');
+    expect(fetchApi.fn.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
+  it('refuses a file that is too large, or that is no recording, and keeps the form', async () => {
+    open('/meetings/new');
+    await userEvent.click(await screen.findByRole('checkbox'));
+    const picker = screen.getByLabelText('Tải tệp ghi âm lên', { selector: 'input' });
+    const big = new File(['x'], 'dai.mp3', { type: 'audio/mpeg' });
+    Object.defineProperty(big, 'size', { value: 20_000_000 });
+    await userEvent.upload(picker, big);
+    expect(await screen.findByRole('alert')).toHaveTextContent('lớn hơn mức tối đa 10 MB');
+    routes['POST /api/meetings'] = () =>
+      jsonResponse(422, { error: { code: 'invalid_meeting', message: 'no', request_id: 'r', details: { field: 'format' } } });
+    await userEvent.upload(picker, new File(['chữ'], 'sai.mp3', { type: 'audio/mpeg' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Eve không đọc được loại tệp này'));
+    expect(screen.getByRole('checkbox')).toBeChecked();
+  });
+
+  it('sends a file in pieces and finishes', async () => {
+    open('/meetings/new');
+    await userEvent.click(await screen.findByRole('checkbox'));
+    const file = new File([new Uint8Array(9 * 1024 * 1024)], 'hop.mp3', { type: 'audio/mpeg' });
+    await userEvent.upload(screen.getByLabelText('Tải tệp ghi âm lên', { selector: 'input' }), file);
+    await waitFor(() => expect(bodyOf(`POST /api/meetings/${MID}/finish`)).toEqual({ takes: [{ take: 1, parts: 3 }], accept_missing: false }));
+    expect([...parts.values()].reduce((a, b) => a + b, 0)).toBe(file.size);
+    expect(await screen.findByText('Eve đang xử lý ghi âm')).toBeInTheDocument();
+  });
+});
+
+describe('the recording', () => {
+  const fresh = () => ({ ...MEETING, status: 'recording' as const, duration_ms: 0, marks: [] });
+
+  it('sends each slice in order, marks moments and ends with the last one', async () => {
+    setMeetings(fresh());
+    await startLive(fresh(), stream(), 180);
+    FakeRecorder.last.hear('một');
+    FakeRecorder.last.hear('hai');
+    addMark('important');
+    await waitFor(() => expect(currentLive()?.waiting).toBe(0));
+    pauseLive();
+    expect(currentLive()?.phase).toBe('paused');
+    resumeLive();
+    const done = await finishLive();
+    expect(done?.status).toBe('processing');
+    expect([...parts.keys()]).toEqual(['1/0', '1/1', '1/2']);
+    expect(bodyOf(`POST /api/meetings/${MID}/finish`)).toEqual({ takes: [{ take: 1, parts: 3 }], accept_missing: false });
+    expect((bodyOf(`PUT /api/meetings/${MID}/marks`) as { marks: unknown[] }).marks).toHaveLength(1);
+    expect(track.stop).toHaveBeenCalled();
+    expect(currentLive()).toBeNull();
+  });
+
+  it('goes on without a network and sends what waited when it is back', async () => {
+    let online = false;
+    routes[`PUT /api/meetings/${MID}/takes/1/parts/0`] = (init) => {
+      if (!online) throw new TypeError('offline');
+      parts.set('1/0', (init?.body as Blob).size);
+      return jsonResponse(204, null);
+    };
+    await startLive(fresh(), stream(), 180);
+    FakeRecorder.last.hear('một');
+    FakeRecorder.last.hear('hai');
+    await waitFor(() => expect(currentLive()).toMatchObject({ phase: 'recording', offline: true, waiting: 2 }));
+    online = true;
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() => expect(currentLive()).toMatchObject({ offline: false, waiting: 0 }));
+    expect([...parts.keys()]).toEqual(['1/0', '1/1']);
+  });
+
+  it('says that the disk of the server is full and keeps recording', async () => {
+    routes[`PUT /api/meetings/${MID}/takes/1/parts/0`] = () =>
+      jsonResponse(507, { error: { code: 'disk_full', message: 'full', request_id: 'r', details: {} } });
+    await startLive(fresh(), stream(), 180);
+    FakeRecorder.last.hear('một');
+    await waitFor(() => expect(currentLive()).toMatchObject({ phase: 'recording', problem: 'full', waiting: 1 }));
+  });
+
+  it('stops when the meeting was ended elsewhere', async () => {
+    routes[`PUT /api/meetings/${MID}/takes/1/parts/0`] = () =>
+      jsonResponse(409, { error: { code: 'conflict', message: 'closed', request_id: 'r', details: { status: 'processing' } } });
+    await startLive(fresh(), stream(), 180);
+    FakeRecorder.last.hear('một');
+    await waitFor(() => expect(currentLive()?.problem).toBe('gone'));
+    expect(track.stop).toHaveBeenCalled();
+  });
+
+  it('says when the microphone went away and goes on with it later', async () => {
+    setMeetings(fresh());
+    await startLive(fresh(), stream(), 180);
+    open(`/meetings/${MID}`);
+    expect(await screen.findByText('Đang ghi')).toBeInTheDocument();
+    act(() => void track.dispatchEvent(new Event('ended')));
+    expect(screen.getByText(/Micro không còn tiếng/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ghi tiếp' }));
+    expect(await screen.findByText('Đang ghi')).toBeInTheDocument();
+  });
+
+  it('ends after a question', async () => {
+    setMeetings(fresh());
+    await startLive(fresh(), stream(), 180);
+    open(`/meetings/${MID}`);
+    answerConfirm(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Kết thúc họp' }));
+    expect(await screen.findByText('Eve đang xử lý ghi âm')).toBeInTheDocument();
+  });
+
+  it('lets go of everything on sign-out', async () => {
+    await startLive(fresh(), stream(), 180);
+    window.dispatchEvent(new Event('eve:sign-out'));
+    expect(currentLive()).toBeNull();
+    expect(track.stop).toHaveBeenCalled();
+  });
+});
+
+describe('a kept meeting', () => {
+  it('plays, jumps to a mark and is kept longer', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    open(`/meetings/${MID}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Nghe từ 01:05, Quyết định' }));
+    expect(play).toHaveBeenCalled();
+    expect(document.querySelector('audio')?.currentTime).toBe(65);
+    expect(screen.getByText('Ghi âm tự xoá ngày 23/01/2027.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Giữ lại' }));
+    expect(await screen.findByText('Ghi âm được giữ lại, không tự xoá.')).toBeInTheDocument();
+  });
+
+  it('warns before a project meeting becomes common', async () => {
+    open(`/meetings/${MID}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Chuyển nơi lưu' }));
+    const box = screen.getByRole('dialog', { name: 'Chuyển nơi lưu' });
+    expect(within(box).getByRole('button', { name: 'Chuyển' })).toBeDisabled();
+    await userEvent.click(within(box).getByRole('button', { name: 'Họp chung' }));
+    expect(within(box).getByText(/trợ lý của mọi dự án đều đọc được/)).toBeInTheDocument();
+    await userEvent.click(within(box).getByRole('button', { name: 'Chuyển' }));
+    await waitFor(() => expect(bodyOf(`PATCH /api/meetings/${MID}`)).toEqual({ project_id: null }));
+  });
+
+  it('says why a file could not be read and tries again', async () => {
+    setMeetings({ ...MEETING, status: 'failed', error: 'no_memory' });
+    open(`/meetings/${MID}`);
+    expect(await screen.findByText(/không đủ bộ nhớ trống/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByText('Eve đang xử lý ghi âm')).toBeInTheDocument();
+  });
+
+  it('offers to go on or to end what a closed page left', async () => {
+    setMeetings({ ...MEETING, status: 'recording', duration_ms: 90_000 });
+    open(`/meetings/${MID}`);
+    expect(await screen.findByText(/Đã giữ được 00:01:30/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Kết thúc họp' }));
+    expect(await screen.findByText('Eve đang xử lý ghi âm')).toBeInTheDocument();
+    expect(bodyOf(`POST /api/meetings/${MID}/finish`)).toEqual({ takes: [], accept_missing: false });
+  });
+});
+
+describe('on a phone', () => {
+  it('has the record button under the list and the short words', async () => {
+    asPhone();
+    open('/meetings', true);
+    expect(await screen.findByRole('link', { name: /Họp tiến độ/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ghi cuộc họp' }));
+    expect(await screen.findByLabelText('Mọi người đã đồng ý được ghi âm')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tải tệp lên' })).toBeDisabled();
+  });
+
+  it('keeps the form and the agreement when it is turned', async () => {
+    const turn = asTurningPhone();
+    open('/meetings/new', true);
+    const name = await screen.findByLabelText('Tên cuộc họp');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Họp khách hàng');
+    await userEvent.click(screen.getByRole('checkbox'));
+    act(() => turn(false));
+    expect(screen.getByLabelText('Tên cuộc họp')).toHaveValue('Họp khách hàng');
+    expect(screen.getByRole('checkbox')).toBeChecked();
+    act(() => turn(true));
+    expect(screen.getByLabelText('Tên cuộc họp')).toHaveValue('Họp khách hàng');
+  });
+});
+
+it('writes times', () => {
+  expect(clock(3_725_000)).toBe('01:02:05');
+  expect(shortClock(65_900)).toBe('01:05');
+});
