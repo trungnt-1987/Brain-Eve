@@ -128,6 +128,12 @@ if (-not $shell.WaitForExit(15000)) { "Did not quit"; $problems++; Save-Screen "
 Get-ChildItem "$data/logs" | ForEach-Object { "$($_.Name): {0:N0} KB" -f ($_.Length / 1KB) }
 "Warnings in the logs:"; Get-ChildItem "$data/logs/*.log" | Get-Content | Where-Object { $_ -match '"level": ?"(WARNING|ERROR|CRITICAL)"|Traceback|panicked' } | Select-Object -Last 25
 
+"== Claude Code, fetched by Eve itself"
+if (Get-ChildItem "$app" -Recurse -Filter "claude.exe") { "It is in the package"; $problems++ }
+$claude = Get-Item "$program\claude-code\*\claude.exe" -ErrorAction SilentlyContinue
+if ($claude) { "{0}: {1}, signed by {2}" -f $claude.FullName, (& $claude.FullName --version), (Get-AuthenticodeSignature $claude.FullName).SignerCertificate.Subject } else { "It did not arrive"; $problems++ }
+if ((Get-ChildItem "$program\claude-code").Count -ne 1) { "Something is left beside it"; $problems++ }
+
 "== Eve updates itself"
 # The real program with three changes: it asks this machine instead of GitHub, trusts a key made
 # here, and the version it finds is the same program under the name $next.
@@ -177,7 +183,8 @@ Use-Window "updated"
 if (-not $shell.WaitForExit(15000)) { "Did not quit"; $problems++ }
 Stop-Process -Id $server.Id -Force
 $beside = @(Get-ChildItem $program -Force)
-"In the program folder: $($beside.Name -join ', ')"; if (($beside.Name -join " ") -ne "app .evebrain") { $problems++ }
+"In the program folder: $($beside.Name -join ', ')"; if (($beside.Name -join " ") -ne "app claude-code .evebrain") { $problems++ }
+if (-not (Test-Path $claude.FullName)) { "The update took Claude Code away"; $problems++ }
 "In the updates folder: $((Get-ChildItem "$data/updates").Name -join ', ')"
 
 "== Removal"

@@ -44,6 +44,7 @@ from eve.auth import passwords
 from eve.auth.service import AuthService, LoginResult
 from eve.core import load
 from eve.core.errors import AuthenticationError, ConflictError
+from eve.desktop.claude_code import ClaudeCode
 from eve.desktop.update import WindowsUpdates
 from eve.jobs.push import PushMessage
 from eve.security.web import from_here
@@ -125,6 +126,7 @@ class Desktop:
         self._report = DesktopReport()
         #: Set by the start command: nowhere else is there a program folder to replace.
         self.updates: WindowsUpdates | None = None
+        self.claude: ClaudeCode | None = None
         self._reported = asyncio.Event()
         self._ending = False
         self._first = True

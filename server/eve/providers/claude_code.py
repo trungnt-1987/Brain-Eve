@@ -28,6 +28,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
 
+from eve.providers import claude_signin
 from eve.providers.base import (
     Done,
     Provider,
@@ -291,6 +292,15 @@ class ClaudeCodeProvider(Provider):
         # (setting_sources=[]).
         if "strict_mcp_config" in getattr(options_cls, "__dataclass_fields__", {}):
             extra["strict_mcp_config"] = True
+        if claude_signin.own_cli is not None:
+            program = claude_signin.own_cli()
+            if program is None:
+                raise ProviderError(
+                    "Claude Code has not been downloaded yet: open Models AI",
+                    provider="claude_code",
+                    kind="down",
+                )
+            extra["cli_path"] = program
         options = options_cls(
             model=request.model,
             system_prompt=request.system or "",

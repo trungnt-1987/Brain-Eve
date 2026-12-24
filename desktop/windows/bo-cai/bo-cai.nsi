@@ -97,6 +97,8 @@ Var Data ; the data folder
 Var DataFixed ; there is data already: it stays where it is
 Var Old ; where the program is now, or empty
 Var WantShortcut
+Var WantClaude ; Eve fetches Claude Code when it runs first
+Var TickClaude
 Var WantRun
 Var NeedText
 Var Dialog
@@ -236,8 +238,11 @@ UninstPage custom un.DonePage
     ${IfNot} ${FileExists} "$0\app\*.*"
     ${AndIfNot} ${FileExists} "$0\moi\*.*"
     ${AndIfNot} ${FileExists} "$0\cu\*.*"
-      Delete "$0\${MARK}"
-      RMDir "$0"
+      !insertmacro Folder "${Un}" remove "$0\claude-code"
+      ${IfNot} ${FileExists} "$0\claude-code\*.*"
+        Delete "$0\${MARK}"
+        RMDir "$0"
+      ${EndIf}
     ${EndIf}
   FunctionEnd
 !macroend
@@ -467,7 +472,13 @@ Function FolderPage
     EnableWindow $BrowseB 0
   ${EndIf}
 
-  ${NSD_CreateCheckBox} 14u 152u 304u 11u ""
+  ${NSD_CreateCheckBox} 14u 145u 304u 11u ""
+  Pop $TickClaude
+  !insertmacro Paint $TickClaude 0x172033
+  ${If} $WantClaude == 1
+    ${NSD_Check} $TickClaude
+  ${EndIf}
+  ${NSD_CreateCheckBox} 14u 159u 304u 11u ""
   Pop $Tick
   !insertmacro Paint $Tick 0x172033
   ${If} $WantShortcut == 1
@@ -490,6 +501,7 @@ Function FolderText
   ${NSD_SetText} $BrowseA "$W_Browse"
   ${NSD_SetText} $BrowseB "$W_Browse"
   ${NSD_SetText} $Tick "$W_Shortcut"
+  ${NSD_SetText} $TickClaude "$W_Claude"
   ${If} $DataFixed == 1
     ${NSD_SetText} $HintB "$W_DataFixed"
   ${Else}
@@ -805,6 +817,7 @@ FunctionEnd
 
 Function FolderLeave
   ${NSD_GetState} $Tick $WantShortcut
+  ${NSD_GetState} $TickClaude $WantClaude
   ${NSD_GetText} $FieldA $INSTDIR
   ${If} $DataFixed != 1
     ${NSD_GetText} $FieldB $Data
@@ -1024,6 +1037,19 @@ Section
   ${EndIf}
   SetOutPath $TEMP
 
+  ; Claude Code is not part of the setup: Eve fetches it when it finds this folder. What was
+  ; fetched before comes along.
+  ${If} $WantClaude == 1
+    ${If} $Old != ""
+    ${AndIf} $Old != $INSTDIR
+      Rename "$Old\claude-code" "$INSTDIR\claude-code" ; not to another disk: fetched again there
+    ${EndIf}
+    CreateDirectory "$INSTDIR\claude-code"
+  ${ElseIf} $Updating != 1
+    !insertmacro Folder "" remove "$INSTDIR\claude-code"
+  ${EndIf}
+  ClearErrors
+
   ${If} $Updating == 1
     Call OpenAgain
   ${EndIf}
@@ -1218,6 +1244,17 @@ Function .onInit
   ${IfNot} ${Errors}
     StrCpy $Agreed 1
     StrCpy $AgreedNow 1
+  ${EndIf}
+  ; Ticked, unless it was left out before. An update changes nothing about it.
+  StrCpy $WantClaude 1
+  ${If} $Old != ""
+  ${AndIfNot} ${FileExists} "$Old\claude-code\*.*"
+    StrCpy $WantClaude 0
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $R0 "/CLAUDE=" $0
+  ${IfNot} ${Errors}
+    StrCpy $WantClaude $0
   ${EndIf}
   StrCpy $WantShortcut 1
   ${If} $Updating == 1

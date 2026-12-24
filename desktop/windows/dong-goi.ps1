@@ -26,6 +26,7 @@ Remove-Item "$app/python/Lib/test", "$app/python/Lib/idlelib", "$app/python/tcl"
 & "$app/python/python.exe" -m compileall -q "$app/python/Lib" --invalidation-mode unchecked-hash
 
 # Git, Node, rclone, cloudflared, Codex, Piper, Zalo personal and the licenses: pinned and checked.
+# Claude Code goes out again: Eve fetches it from its maker.
 python -X utf8 "$PSScriptRoot/thanh-phan.py" $app
 
 Copy-Item "$repo/web/dist" "$app/web" -Recurse

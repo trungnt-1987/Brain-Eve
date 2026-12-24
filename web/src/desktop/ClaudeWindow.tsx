@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Claude Code signs in in a window of its own: Eve opens it, waits, and never sees the password.
+// Eve fetches Claude Code from its maker first; until it is there this place says how far it is.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../api';
-import { claudeState, startClaude, stopClaude } from './bridge';
+import { claudeState, fetchClaudeCode, getClaudeCode, startClaude, stopClaude, type ClaudeCode } from './bridge';
 import './desktop.css';
 import './i18n';
 
@@ -20,7 +21,60 @@ interface Props {
   onWaiting?: (waiting: boolean) => void;
 }
 
-export function ClaudeWindow({ help = '', onDone, onWaiting }: Props) {
+export function ClaudeWindow(props: Props) {
+  /** Undefined: not known yet. Null: it came with this Eve. */
+  const [code, setCode] = useState<ClaudeCode | null>();
+  const ready = code === null || code?.phase === 'ready';
+
+  useEffect(() => {
+    if (ready) return undefined;
+    const look = () => getClaudeCode().then(setCode, () => setCode((now) => now ?? null));
+    void look();
+    const timer = window.setInterval(() => void look(), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [ready]);
+
+  if (code === undefined) return null;
+  return ready ? <SignIn {...props} /> : code && <Fetching code={code} onChange={setCode} />;
+}
+
+function Fetching({ code, onChange }: { code: ClaudeCode; onChange: (next: ClaudeCode) => void }) {
+  const { t } = useTranslation();
+  const [failed, setFailed] = useState(false);
+  const { phase, size_mb: size, done_mb: done } = code;
+  const stopped = phase === 'absent' || phase === 'failed';
+  const share = phase === 'unpacking' ? 100 : Math.min(100, Math.round((done / Math.max(1, size)) * 100));
+  const text =
+    phase === 'failed' && code.problem ? t(`desktop.claudeCode.problem.${code.problem}`) : t(`desktop.claudeCode.${phase}`, { done, size });
+
+  async function ask() {
+    setFailed(false);
+    try {
+      onChange(await fetchClaudeCode());
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  return (
+    <div className="dk-way-form">
+      <p className="grow" role={phase === 'failed' || failed ? 'alert' : undefined}>
+        {failed ? t('desktop.error') : text}
+      </p>
+      {stopped ? (
+        <button type="button" className="secondary" onClick={() => void ask()}>
+          {t(phase === 'failed' ? 'desktop.claudeCode.again' : 'desktop.claudeCode.fetch')}
+        </button>
+      ) : (
+        <span className="dk-meter" role="progressbar" aria-label={t('desktop.claudeCode.bar')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={share}>
+          <i style={{ width: `${share}%` }} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+function SignIn({ help = '', onDone, onWaiting }: Props) {
   const { t } = useTranslation();
   const [run, keepRun] = useState(open);
   const [said, setSaid] = useState('');

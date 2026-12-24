@@ -55,6 +55,21 @@ const vi = {
       connect: 'Kết nối',
       start: 'Bắt đầu dùng Eve',
     },
+    claudeCode: {
+      absent: 'Claude Code chưa có trên máy này. Eve tải đúng bản Anthropic phát hành, khoảng {{size}} MB.',
+      waiting: 'Eve đang chuẩn bị tải Claude Code.',
+      downloading: 'Đang tải Claude Code: {{done}} trên {{size}} MB. Vẫn dùng Eve bình thường trong lúc chờ.',
+      unpacking: 'Đã tải xong, đang chuẩn bị Claude Code.',
+      bar: 'Tiến độ tải Claude Code',
+      fetch: 'Tải Claude Code',
+      again: 'Thử lại',
+      problem: {
+        disk: 'Ổ đĩa không đủ chỗ cho Claude Code. Dọn bớt rồi thử lại.',
+        network: 'Chưa tải được Claude Code. Eve sẽ tự thử lại, tải tiếp phần còn thiếu.',
+        damaged: 'Tệp Claude Code tải về không đúng nên Eve không dùng. Hãy thử lại.',
+        blocked: 'Windows hoặc phần mềm diệt virus không cho lưu Claude Code. Cho phép tệp này rồi thử lại.',
+      },
+    },
     ask: {
       title: 'Eve vẫn chạy sau khi đóng cửa sổ?',
       body: 'Nếu chạy tiếp, Eve nằm ở khay cạnh đồng hồ. Nhắc hẹn, Chatbot và việc định kỳ vẫn hoạt động.',
@@ -195,6 +210,21 @@ const en: typeof vi = {
       next: 'Continue',
       connect: 'Connect',
       start: 'Start using Eve',
+    },
+    claudeCode: {
+      absent: 'Claude Code is not on this computer yet. Eve downloads the one Anthropic publishes, about {{size}} MB.',
+      waiting: 'Eve is about to download Claude Code.',
+      downloading: 'Downloading Claude Code: {{done}} of {{size}} MB. You can keep using Eve.',
+      unpacking: 'Downloaded, getting Claude Code ready.',
+      bar: 'Download of Claude Code',
+      fetch: 'Download Claude Code',
+      again: 'Try again',
+      problem: {
+        disk: 'There is not enough room for Claude Code. Free some space and try again.',
+        network: 'Claude Code could not be downloaded. Eve tries again by itself and goes on where it stopped.',
+        damaged: 'The downloaded Claude Code is not the right file, so Eve does not use it. Try again.',
+        blocked: 'Windows or a virus scanner does not let Eve save Claude Code. Allow the file and try again.',
+      },
     },
     ask: {
       title: 'Keep Eve running after the window closes?',

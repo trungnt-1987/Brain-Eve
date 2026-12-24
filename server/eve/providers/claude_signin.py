@@ -108,9 +108,16 @@ def supported() -> bool:
     return importlib.util.find_spec("pty") is not None
 
 
+#: Set by Eve for Windows, which fetches Claude Code itself (eve.desktop.claude_code): the program
+#: to run, or ``None`` while it has not arrived. No other one is looked for then.
+own_cli: Callable[[], str | None] | None = None
+
+
 def find_cli() -> str | None:
     """The ``claude`` command: the one inside claude-agent-sdk (what the Claude Code card runs),
     else one on the PATH."""
+    if own_cli is not None:
+        return own_cli()
     spec = importlib.util.find_spec("claude_agent_sdk")
     if spec and spec.origin:
         name = "claude.exe" if os.name == "nt" else "claude"

@@ -93,8 +93,9 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   cloud backups, **cloudflared** 2026.12.2 (Apache-2.0) for Remote access, and Codex, Piper
   and the voice exactly as in the server image. Their license texts are in `licenses/`,
   which is part of the package. **Claude Code** (Anthropic PBC, all rights reserved,
-  used under Anthropic's Commercial Terms) comes unmodified inside the
-  `claude-agent-sdk` wheel from PyPI. **Python** 3.12 (PSF-2.0) is the
+  used under Anthropic's Commercial Terms) is **not** part of this package or of the setup:
+  Eve downloads the unmodified `claude-agent-sdk` wheel that Anthropic publishes on PyPI to the
+  user's computer, only if the user chooses it, checks its SHA-256 and takes `claude.exe` out of it. **Python** 3.12 (PSF-2.0) is the
   python-build-standalone build that `uv` installs.
 - The window of Eve for Windows is built with **Tauri** and other Rust crates (MIT,
   Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode-3.0). The build collects the license text of

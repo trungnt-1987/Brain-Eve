@@ -125,6 +125,17 @@ export const getWindowsUpdate = () => request<WindowsUpdate>('GET', '/api/deskto
 export const checkWindowsUpdate = () => request<WindowsUpdate>('POST', '/api/desktop/update/check');
 export const chooseWindowsUpdate = (when: WindowsUpdate['when']) => request<WindowsUpdate>('POST', '/api/desktop/update', { when });
 
+/** Claude Code comes from its maker, fetched by Eve in the background. */
+export interface ClaudeCode {
+  /** absent: nobody asked for it. waiting: it comes in a moment. */
+  phase: 'absent' | 'waiting' | 'downloading' | 'unpacking' | 'ready' | 'failed';
+  problem: 'disk' | 'network' | 'damaged' | 'blocked' | null;
+  size_mb: number;
+  done_mb: number;
+}
+export const getClaudeCode = () => request<ClaudeCode>('GET', '/api/desktop/claude-code', undefined, { background: true });
+export const fetchClaudeCode = () => request<ClaudeCode>('POST', '/api/desktop/claude-code');
+
 export interface ClaudeRun {
   state: 'idle' | 'waiting' | 'ended' | 'done';
   account: string | null;

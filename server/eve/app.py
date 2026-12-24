@@ -113,6 +113,8 @@ def create_fastapi(core: CoreState) -> FastAPI:
         tasks = [sweeper, announcer, picks, local, tokens, digest, github, daily, remote]
         if core.helpers is not None:  # Eve for Windows: no containers to do this
             tasks.append(asyncio.create_task(core.helpers.run(), name="eve-helpers"))
+        if core.desktop is not None and core.desktop.claude is not None:
+            tasks.append(asyncio.create_task(core.desktop.claude.run(), name="eve-claude-code"))
         if core.desktop is not None and core.desktop.updates is not None:
             tasks.append(asyncio.create_task(core.desktop.updates.run(), name="eve-windows-update"))
         yield

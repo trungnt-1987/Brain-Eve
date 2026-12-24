@@ -76,8 +76,8 @@ icacls "C:\Thu" /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" | Out-Null
 # Folders come first in a listing.
 function Test-Alone([string]$Folder) {
     $names = (Get-ChildItem $Folder -Force).Name -join " "
-    if ($names -ne "app .evebrain") { Write-Host "  in ${Folder}: $names" }
-    $names -eq "app .evebrain"
+    if ($names -ne "app claude-code .evebrain") { Write-Host "  in ${Folder}: $names" }
+    $names -eq "app claude-code .evebrain"
 }
 function Test-Closed([string]$Folder) { -not (icacls $Folder | Select-String "Everyone|BUILTIN\\Users|Authenticated") }
 
@@ -270,8 +270,17 @@ icacls "C:\Thu\chỗ mới" /grant "*S-1-5-11:(OI)(CI)M" | Out-Null; icacls "C:\
 Check "code 0" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\chỗ mới /D=$program") -eq 0)
 Check "the setup takes the folder with the data" ((Read-Key "Software\EveBrain" "Data") -eq "C:\Thu\chỗ mới")
 Check "and closes it again" ((Test-Closed "C:\Thu\chỗ mới") -and (Test-Closed "C:\Thu\chỗ mới\data\core.db"))
+"== Claude Code is the user's choice, and what was fetched is kept"
+New-Item -ItemType Directory "$program\claude-code\1.2.3" -Force | Out-Null; Set-Content "$program\claude-code\1.2.3\claude.exe" "x"
+Check "an update leaves it alone" ((Run-Setup $two "/S /UPDATE") -eq 0 -and (Test-Path "$program\claude-code\1.2.3\claude.exe"))
+Check "without it" ((Run-Setup $one "/S /ACCEPT /CLAUDE=0") -eq 0 -and -not (Test-Path "$program\claude-code"))
+Check "an update does not bring it back" ((Run-Setup $two "/S /UPDATE") -eq 0 -and -not (Test-Path "$program\claude-code"))
+Get-Process EveBrain -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+Check "with it again" ((Run-Setup $one "/S /ACCEPT /CLAUDE=1") -eq 0 -and (Test-Path "$program\claude-code"))
+New-Item -ItemType Directory "$program\claude-code\1.2.3" -Force | Out-Null; Set-Content "$program\claude-code\1.2.3\claude.exe" "x"
 "== The program moves to another folder"
 Check "code 0" ((Run-Setup $two "/S /ACCEPT /D=C:\Thu\Nơi khác\EveBrain") -eq 0)
+Check "Claude Code came along" (Test-Path "C:\Thu\Nơi khác\EveBrain\claude-code\1.2.3\claude.exe")
 Check "it is there and nowhere else" ((Test-Alone "C:\Thu\Nơi khác\EveBrain") -and -not (Test-Path $program))
 Check "and back" ((Run-Setup $one "/S /ACCEPT /D=$program") -eq 0 -and (Test-Alone $program) -and -not (Test-Path "C:\Thu\Nơi khác\EveBrain"))
 "== A virus scanner took EveBrain.exe"

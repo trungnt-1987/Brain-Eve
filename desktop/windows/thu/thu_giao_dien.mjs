@@ -219,6 +219,9 @@ if (part === 'first') {
     await page.locator('.dk-actions button').last().click();
     await page.getByText(/Ollama trên máy này|Ollama on this computer/).waitFor();
     await picture('2-model');
+    await page.getByRole('radio', { name: /Claude Code/ }).check();
+    await page.locator('.dk-way-form p').waitFor();
+    await picture('2a-claude-code');
     await page.getByRole('button', { name: /Để sau|Later/ }).click();
     await page.getByRole('switch').first().waitFor();
     await picture('3-cach-chay');
@@ -226,6 +229,14 @@ if (part === 'first') {
     await page.locator('.topbar').waitFor();
     await sleep(1500);
     await picture('4-tong-quan');
+  });
+  await check('Claude Code tự tải về, không phải bấm gì', async () => {
+    const got = await until(async () => {
+      const now = (await call('GET', '/api/desktop/claude-code')).data;
+      return ['ready', 'failed'].includes(now.phase) && now;
+    }, 240_000, 'the download');
+    if (got.phase !== 'ready') throw new Error(JSON.stringify(got));
+    return `${got.size_mb} MB`;
   });
   await check('các thành phần trong gói', async () => {
     const voice = await call('GET', '/api/voice');

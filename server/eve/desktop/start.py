@@ -445,8 +445,10 @@ def run(args: Namespace) -> int:
         import uvicorn
 
         from eve.app import build_app
+        from eve.desktop.claude_code import FOLDER, ClaudeCode, read_about
         from eve.desktop.host import Desktop
         from eve.desktop.update import WindowsUpdates
+        from eve.providers import claude_signin
 
         class Server(uvicorn.Server):
             """Stops when told to, by the pipe or a restore: Windows has no signals to catch."""
@@ -480,6 +482,10 @@ def run(args: Namespace) -> int:
         run_setup=lambda path, night: desktop.emit("update", file=path.name, night=night),
         quiet=desktop.quiet,
     )
+    about = read_about(app)
+    if about is not None:
+        desktop.claude = ClaudeCode(about, app.parent / FOLDER)
+        claude_signin.own_cli = desktop.claude.program
     core.helpers = Helpers(
         home / "logs",
         [

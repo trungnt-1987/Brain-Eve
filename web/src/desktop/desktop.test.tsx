@@ -11,6 +11,7 @@ import { setNoSecret } from '../auth/twoFactor';
 import { StepUpField } from '../components/StepUpField';
 import { TotpPrompt } from '../components/TotpPrompt';
 import { handleScreens, openScreen, press, say } from './bridge';
+import { ClaudeWindow } from './ClaudeWindow';
 import { FirstRun } from './FirstRun';
 import { ProtectDialog } from './ProtectDialog';
 import { UpdateLine } from './UpdateLine';
@@ -361,6 +362,43 @@ describe('a newer version', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra bản mới' }));
     expect(await screen.findByRole('button', { name: 'Cập nhật ngay' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Tối nay' })).toBeTruthy();
+  });
+});
+
+describe('Claude Code', () => {
+  const code = { phase: 'downloading', problem: null, size_mb: 161, done_mb: 40 };
+  const shown = (over: object = {}) => {
+    answers['GET /api/desktop/claude-code'] = { ...code, ...over };
+    render(<ClaudeWindow onDone={vi.fn()} />);
+  };
+
+  it('shows how far the download is, without a button that cannot work yet', async () => {
+    shown();
+    expect(await screen.findByText(/Đang tải Claude Code: 40 trên 161 MB/)).toBeTruthy();
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('25');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('is fetched later when the box of the setup was not ticked', async () => {
+    shown({ phase: 'absent', done_mb: 0 });
+    answers['POST /api/desktop/claude-code'] = { ...code, phase: 'waiting', done_mb: 0 };
+    fireEvent.click(await screen.findByRole('button', { name: 'Tải Claude Code' }));
+    expect(await screen.findByText('Eve đang chuẩn bị tải Claude Code.')).toBeTruthy();
+  });
+
+  it('says why it did not arrive', async () => {
+    shown({ phase: 'failed', problem: 'blocked' });
+    expect((await screen.findByRole('alert')).textContent).toContain('phần mềm diệt virus');
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy();
+  });
+
+  it('signs in as soon as it is there, also when it came with Eve', async () => {
+    shown({ phase: 'ready' });
+    expect(await screen.findByRole('button', { name: 'Mở cửa sổ đăng nhập' })).toBeTruthy();
+    cleanup();
+    answers['GET /api/desktop/claude-code'] = new Response(JSON.stringify({ detail: 'not found' }), { status: 404 });
+    render(<ClaudeWindow onDone={vi.fn()} />);
+    expect(await screen.findByRole('button', { name: 'Mở cửa sổ đăng nhập' })).toBeTruthy();
   });
 });
 

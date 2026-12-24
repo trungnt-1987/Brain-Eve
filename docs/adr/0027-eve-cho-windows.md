@@ -56,7 +56,10 @@ làm nặng máy.
    Node đều có tệp khoá kèm mã băm. Chương trình phụ chỉ
    chạy khi tính năng của nó đang bật. Zalo cá nhân chạy khi kênh đang bật, khi có Chatbot dùng
    hoặc trong một phút sau lần mở gần nhất. Nó tự lấy cổng trống rồi ghi số cổng vào thư mục riêng; Eve
-   chỉ nói chuyện với đúng chương trình mình đã mở, nên không phần mềm nào đứng vào nhận thay. Claude Code đóng kèm nguyên bản, người dùng đăng nhập trong
+   chỉ nói chuyện với đúng chương trình mình đã mở, nên không phần mềm nào đứng vào nhận thay. Claude Code không phải mã nguồn mở nên không
+   nằm trong bộ cài (chủ dự án chọn ngày 24/12/2026): bộ cài có ô chọn tải kèm, tick sẵn, Eve tự tải ngầm ở
+   lần mở đầu từ tệp Anthropic phát hành trên PyPI, chỉ nhận đúng phiên bản và SHA-256 ghi trong gói. Nó nằm ở
+   thư mục `claude-code` cạnh `app`, được giữ khi Eve cập nhật. Người dùng đăng nhập trong
    cửa sổ của chính nó.
 9. **Phát hành qua GitHub bằng bộ cài `.exe` chưa ký** (chủ dự án chọn ngày 24/12/2026, thay W6).
    - Bộ cài làm bằng NSIS 3.12, cài cho đúng một tài khoản, không cần quyền quản trị. Người dùng chọn

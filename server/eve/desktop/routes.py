@@ -28,6 +28,7 @@ from eve.core.errors import (
     PermissionDeniedError,
     RateLimitedError,
 )
+from eve.desktop import claude_code
 from eve.desktop.host import LEVEL_MB, LEVEL_TURNS, Desktop, DesktopReport, Level
 from eve.desktop.sizes import folder_mb
 from eve.desktop.update import Phase, Problem, When, WindowsUpdates
@@ -351,7 +352,44 @@ async def ollama(desktop: WindowDep) -> OllamaOut:
     return OllamaOut(url=OLLAMA, models=names[:50])
 
 
-# -- Claude Code signs in in its own window  ----
+# -- Claude Code comes from its maker and signs in in its own window  ----
+
+
+class ClaudeCodeOut(BaseModel):
+    phase: claude_code.Phase
+    problem: claude_code.Problem | None
+    size_mb: int
+    done_mb: int
+
+
+def _claude(desktop: WindowDep) -> claude_code.ClaudeCode:
+    if desktop.claude is None:
+        raise NotFoundError("not found")
+    return desktop.claude
+
+
+ClaudeDep = Annotated[claude_code.ClaudeCode, Depends(_claude)]
+
+
+@router.get("/claude-code")
+def read_claude(claude: ClaudeDep) -> ClaudeCodeOut:
+    """Whether Claude Code is on this computer, or how far it is."""
+    return ClaudeCodeOut(
+        phase=claude.phase,
+        problem=claude.problem,
+        size_mb=round(claude.about.size / 1e6),
+        done_mb=round(claude.done / 1e6),
+    )
+
+
+@router.post("/claude-code")
+async def want_claude(claude: ClaudeDep, info: SessionDep, core: CoreDep) -> ClaudeCodeOut:
+    """ "Tải Claude Code", or "Thử lại"."""
+    claude.want()
+    core.audit.record(
+        "desktop.claude_code", "success", actor=info.username, target=claude.about.version
+    )
+    return read_claude(claude)
 
 
 class ClaudeOut(BaseModel):

@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import hashlib
 import json
 import logging
 import os
@@ -25,12 +24,12 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlsplit
 
 import httpx
 
 from eve import __version__
 from eve.desktop import signed
+from eve.desktop.fetch import FetchError, ask, digest, fetch
 from eve.desktop.start import UPDATES_FOLDER
 from eve.system.updates import STATUS_NAME, version_key
 
@@ -55,7 +54,6 @@ NIGHT = (22, 6)
 #: Room that must be left over on every disk: Eve does not start with less than MIN_FREE_MB
 #: (start.py), and the old program is deleted only after the new one started.
 SPARE = 1_600_000_000
-PIECE = 1 << 20
 
 When = Literal["now", "tonight"]
 Phase = Literal["idle", "downloading", "installing", "failed"]
@@ -157,25 +155,6 @@ class WindowsUpdates:
 
     # -- asking GitHub -------------------------------------------------------------------------
 
-    @contextlib.asynccontextmanager
-    async def _get(self, url: str, start: int = 0):  # type: ignore[no-untyped-def]
-        """The answer to one address, following GitHub to its own file servers only."""
-        headers = {"User-Agent": "Eve Brain", "Accept-Encoding": "identity"}
-        if start:
-            headers["Range"] = f"bytes={start}-"
-        timeout = httpx.Timeout(60, connect=15)
-        async with httpx.AsyncClient(transport=self._transport, timeout=timeout) as client:
-            for _ in range(5):
-                async with client.stream("GET", url, headers=headers) as answer:
-                    if not answer.is_redirect:
-                        yield answer
-                        return
-                    url = str(answer.url.join(answer.headers.get("location", "")))
-                parts = urlsplit(url)
-                if parts.scheme != "https" or parts.netloc not in HOSTS:
-                    break
-        raise httpx.RequestError("sent on to somewhere else")
-
     async def check(self) -> bool:
         """Ask for the newest version; whether there was a usable answer."""
         async with self._checking:
@@ -201,7 +180,8 @@ class WindowsUpdates:
 
     async def _signed_file(self) -> bytes | None:
         """``None``: the newest release has nothing for Windows, or not yet."""
-        async with self._get(f"{RELEASES}/latest/download/{SIGNED_FILE}") as answer:
+        url = f"{RELEASES}/latest/download/{SIGNED_FILE}"
+        async with ask(url, hosts=HOSTS, transport=self._transport) as answer:
             if answer.status_code == 404:
                 return None
             answer.raise_for_status()
@@ -259,48 +239,21 @@ class WindowsUpdates:
         if any(shutil.disk_usage(path).free < size + SPARE for path, size in needs.values()):
             raise UpdateFailedError("disk")
 
-    @staticmethod
-    def _hash(path: Path) -> hashlib._Hash:
-        with path.open("rb") as file:
-            return hashlib.file_digest(file, "sha256")
+    def _progress(self, done: int) -> None:
+        self.done = done
 
     async def _download(self, setup: signed.Setup) -> Path:
-        """The setup file, whole and exactly the signed one. A cut download goes on where it
-        stopped."""
-        target, part = self.folder / SETUP_FILE, self.folder / f"{SETUP_FILE}.part"
-        if target.exists():
-            found = await asyncio.to_thread(self._hash, target)
-            if target.stat().st_size == setup.size and found.hexdigest() == setup.sha256:
-                self._room(setup, setup.size)
-                return target
-            target.unlink()
-        have = part.stat().st_size if part.exists() else 0
-        if have > setup.size:
-            part.unlink()
-            have = 0
-        self._room(setup, have)
-        seen = await asyncio.to_thread(self._hash, part) if have else hashlib.sha256()
-        self.done = have
-        if have < setup.size:
-            url = f"{RELEASES}/download/eve-v{setup.version}/{SETUP_FILE}"
-            async with self._get(url, have) as answer:
-                answer.raise_for_status()
-                if have and answer.status_code != 206:  # it starts from the beginning
-                    seen, self.done = hashlib.sha256(), 0
-                with part.open("ab" if self.done else "wb") as file:
-                    async for piece in answer.aiter_bytes(PIECE):
-                        self.done += len(piece)
-                        if self.done > setup.size:
-                            break
-                        seen.update(piece)
-                        await asyncio.to_thread(file.write, piece)
-        if self.done < setup.size:
-            raise UpdateFailedError("network")
-        if self.done > setup.size or seen.hexdigest() != setup.sha256:
-            part.unlink(missing_ok=True)
-            raise UpdateFailedError("damaged")
-        os.replace(part, target)
-        return target
+        """The setup file, whole and exactly the signed one."""
+        return await fetch(
+            f"{RELEASES}/download/eve-v{setup.version}/{SETUP_FILE}",
+            self.folder / SETUP_FILE,
+            size=setup.size,
+            sha256=setup.sha256,
+            hosts=HOSTS,
+            room=lambda have: self._room(setup, have),
+            progress=self._progress,
+            transport=self._transport,
+        )
 
     async def _update(self, setup: signed.Setup) -> None:
         """``when`` says whether it is "tonight": nobody is there to answer the setup, and the
@@ -313,7 +266,7 @@ class WindowsUpdates:
                 self.phase = "idle"  # the file stays, for the next quiet hour
                 return
             # The file that runs is the signed one, not only the one that arrived.
-            if (await asyncio.to_thread(self._hash, path)).hexdigest() != setup.sha256:
+            if (await asyncio.to_thread(digest, path)).hexdigest() != setup.sha256:
                 path.unlink(missing_ok=True)
                 raise UpdateFailedError("damaged")
             # Tried once: a night that fails does not come back every night.
@@ -325,7 +278,7 @@ class WindowsUpdates:
             # The window always says how it ended. When it worked, this program ends before.
             await self._ended.wait()
             self._fail(setup, CODES.get(self._code, "setup"))
-        except UpdateFailedError as exc:
+        except (UpdateFailedError, FetchError) as exc:
             self._fail(setup, exc.reason)
         except (httpx.HTTPError, httpx.InvalidURL):
             self._fail(setup, "network")

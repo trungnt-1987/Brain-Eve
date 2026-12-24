@@ -25,7 +25,8 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
    bấm **More info > Run anyway**.
 3. Đọc điều khoản, tick **Tôi đã đọc và đồng ý** rồi bấm **Tiếp tục**. Chọn **English** ở góc phải để
    đổi ngôn ngữ, lúc nào cũng được.
-4. Chọn nơi lưu, hoặc giữ nguyên hai thư mục có sẵn, rồi bấm **Cài đặt**.
+4. Chọn nơi lưu, hoặc giữ nguyên hai thư mục có sẵn. Ô **Tải kèm Claude Code** đã tick sẵn, chỉ cần cho
+   tài khoản Claude Pro hoặc Max; không dùng thì bỏ tick. Bấm **Cài đặt**.
 
 | Thư mục | Mặc định | Ghi chú |
 |---|---|---|
@@ -49,6 +50,8 @@ không có dấu ngoặc kép:
 ```
 EveBrain-Setup.exe /S /ACCEPT /DATA=D:\Du-lieu\EveBrain /D=D:\Phan-mem\EveBrain
 ```
+
+Thêm `/CLAUDE=0` nếu không cần Claude Code.
 
 Mã trả về: 0 xong, 1 người dùng huỷ, 2 không cài được, 3 Windows không phù hợp, 4 chưa đồng ý điều khoản,
 5 Eve đang được dùng, 6 ổ đĩa không đủ chỗ. Cài không hiện cửa sổ thì bộ cài từ chối (mã 2) những nơi mà tài khoản khác

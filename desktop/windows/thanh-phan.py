@@ -133,6 +133,39 @@ def zalo(app: Path) -> None:
     subprocess.run([npm, *install], cwd=folder, check=True)  # noqa: S603
 
 
+def claude(app: Path) -> None:
+    """Claude Code is not open source, so it does not travel with the setup: only what Eve needs to
+    fetch the very same file by itself (eve.desktop.claude_code). The wheel it comes in is the one
+    of python-requirements.txt."""
+    packages = app / "python" / "Lib" / "site-packages"
+    (info,) = packages.glob("claude_agent_sdk-*.dist-info")
+    version = info.name.removesuffix(".dist-info").split("-")[1]
+    with urllib.request.urlopen(  # nosec B310  # nosemgrep  # fixed https host
+        f"https://pypi.org/pypi/claude-agent-sdk/{version}/json", timeout=60
+    ) as response:
+        files = json.load(response)["urls"]
+    (wheel,) = [f for f in files if f["filename"].endswith("-win_amd64.whl")]
+    pinned = Path(__file__).with_name("python-requirements.txt").read_text(encoding="utf-8")
+    if f"--hash=sha256:{wheel['digests']['sha256']}" not in pinned:
+        raise SystemExit("Claude Code: not the wheel of python-requirements.txt")
+    inside = packages / "claude_agent_sdk" / "_bundled"
+    program = inside / "claude.exe"
+    with program.open("rb") as file:
+        program_sha256 = hashlib.file_digest(file, "sha256").hexdigest()
+    about = {
+        "version": version,
+        "url": wheel["url"],
+        "size": wheel["size"],
+        "sha256": wheel["digests"]["sha256"],
+        "program_size": program.stat().st_size,
+        "program_sha256": program_sha256,
+    }
+    put(app / "claude-code.json", json.dumps(about, indent=1).encode())
+    shutil.rmtree(inside)
+    if list(app.rglob("claude.exe")):
+        raise SystemExit("Claude Code is still in the package")
+
+
 def crates(app: Path) -> None:
     """The license texts of the Rust crates compiled into EveBrain.exe."""
     manifest = Path(__file__).with_name("vo") / "Cargo.toml"
@@ -155,7 +188,7 @@ def crates(app: Path) -> None:
 
 def main() -> int:
     app = Path(sys.argv[1]).resolve()
-    parts = (git, node, rclone, tunnel, codex, piper, zalo, crates)
+    parts = (git, node, rclone, tunnel, codex, piper, zalo, claude, crates)
     with ThreadPoolExecutor(4) as pool:
         for task in [pool.submit(part, app) for part in parts]:
             task.result()
