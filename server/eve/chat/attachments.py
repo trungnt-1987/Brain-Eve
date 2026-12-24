@@ -158,7 +158,7 @@ class AttachmentStore:
             folder = self.root / att_id
             folder.mkdir(mode=0o700)
             (upload).replace(folder / f"file.{ext}")
-            (folder / "text.txt").write_text(found.text, encoding="utf-8")
+            (folder / "text.txt").write_text(found.text, encoding="utf-8", newline="\n")
             item = Attachment(
                 att_id, safe, ext, size, len(found.text), found.truncated, time.time()
             )

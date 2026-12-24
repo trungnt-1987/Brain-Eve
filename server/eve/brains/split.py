@@ -56,7 +56,7 @@ from eve.backup.archive import (
 from eve.brains.layout import MOVED_TO_CORE, brain_paths, new_brain_id, valid_brain_id
 from eve.brains.manager import DEFAULT_LABEL, LegacyLayoutError
 from eve.brains.registry import BrainRegistry
-from eve.core import migrate
+from eve.core import hostos, migrate
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import EveError
@@ -233,19 +233,21 @@ def _exclusive(data: Path) -> Iterator[None]:
     """One split at a time on this data folder (security review 27/11, L1)."""
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = data / LOCK_NAME
-    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    fd = hostos.open_fd(path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        if os.name == "posix":
-            import fcntl
-
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError as exc:
-                raise SplitError("another split of eve.db is running") from exc
+        try:
+            hostos.lock(fd, wait=False)
+        except OSError as exc:
+            raise SplitError("another split of eve.db is running") from exc
         yield
     finally:
-        path.unlink(missing_ok=True)
-        os.close(fd)
+        if hostos.WINDOWS:  # an open file cannot be removed there
+            os.close(fd)
+            with contextlib.suppress(OSError):
+                path.unlink(missing_ok=True)
+        else:
+            path.unlink(missing_ok=True)
+            os.close(fd)
 
 
 def _fsync_dir(path: Path) -> None:
@@ -550,7 +552,9 @@ def _run(settings: Settings, layout: _Layout, report: SplitReport, actor: str | 
         brain_id = new_brain_id()
         while brain_paths(settings, brain_id).key_file.exists():  # pragma: no cover - 1 in 2.8e12
             brain_id = new_brain_id()
-        (layout.tmp / _ATTEMPT).write_text(json.dumps({"brain_id": brain_id}), encoding="utf-8")
+        (layout.tmp / _ATTEMPT).write_text(
+            json.dumps({"brain_id": brain_id}), encoding="utf-8", newline="\n"
+        )
         report.brain_id = brain_id
         try:
             _build(settings, layout, report, brain_id, actor)

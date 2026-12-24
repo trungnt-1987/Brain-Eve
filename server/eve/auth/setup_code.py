@@ -23,7 +23,6 @@ it (one kernel, so it holds across the two containers too).
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import hmac
 import json
@@ -35,6 +34,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from eve.core import hostos
 from eve.core.errors import EveError
 
 FILE_NAME = "owner-setup.json"
@@ -86,13 +86,13 @@ class OwnerSetup:
     @contextmanager
     def _locked(self) -> Iterator[None]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(
+        fd = hostos.open_fd(
             self.path.with_name(LOCK_NAME),
-            os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC,
+            os.O_RDWR | os.O_CREAT | hostos.O_NOFOLLOW | hostos.O_CLOEXEC,
             0o600,
         )
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            hostos.lock(fd)
             yield
         finally:
             os.close(fd)
@@ -110,8 +110,8 @@ class OwnerSetup:
     def _write(self, doc: dict[str, object]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(f".{FILE_NAME}.{secrets.token_hex(4)}")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fd = hostos.open_fd(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(doc, fh)
         os.replace(tmp, self.path)
 

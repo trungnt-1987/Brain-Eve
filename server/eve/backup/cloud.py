@@ -337,7 +337,9 @@ class CloudBackup:
         with self._lock:
             self.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
             tmp = self._file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.write_text(
+                json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n"
+            )
             os.chmod(tmp, 0o600)
             os.replace(tmp, self._file)
 
@@ -867,7 +869,7 @@ class CloudBackup:
         fd, name = tempfile.mkstemp(prefix="eve-rclone-", suffix=".conf")
         path = Path(name)
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                 parser.write(handle)
             yield path
             if own:

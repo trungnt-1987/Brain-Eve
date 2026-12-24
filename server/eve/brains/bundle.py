@@ -37,6 +37,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from eve import __version__
+from eve.core import hostos
 from eve.core.errors import EveError
 
 MANIFEST = "eve-brain.json"
@@ -125,7 +126,7 @@ def write_zip(
         "label": label,
         "eve_version": __version__,
     }
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = hostos.open_fd(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     count = 0
     with (
         os.fdopen(fd, "wb") as raw,
@@ -286,7 +287,7 @@ def read_document(path: Path, report: Inspection, name: str) -> dict[str, Any]:
 
 
 def _copy(source: Any, target: Path, limit: int) -> None:
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    fd = hostos.open_fd(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     written = 0
     with os.fdopen(fd, "wb") as out:
         while block := source.read(_COPY):

@@ -25,6 +25,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from eve.core import hostos
 from eve.core.log import redact_text
 
 logger = logging.getLogger("eve.learning")
@@ -72,8 +73,8 @@ def append(root: Path, when: datetime, request: str, answer: str) -> Path | None
             f"\n## {when:%H:%M}\n**Bạn:** {clip(redact_text(request))}\n\n"
             f"**{ASSISTANT}:** {clip(redact_text(answer))}\n"
         )
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "a", encoding="utf-8") as handle:
+        fd = hostos.open_fd(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | hostos.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8", newline="\n") as handle:
             handle.write(entry)
         return path
     except OSError:

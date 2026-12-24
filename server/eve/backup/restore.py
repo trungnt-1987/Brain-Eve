@@ -138,7 +138,7 @@ def _read(path: Path) -> dict[str, Any] | None:
 def _write(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8", newline="\n")
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
 
@@ -198,9 +198,9 @@ def _stage(
     if recovery is not None:
         keys = folder / "keys"
         (keys / "brains").mkdir(parents=True, mode=0o700)
-        (keys / "master.key").write_text(recovery.master_key, encoding="utf-8")
+        (keys / "master.key").write_text(recovery.master_key, encoding="utf-8", newline="\n")
         for brain_id, key in recovery.brain_keys.items():
-            (keys / "brains" / f"{brain_id}.key").write_text(key, encoding="utf-8")
+            (keys / "brains" / f"{brain_id}.key").write_text(key, encoding="utf-8", newline="\n")
         for path in keys.rglob("*.key"):
             os.chmod(path, 0o600)
         missing = [b for b in brains if b not in recovery.brain_keys]

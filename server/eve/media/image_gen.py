@@ -233,7 +233,9 @@ class Painter:
                     limit=cap,
                 )
             tmp = self.usage_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"day": self._today(), "count": used + 1}), "utf-8")
+            tmp.write_text(
+                json.dumps({"day": self._today(), "count": used + 1}), "utf-8", newline="\n"
+            )
             tmp.replace(self.usage_file)
 
     def _give_back(self) -> None:
@@ -242,7 +244,9 @@ class Painter:
             used = self.used_today()
             if used > 0:
                 tmp = self.usage_file.with_suffix(".tmp")
-                tmp.write_text(json.dumps({"day": self._today(), "count": used - 1}), "utf-8")
+                tmp.write_text(
+                    json.dumps({"day": self._today(), "count": used - 1}), "utf-8", newline="\n"
+                )
                 tmp.replace(self.usage_file)
 
     # -- drawing ------------------------------------------------------------------------------

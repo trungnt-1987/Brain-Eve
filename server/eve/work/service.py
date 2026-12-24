@@ -30,6 +30,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, select
 
+from eve.core import hostos
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
@@ -443,7 +444,7 @@ class WorkService:
             raise ToolError("path is outside the working folder")
         tmp = real_parent / f".eve-{os.urandom(6).hex()}.tmp"
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-        fd = os.open(tmp, flags, 0o644)
+        fd = hostos.open_fd(tmp, flags, 0o644)
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)

@@ -49,7 +49,7 @@ from eve.brains import bundle, dbcheck, sealed
 from eve.brains.layout import brain_paths, new_brain_id
 from eve.brains.manager import DiskFullError
 from eve.brains.registry import BrainInfo, BrainLimitError
-from eve.core import migrate
+from eve.core import hostos, migrate
 from eve.core.config import Settings
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.service import RUN_ERROR_CHARS, RUN_OUTPUT_CHARS
@@ -410,7 +410,7 @@ class TransferService:
                 raise TransferBusyError("too many imports at once; finish or wait for one")
             uid = uuid.uuid4().hex
             path = self._dir("uploads") / f"{uid}.part"
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            fd = hostos.open_fd(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             os.close(fd)
             job = ImportJob(id=uid, filename=filename[:200], size=size, path=path)
             self._imports[uid] = job

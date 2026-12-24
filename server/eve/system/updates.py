@@ -38,6 +38,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from sqlalchemy import select
 
 from eve import __version__
+from eve.core import hostos
 from eve.core.db import Database
 from eve.core.errors import ConflictError, RateLimitedError
 from eve.security.models import AuditEvent
@@ -224,7 +225,7 @@ def read_status(folder: Path | None) -> StatusRead:
     path = folder / STATUS_NAME
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        fd = os.open(path, flags)
+        fd = hostos.open_fd(path, flags)
     except FileNotFoundError:
         return StatusRead(installed=False)
     except OSError:
@@ -604,10 +605,11 @@ class UpdateService:
         temp = folder / f".{name}.{secrets.token_hex(4)}.tmp"
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
         try:
-            fd = os.open(temp, flags, 0o644)
+            fd = hostos.open_fd(temp, flags, 0o644)
             try:
                 os.write(fd, body)
-                os.fchmod(fd, 0o644)
+                if not hostos.WINDOWS:  # files take the folder's access list there
+                    os.fchmod(fd, 0o644)
                 os.fsync(fd)
             finally:
                 os.close(fd)

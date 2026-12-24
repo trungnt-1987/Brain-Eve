@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from eve.core import hostos
+
 #: Extensions the owner may upload (round 4). Old binary .doc/.xls are not accepted.
 FILE_TYPES = ("pdf", "docx", "xlsx", "txt", "md", "csv")
 TEXT_TYPES = ("txt", "md", "csv")
@@ -235,7 +237,11 @@ def _limit_self() -> None:
 
 def run_extraction(path: Path, ext: str, max_chars: int) -> Extracted:
     """Parse ``path`` in a separate, limited Python process."""
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C.UTF-8"}
+    env = {
+        **hostos.system_env(),
+        "PATH": os.environ.get("PATH", hostos.default_path()),
+        "LC_ALL": "C.UTF-8",
+    }
     try:
         result = subprocess.run(  # noqa: S603  # nosec B603  # fixed argv, no shell
             [

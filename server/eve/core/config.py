@@ -133,6 +133,10 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
 
+    #: Folder of the built web pages, served by Eve itself (the Windows app has no nginx).
+    #: Unset (the default, every Docker install): Eve answers the API only.
+    web_dir: Path | None = None
+
     log_level: str = "INFO"
     log_format: LogFormat = LogFormat.JSON
 

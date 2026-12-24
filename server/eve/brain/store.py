@@ -151,7 +151,7 @@ class BrainStore:
             created.extend(ensure_journal(self.root))
             for name, text in (("README.md", _README), (".gitignore", _GITIGNORE)):
                 if not (self.root / name).exists():
-                    (self.root / name).write_text(text, encoding="utf-8")
+                    (self.root / name).write_text(text, encoding="utf-8", newline="\n")
                     created.append(name)
             ignore = self.root / ".gitignore"
             lines = ignore.read_text(encoding="utf-8").splitlines()

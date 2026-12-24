@@ -36,6 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from eve.core import hostos
 from eve.providers.claude_signin import (
     _KEEP_ENV,
     SignInFailedError,
@@ -97,6 +98,7 @@ def _env(folder: Path) -> dict[str, str]:
     """Only what the command needs: never Eve's own settings, a key or a token, so the CLI
     can only use the session in ``folder``."""
     env = {key: value for key, value in os.environ.items() if _KEEP_ENV.fullmatch(key)}
+    env.update(hostos.system_env(folder))
     env.update(
         HOME=str(folder),
         CLAUDE_CONFIG_DIR=str(folder),
@@ -285,14 +287,14 @@ class ClaudeLogin:
         self._run: _Run | None = None
 
     def available(self) -> bool:
-        return os.name == "posix" and self._cli() is not None
+        return self._cli() is not None
 
     # ---- start --------------------------------------------------------------------------
 
     def start(self, *, account: str | None = None, label: str = "") -> tuple[str, str]:
         """Run the sign-in and wait for its claude.ai link (blocking). Returns the sign-in's
         id (the page sends it back with the code) and the link."""
-        cli = self._cli() if os.name == "posix" else None
+        cli = self._cli()
         if not cli:
             raise SignInUnavailableError(
                 "Claude Code is not installed on the Eve server: use a token instead"
@@ -541,7 +543,7 @@ def _signal(run: _Run, sig: signal.Signals) -> None:
     if run.proc.poll() is not None:
         return
     try:
-        os.killpg(run.proc.pid, sig)
+        hostos.signal_group(run.proc.pid, sig)
     except OSError:
         with contextlib.suppress(OSError):
             run.proc.send_signal(sig)
@@ -554,6 +556,6 @@ def _reap(run: _Run) -> None:
     try:
         run.proc.wait(timeout=STOP_WAIT_S)
     except subprocess.TimeoutExpired:
-        _signal(run, signal.SIGKILL)
+        _signal(run, hostos.SIGKILL)
         with contextlib.suppress(subprocess.TimeoutExpired):
             run.proc.wait(timeout=STOP_WAIT_S)

@@ -29,6 +29,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from eve.core import hostos
 from eve.providers.chatgpt_auth import AUTH_CLAIM, ChatGPTTokens
 
 #: Codex's own provider name for the ChatGPT backend; the HTTPS one is Eve's copy of it with
@@ -96,9 +97,9 @@ CONFIG = (
 
 def _atomic(path: Path, text: str) -> None:
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = hostos.open_fd(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
         os.replace(tmp, path)
     finally:

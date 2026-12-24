@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from eve.core import hostos
 from eve.core.log import redact_text
 from eve.mcp.turn_server import TurnServer, turn_server
 from eve.providers.base import (
@@ -162,7 +163,8 @@ def turn_error(error: object) -> ProviderError:
 def _env(home: CodexHome, mcp_key: str | None) -> dict[str, str]:
     """A small, known environment: nothing of the server's own secrets reaches Codex."""
     env = {
-        "PATH": "/usr/local/bin:/usr/bin:/bin",
+        **hostos.system_env(home.path),
+        "PATH": hostos.default_path() if hostos.WINDOWS else "/usr/local/bin:/usr/bin:/bin",
         "HOME": str(home.path),
         "CODEX_HOME": str(home.path),
         "LANG": "C.UTF-8",
@@ -618,7 +620,7 @@ class CodexRunner:
                     await task
             if proc.returncode is None:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.killpg(proc.pid, 15)
+                    hostos.signal_group(proc.pid, 15)
                 with contextlib.suppress(BaseException):
                     await asyncio.wait_for(proc.wait(), 3)
             if attached:

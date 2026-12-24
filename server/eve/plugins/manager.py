@@ -31,6 +31,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
+from eve.core import hostos
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp.models import PluginState
@@ -313,7 +314,8 @@ class PluginManager:
         work = self.data_dir / "plugin-data" / plugin_id
         work.mkdir(parents=True, exist_ok=True, mode=0o700)
         return {
-            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            **hostos.system_env(work),
+            "PATH": os.environ.get("PATH", hostos.default_path()),
             "LANG": "C.UTF-8",
             "PYTHONIOENCODING": "utf-8",
             "HOME": str(work),

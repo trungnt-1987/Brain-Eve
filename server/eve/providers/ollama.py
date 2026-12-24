@@ -18,6 +18,7 @@ from typing import Any
 
 import httpx
 
+from eve.core import hostos
 from eve.providers.base import (
     Done,
     Provider,
@@ -197,6 +198,8 @@ class Recommendation:
 
 
 def _ram_gb(meminfo: Path = Path("/proc/meminfo")) -> float | None:
+    if (memory := hostos.memory_mb()) is not None:
+        return round(memory[0] / 1024, 1)
     try:
         for line in meminfo.read_text().splitlines():
             if line.startswith("MemTotal:"):

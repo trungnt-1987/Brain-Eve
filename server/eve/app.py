@@ -61,6 +61,7 @@ from eve.system.routes import router as system_router
 from eve.teams.routes import router as teams_router
 from eve.usage.routes import router as usage_router
 from eve.voice.routes import router as voice_router
+from eve.webfiles import install_web_files
 
 logger = logging.getLogger("eve.app")
 
@@ -194,6 +195,8 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(audit_router)
     app.include_router(voice_router)
     app.include_router(images_router)
+    if settings.web_dir is not None:
+        install_web_files(app, settings.web_dir)  # last: it answers what no route took
     return app
 
 

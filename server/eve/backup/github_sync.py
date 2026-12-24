@@ -63,6 +63,7 @@ from urllib.parse import urlsplit
 from eve.brain.git import find_git
 from eve.brains.layout import valid_brain_id
 from eve.brains.registry import free_label
+from eve.core import hostos
 from eve.core.errors import ConflictError, EveError
 
 if TYPE_CHECKING:
@@ -331,7 +332,8 @@ class _Git:
         self.binary = binary
         self.token = token
         self.env = {
-            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            **hostos.system_env("/nonexistent-eve-git-home"),
+            "PATH": os.environ.get("PATH", hostos.default_path()),
             # Never a folder the repository fills: libcurl would read a ``.netrc`` from it.
             "HOME": "/nonexistent-eve-git-home",
             "GIT_TERMINAL_PROMPT": "0",
@@ -507,7 +509,7 @@ class Mirror:
             path = meta / "tombstones" / f"{folder}.json"
             path.parent.mkdir(parents=True, exist_ok=True)
             data = {"folder": folder, "deleted_at": int(time.time()), "host": _host_tag()}
-            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8", newline="\n")
             shutil.rmtree(self.root / folder, ignore_errors=True)
             (meta / "brains" / f"{folder}.json").unlink(missing_ok=True)
         for folder in untomb:
@@ -520,7 +522,7 @@ class Mirror:
             text = json.dumps({"label": brain.label}, ensure_ascii=False)
             if not label.exists() or label.read_text(encoding="utf-8") != text:
                 label.parent.mkdir(parents=True, exist_ok=True)
-                label.write_text(text, encoding="utf-8")
+                label.write_text(text, encoding="utf-8", newline="\n")
         # A .gitignore or .gitattributes from the repository would decide what this machine
         # records (or how its bytes are stored): only Eve's own filters count here.
         for dirpath, dirnames, filenames in os.walk(self.root):
@@ -877,7 +879,9 @@ class GitHubSync:
         with self._file_lock:
             self.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
             tmp = self._config_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.write_text(
+                json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n"
+            )
             os.chmod(tmp, 0o600)
             os.replace(tmp, self._config_file)
 

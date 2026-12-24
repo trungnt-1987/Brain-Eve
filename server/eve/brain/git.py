@@ -15,6 +15,7 @@ import subprocess  # nosec B404
 from dataclasses import dataclass
 from pathlib import Path
 
+from eve.core import hostos
 from eve.core.errors import ConfigurationError, EveError
 
 _SHA = re.compile(r"^[0-9a-f]{7,40}$")
@@ -81,7 +82,8 @@ class GitRepo:
     def run(self, *args: str, check: bool = True, errors: str = "strict") -> str:
         """Run ``git <args>`` in the vault and return stdout (``errors``: how to decode it)."""
         env = {
-            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            **hostos.system_env(self.root),
+            "PATH": os.environ.get("PATH", hostos.default_path()),
             "HOME": str(self.root),
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_CONFIG_NOSYSTEM": "1",

@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""The few calls that differ between Linux and Windows, in one place (Windows trial, 24/12/2026).
+
+Everything here behaves exactly as before on Linux. On Windows:
+
+- files opened by number are binary: without ``O_BINARY`` the C runtime turns every ``\\n``
+  into ``\\r\\n``, which would damage keys, archives and sealed files without any error;
+- flags Windows does not have (``O_NOFOLLOW``) are left out;
+- file locks go through ``msvcrt`` instead of ``fcntl``;
+- a child process is stopped together with everything it started through ``taskkill``;
+- child processes keep the variables Windows itself needs (``SYSTEMROOT``...), because
+  without them a program cannot open a network connection.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import signal
+import subprocess  # nosec B404  # fixed argv, no shell
+import sys
+import time
+from pathlib import Path
+
+WINDOWS = os.name == "nt"
+O_BINARY: int = getattr(os, "O_BINARY", 0)
+O_NOFOLLOW: int = getattr(os, "O_NOFOLLOW", 0)
+O_CLOEXEC: int = getattr(os, "O_CLOEXEC", 0)
+#: Unset on Windows, where ``TerminateProcess`` is the only way to end a program.
+SIGKILL: signal.Signals = getattr(signal, "SIGKILL", signal.SIGTERM)
+
+#: What a Windows program needs from the system. No user data and no secret.
+_SYSTEM_ENV = (
+    "SYSTEMROOT",
+    "WINDIR",
+    "SYSTEMDRIVE",
+    "COMSPEC",
+    "PATHEXT",
+    "TEMP",
+    "TMP",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+)
+_LOCK_POLL_S = 0.05
+
+
+def open_fd(path: str | os.PathLike[str], flags: int, mode: int = 0o600) -> int:
+    """``os.open`` that never rewrites line ends."""
+    return os.open(path, flags | O_BINARY, mode)
+
+
+def lock(fd: int, *, wait: bool = True) -> None:
+    """Take the exclusive lock on ``fd``; ``BlockingIOError`` when it is held and not ``wait``.
+
+    The system drops the lock when ``fd`` is closed or the process ends.
+    """
+    if sys.platform == "win32":
+        import msvcrt
+
+        while True:
+            os.lseek(fd, 0, os.SEEK_SET)
+            try:
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                return
+            except OSError as exc:
+                if not wait:
+                    raise BlockingIOError("the file is locked") from exc
+                time.sleep(_LOCK_POLL_S)
+    else:
+        import fcntl
+
+        fcntl.flock(fd, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def signal_group(pid: int, sig: int) -> None:
+    """Signal a child started with ``start_new_session=True`` and everything it started.
+
+    Windows has no polite signal for a program without a window: the whole tree is ended.
+    """
+    if sys.platform == "win32":
+        root = os.environ.get("SYSTEMROOT", r"C:\Windows")
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            subprocess.run(  # noqa: S603  # nosec B603  # fixed argv, no shell
+                [str(Path(root) / "System32" / "taskkill.exe"), "/PID", str(pid), "/T", "/F"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+                check=False,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+    else:
+        os.killpg(pid, sig)
+
+
+def pipe_ready(fd: int, timeout: float) -> bool:
+    """Whether the pipe ``fd`` has something to read (or has ended) within ``timeout`` seconds.
+
+    ``poll`` rather than ``select`` on Linux: select refuses descriptors numbered 1024 or more,
+    which a busy server reaches. Windows can wait on neither, so the pipe is looked at.
+    """
+    if sys.platform == "win32":
+        import ctypes
+        import msvcrt
+
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(fd))
+        waiting = ctypes.c_ulong(0)
+        until = time.monotonic() + timeout
+        while True:
+            peek = ctypes.windll.kernel32.PeekNamedPipe
+            if not peek(handle, None, 0, None, ctypes.byref(waiting), None):
+                return True  # the other end is closed: reading gives the end of the output
+            if waiting.value:
+                return True
+            if time.monotonic() >= until:
+                return False
+            time.sleep(_LOCK_POLL_S)
+    else:
+        import select
+
+        poller = select.poll()
+        poller.register(fd, select.POLLIN | select.POLLHUP | select.POLLERR)
+        return bool(poller.poll(max(0, int(timeout * 1000))))
+
+
+def default_path() -> str:
+    """The ``PATH`` for a child process when Eve's own environment has none."""
+    if WINDOWS:
+        root = os.environ.get("SYSTEMROOT", r"C:\Windows")
+        return os.pathsep.join([str(Path(root) / "System32"), root])
+    return "/usr/bin:/bin"
+
+
+def system_env(home: str | os.PathLike[str] | None = None) -> dict[str, str]:
+    """Variables to add to a hand-made child environment. Empty on Linux."""
+    if not WINDOWS:
+        return {}
+    env = {name: os.environ[name] for name in _SYSTEM_ENV if os.environ.get(name)}
+    if home is not None:
+        # Windows programs read these instead of HOME.
+        env["USERPROFILE"] = str(home)
+        env["APPDATA"] = str(Path(home) / "AppData" / "Roaming")
+        env["LOCALAPPDATA"] = str(Path(home) / "AppData" / "Local")
+    return env
+
+
+def memory_mb() -> tuple[int, int] | None:
+    """``(total, available)`` RAM in MB on Windows; ``None`` elsewhere or when unknown."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    class Status(ctypes.Structure):
+        _fields_ = [
+            ("length", ctypes.c_ulong),
+            ("load", ctypes.c_ulong),
+            ("total", ctypes.c_ulonglong),
+            ("available", ctypes.c_ulonglong),
+            ("total_page", ctypes.c_ulonglong),
+            ("available_page", ctypes.c_ulonglong),
+            ("total_virtual", ctypes.c_ulonglong),
+            ("available_virtual", ctypes.c_ulonglong),
+            ("extended", ctypes.c_ulonglong),
+        ]
+
+    status = Status()
+    status.length = ctypes.sizeof(Status)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        return None
+    return status.total // 1048576, status.available // 1048576

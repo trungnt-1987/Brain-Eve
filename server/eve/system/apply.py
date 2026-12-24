@@ -29,6 +29,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from eve.core import hostos
+
 logger = logging.getLogger("eve.system.apply")
 
 APPLY_NAME = "apply.json"
@@ -280,7 +282,7 @@ def read_apply(folder: Path | None) -> ApplyRead:
         return ApplyRead(installed=False)
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        fd = os.open(folder / APPLY_NAME, flags)
+        fd = hostos.open_fd(folder / APPLY_NAME, flags)
     except FileNotFoundError:
         return ApplyRead(installed=False)
     except OSError:

@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 
+from eve.core import hostos
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp.guard import SecretGuard
 
@@ -212,7 +213,9 @@ class AuditWorkspaces:
         with self._lock:
             self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
             tmp = self.root / ".settings.json.tmp"
-            tmp.write_text(json.dumps({"provider": provider, "model": model}), encoding="utf-8")
+            tmp.write_text(
+                json.dumps({"provider": provider, "model": model}), encoding="utf-8", newline="\n"
+            )
             os.replace(tmp, self.root / "settings.json")
 
     # ------------------------------------------------------------------ upload
@@ -239,7 +242,7 @@ class AuditWorkspaces:
                 "expires": now + KEEP_DAYS * 86400,
                 "stamp": time.time_ns(),
             }
-            (tmp / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+            (tmp / "meta.json").write_text(json.dumps(meta), encoding="utf-8", newline="\n")
             os.replace(tmp, self.root / ws_id)
         except BaseException:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -307,7 +310,9 @@ class AuditWorkspaces:
             ):
                 raise WorkspaceError("Tệp .zip nén bất thường (có thể là zip bomb).")
             target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            fd = hostos.open_fd(
+                target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | hostos.O_NOFOLLOW, 0o600
+            )
             written = 0
             with os.fdopen(fd, "wb") as out, archive.open(info) as src:
                 while chunk := src.read(1024 * 1024):

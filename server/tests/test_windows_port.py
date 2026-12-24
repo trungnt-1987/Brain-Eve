@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+"""The Linux/Windows helpers and the web pages the server serves itself. Runs on both."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from eve.core import hostos
+from eve.webfiles import install_web_files
+
+
+def test_open_fd_keeps_every_byte(tmp_path: Path) -> None:
+    """A key or an archive written by number must not gain a ``\\r`` on Windows."""
+    data = b"a\nb\r\nc\n\x1a\x00"
+    fd = hostos.open_fd(tmp_path / "x", os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+    os.write(fd, data)
+    os.close(fd)
+    assert (tmp_path / "x").read_bytes() == data
+
+
+def test_lock_is_exclusive_and_ends_with_the_file(tmp_path: Path) -> None:
+    first = hostos.open_fd(tmp_path / "l", os.O_RDWR | os.O_CREAT)
+    second = hostos.open_fd(tmp_path / "l", os.O_RDWR | os.O_CREAT)
+    hostos.lock(first)
+    with pytest.raises(BlockingIOError):
+        hostos.lock(second, wait=False)
+    os.close(first)
+    hostos.lock(second, wait=False)
+    os.close(second)
+
+
+def test_signal_group_ends_the_grandchild_too(tmp_path: Path) -> None:
+    mark = tmp_path / "beat"
+    beat = f"import time\nwhile True:\n open({str(mark)!r},'a').write('x')\n time.sleep(0.05)"
+    parent = f"import subprocess,sys\nsubprocess.run([sys.executable,'-c',{beat!r}])"
+    proc = subprocess.Popen([sys.executable, "-c", parent], start_new_session=True)  # noqa: S603
+    until = time.monotonic() + 20
+    while not mark.exists() and time.monotonic() < until:
+        time.sleep(0.05)
+    assert mark.exists()
+    hostos.signal_group(proc.pid, int(hostos.SIGKILL))
+    proc.wait(10)
+    time.sleep(0.5)
+    size = mark.stat().st_size
+    time.sleep(0.5)
+    assert mark.stat().st_size == size
+
+
+def test_pipe_ready() -> None:
+    out, into = os.pipe()
+    assert hostos.pipe_ready(out, 0.05) is False
+    os.write(into, b"x")
+    assert hostos.pipe_ready(out, 1) is True
+    os.read(out, 1)
+    os.close(into)
+    assert hostos.pipe_ready(out, 1) is True  # ended: reading returns nothing
+    os.close(out)
+
+
+def test_web_files(tmp_path: Path) -> None:
+    web = tmp_path / "web"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<p>Eve</p>", encoding="utf-8")
+    (web / "assets" / "a.js").write_text("1", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("no", encoding="utf-8")
+    app = FastAPI()
+    install_web_files(app, web)
+    client = TestClient(app)
+    assert client.get("/").text == client.get("/projects/abc").text == "<p>Eve</p>"
+    script = client.get("/assets/a.js")
+    assert script.headers["content-type"].startswith("text/javascript")
+    assert "immutable" in script.headers["cache-control"]
+    assert "default-src 'self'" in script.headers["content-security-policy"]
+    assert client.get("/assets/none.js").status_code == 404
+    assert client.get("/api/none").status_code == 404
+    for path in ("%2e%2e/secret.txt", "..%5csecret.txt", "C:%5cWindows%5cwin.ini"):
+        assert client.get(f"/{path}").text != "no"

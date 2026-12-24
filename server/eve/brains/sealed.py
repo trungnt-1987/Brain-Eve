@@ -35,6 +35,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
+from eve.core import hostos
 from eve.core.errors import EveError
 
 MAGIC = b"EVEBRAIN"
@@ -111,7 +112,7 @@ def seal(source: Path, target: Path, password: str) -> None:
     ).encode()
     aead = AESGCM(_key(password, salt, SCRYPT_N, SCRYPT_R, SCRYPT_P))
     preamble = MAGIC + bytes([VERSION]) + _LEN.pack(len(header)) + header
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = hostos.open_fd(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "wb") as out, source.open("rb") as src:
         out.write(preamble)
         index = 0
@@ -170,7 +171,7 @@ def unseal(source: Path, target: Path, password: str, *, max_bytes: int) -> int:
                 raise SealedError("damaged header")
             aead = AESGCM(_key(password, salt, n, r, p))
             written = 0
-            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            fd = hostos.open_fd(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "wb") as out:
                 index = 0
                 while True:

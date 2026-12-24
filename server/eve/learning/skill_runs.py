@@ -237,7 +237,7 @@ class SkillRuns:
         self.folder.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                 json.dump(run, handle, ensure_ascii=False)
             os.replace(tmp, self._path(run["run_id"]))
         except BaseException:

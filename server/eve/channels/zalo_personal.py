@@ -65,6 +65,7 @@ from eve.channels.base import (
     SeenCache,
     ascii_int,
 )
+from eve.core import hostos
 from eve.core.db import utcnow
 from eve.core.errors import EveError
 
@@ -212,9 +213,9 @@ def write_link(folder: Path, secret: str, webhook_path: str) -> bool:
         return False
     body = json.dumps({"schema": 1, "secret": secret, "webhook_path": webhook_path})
     tmp = folder / f".{LINK_FILE}.{secrets.token_hex(4)}.tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
+    fd = hostos.open_fd(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(body)
         os.chmod(tmp, 0o640)  # whatever the umask
         os.replace(tmp, folder / LINK_FILE)

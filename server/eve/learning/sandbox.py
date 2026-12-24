@@ -473,7 +473,7 @@ class ImprovementService:
                 raise ProposalError("target path leaves the sandbox")
             if row.action == "write":
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(text, encoding="utf-8")
+                target.write_text(text, encoding="utf-8", newline="\n")
             else:
                 target.unlink(missing_ok=True)
             after = run_cases(sandbox, cases)
