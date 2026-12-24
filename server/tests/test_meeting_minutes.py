@@ -8,6 +8,7 @@ import asyncio
 import base64
 import io
 import json
+import re
 import uuid
 import zipfile
 from collections.abc import Sequence
@@ -212,6 +213,16 @@ def test_links_written_in_other_ways_are_no_links_either() -> None:
     assert "\\&#104;ttp" in text
     assert "www\\&#46;" in text
     assert text.endswith("AT&T")
+    # The page joins an address again that a sign cut in two.
+    text = plain("www.|@xau.example/x https://|xau.example")
+    assert not re.search(r"www\.|https?://", text)
+
+
+def test_a_number_or_a_hash_stays_what_was_said() -> None:
+    assert plain("2027. Kế hoạch") == "2027\\. Kế hoạch"
+    assert plain("1) Mua cáp") == "1\\) Mua cáp"
+    assert plain("Họp C#") == "Họp C\\#"
+    assert plain("3.5 triệu, phòng 2)") == "3.5 triệu, phòng 2)"
 
 
 # -- what the owner fills in -------------------------------------------------------------------
@@ -277,6 +288,22 @@ def test_minutes_that_were_approved_keep_their_company(meetings: MeetingService)
     assert (info.org, info.unit) == ("Công ty A", "Phòng 1")
 
 
+def test_a_company_taken_over_stays_behind_when_the_meeting_moves(
+    api: TestClient, meetings: MeetingService
+) -> None:
+    ours, theirs = (new_project(api, name=name)["id"] for name in ("Dự án X", "Dự án Y"))
+    first = meeting(meetings, project=ours, held=HELD - timedelta(days=7))
+    meetings.minutes.fill(first, {"org": "Công ty X"}, actor="trung")
+    moved = meeting(meetings, project=ours)
+    # The one it came from may be gone: the place still knows its company.
+    meetings.trash(first, actor="trung")
+    meetings.purge(first, actor="trung")
+    assert meetings.minutes.view(meeting(meetings, project=ours)).info.org == "Công ty X"
+    meetings.update(moved, project_id=theirs, actor="trung")
+    assert meetings.minutes.view(moved).info.org == "Công ty X"  # as it was approved
+    assert meetings.minutes.view(meeting(meetings, project=theirs)).info.org == ""
+
+
 def test_the_number_is_fixed_by_the_approval(meetings: MeetingService) -> None:
     first, second = meeting(meetings), meeting(meetings)
     assert meetings.minutes.view(first).auto == "BB-2026-12-23-01"
@@ -299,6 +326,9 @@ def test_the_pdf_says_what_it_cannot_show(meetings: MeetingService) -> None:
     assert "Lan ?" in pdf_text(to_pdf(*meetings.minutes.read(mid)))
     mid = meeting(meetings, person(meetings, "Lê “An” - 5 %"))
     assert meetings.minutes.view(mid).pdf_gaps is False
+    mid = meeting(meetings, person(meetings, "Cat\u20116 5\u202f%"))
+    assert meetings.minutes.view(mid).pdf_gaps is False
+    assert "Cat-6 5 %" in pdf_text(to_pdf(*meetings.minutes.read(mid)))
     mid = meeting(meetings, person(meetings, "田中 Kenta"))
     assert meetings.minutes.view(mid).pdf_gaps is True
     minutes, template = meetings.minutes.read(mid)
@@ -809,6 +839,7 @@ def test_a_draft_is_not_sent(api: TestClient, state: AppState) -> None:
     refused = api.post(f"{API}/{mid}/send", json=ask(member_ids=[minh]))
     assert refused.status_code == 409
     assert api.post(f"{API}/{mid}/send/retry", json={"ids": [1]}).status_code == 409
+    assert api.post(f"{API}/{mid}/send/retry", json={"ids": [2**63]}).status_code == 422
 
 
 def test_nobody_to_reach(meetings: MeetingService) -> None:

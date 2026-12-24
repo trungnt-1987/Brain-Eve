@@ -244,14 +244,21 @@ def _load_fonts() -> None:
         raise NoFontError("the font Liberation Serif is not installed")
 
 
+#: Signs the font lacks that have a plain twin: hyphens and spaces that do not break.
+_TWINS = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2212", "-"))
+
+
+def _plainer(text: str) -> str:
+    """Text with the signs the font has: a cable "Cat-6" is no "Cat?6"."""
+    spaced = "".join(" " if unicodedata.category(ch) == "Zs" else ch for ch in text)
+    return unicodedata.normalize("NFC", spaced).translate(_TWINS)
+
+
 def _shown(text: str) -> str:
     """Text for the PDF: its own markup is no markup. What the font does not have becomes "?",
     so that nobody takes the rest for the whole."""
     known = _letters()
-    kept = "".join(
-        ch if ord(ch) in known else "?" if _seen(ch) else ""
-        for ch in unicodedata.normalize("NFC", text)
-    )
+    kept = "".join(ch if ord(ch) in known else "?" if _seen(ch) else "" for ch in _plainer(text))
     return html.escape(" ".join(kept.split()), quote=False)
 
 
@@ -279,7 +286,7 @@ def pdf_gaps(paper: Sequence[Block]) -> bool:
         for b in paper
         for text in (b.text, *b.items, *b.left, *b.right, *(cell for row in b.rows for cell in row))
     )
-    return any(_seen(ch) and ord(ch) not in known for ch in unicodedata.normalize("NFC", words))
+    return any(_seen(ch) and ord(ch) not in known for ch in _plainer(words))
 
 
 def _styles() -> dict[str, ParagraphStyle]:

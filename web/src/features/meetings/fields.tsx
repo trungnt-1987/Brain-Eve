@@ -27,6 +27,7 @@ export function PlaceField({
   // Kept apart from the choice: "Một dự án" can be on before there is a project to choose.
   const [own, setOwn] = useKept('meetings.place.own', value !== null);
   const first = projects[0]?.id ?? null;
+  const known = projects.some((p) => p.id === value);
   return (
     <div className="mt-field" role="group" aria-label={t('meetings.new.place')}>
       <span>{t('meetings.new.place')}</span>
@@ -47,7 +48,7 @@ export function PlaceField({
           aria-pressed={own}
           onClick={() => {
             setOwn(true);
-            onChange(value ?? first);
+            onChange(known ? value : first);
           }}
         >
           <FolderLock aria-hidden="true" />
@@ -56,8 +57,8 @@ export function PlaceField({
       </div>
       {own &&
         (projects.length > 0 ? (
-          <select aria-label={t('meetings.new.project')} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
-            {value === null && <option value="">{t('meetings.new.project')}</option>}
+          <select aria-label={t('meetings.new.project')} value={known && value ? value : ''} onChange={(e) => onChange(e.target.value)}>
+            {!known && <option value="">{t('meetings.new.project')}</option>}
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}

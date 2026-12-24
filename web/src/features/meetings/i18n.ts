@@ -63,6 +63,7 @@ const vi = {
     rec: {
       recording: 'Đang ghi',
       paused: 'Đang tạm dừng',
+      starting: 'Đang chuẩn bị ghi tiếp',
       interrupted: 'Đã ngắt micro',
       finishing: 'Đang gửi phần cuối lên máy chủ',
       pause: 'Tạm dừng',
@@ -562,6 +563,7 @@ const en: typeof vi = {
     rec: {
       recording: 'Recording',
       paused: 'Paused',
+      starting: 'Getting ready to record',
       interrupted: 'Microphone off',
       finishing: 'Sending the last part to the server',
       pause: 'Pause',

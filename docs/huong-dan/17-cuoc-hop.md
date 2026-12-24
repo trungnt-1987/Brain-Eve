@@ -25,7 +25,7 @@ Mở trang khác của Eve thì vẫn ghi tiếp. Trên điện thoại, để m
 Nên kết thúc ở chính máy đang ghi. Mở cuộc họp trên máy khác vẫn kết thúc được, nhưng Eve hỏi lại, vì phần máy kia chưa
 gửi xong sẽ không vào cuộc họp. Phần đó vẫn còn trên máy đã ghi: mở cuộc họp ở máy đó, bấm **Tải về** rồi tải lên thành
 cuộc họp mới, hoặc bấm **Bỏ phần này**. Danh sách cuộc họp báo khi trình duyệt còn giữ phần như vậy, kể cả khi cuộc
-họp đã xoá. Eve giữ tối đa 30 ngày.
+họp đã xoá. Phần quá 30 ngày được dọn khi mở Eve.
 
 Bấm **Đăng xuất** ở bất kỳ thẻ nào của trình duyệt thì dừng ghi. Phiên tự hết hạn giữa cuộc họp thì vẫn ghi: trang đăng
 nhập báo micro đang mở, đăng nhập lại thì Eve gửi tiếp, bấm **Dừng ghi** thì tắt micro.
@@ -64,7 +64,7 @@ Eve đọc lời họp ngay sau khi xác nhận người nói, dùng Model cho v
 | **Tóm tắt**, **Quyết định**, **Còn để ngỏ** | Bấm **Sửa** để sửa cả khối, mỗi dòng là một ý. Bấm giờ bên cạnh để nghe lại chỗ Eve dựa vào |
 | **Việc cần làm** | Mỗi việc có nội dung, người làm, hạn, câu nói làm căn cứ. Bỏ dấu chọn thì không giao; bấm **X** để bỏ hẳn, **Hoàn tác** để lấy lại |
 | **Thiếu người** | Lời họp không nói rõ ai làm. Chọn người, hoặc **Thêm người vào danh bạ**. Còn việc được chọn mà thiếu người thì chưa duyệt được |
-| Hạn | Eve chỉ điền khi tính được ngày từ lời nói ("mai", "thứ Sáu tuần tới"). Lời họp nêu nhiều hạn khác nhau, kể cả khi có hạn không tính được ngày, thì Eve không tự điền: chọn một |
+| Hạn | Eve chỉ điền khi tính được ngày từ lời nói ("mai", "thứ Sáu tuần tới"). Lời họp nêu nhiều hạn khác nhau, kể cả khi có hạn không tính được ngày ("sau Tết"), thì Eve không tự điền: chọn một |
 | **Việc nhỏ được nhắc tới** | Việc vặt, để sẵn không chọn |
 | **Có thể trùng với việc ở trên** | Để sẵn không chọn; xem lại rồi quyết định |
 | **Thêm việc** | Thêm việc Eve chưa tìm thấy |

@@ -11,6 +11,7 @@ import { setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { asPhone, asTurningPhone, PhoneScreen } from '../../test-phone';
 import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
+import { setConfirmHandler } from '../../ui/confirm';
 import { fromField } from '../../ui/datetime';
 import type { Delivery, Meeting, Member, Minutes, PaperBlock, SendInput, SendState } from './api';
 import { MeetingsPage } from './MeetingsPage';
@@ -383,6 +384,23 @@ describe('sending', () => {
     await press('Gửi cho 2 người');
     expect(await screen.findByRole('heading', { name: 'Đã gửi cho 2 người' })).toBeInTheDocument();
     expect(ask).not.toHaveBeenCalled();
+    expect(sent(`POST ${ONE}/send`)).toHaveLength(0);
+  });
+
+  it('asks again when another page sent some while the question was open', async () => {
+    open('?view=send');
+    expect(await tick(/Lê An/)).toBeChecked();
+    const bodies: string[] = [];
+    setConfirmHandler((question) => {
+      bodies.push(question.body ?? '');
+      if (bodies.length > 1) return Promise.resolve(false);
+      post = { ...post, sent: [delivery(1, AN, 'zalo'), delivery(2, AN, 'email')] };
+      return Promise.resolve(true);
+    });
+    await press('Gửi cho 2 người');
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[0]).toContain('Email: Lê An, Trần Bình');
+    expect(bodies[1]).toContain('Email: Trần Bình');
     expect(sent(`POST ${ONE}/send`)).toHaveLength(0);
   });
 

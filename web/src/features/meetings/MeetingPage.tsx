@@ -119,7 +119,7 @@ function OneMeeting({ id }: { id: string }) {
         }),
     [id, setMeeting, t],
   );
-  const [unsent, dropUnsent] = useUnsent(id, !here && (meeting === null ? gone : meeting.source === 'record' && meeting.status !== 'recording' && where !== 'tab'));
+  const [unsent, dropUnsent] = useUnsent(id, (!here || live.over) && (meeting === null ? gone : meeting.source === 'record' && meeting.status !== 'recording' && where !== 'tab'));
   const busyHere = here || upload !== null;
   useEffect(() => {
     void load();
@@ -154,6 +154,8 @@ function OneMeeting({ id }: { id: string }) {
     [],
   );
 
+  /** Without a database in the browser the recording of this tab alone holds it. */
+  const left = unsent ?? (here ? live.unsent : null);
   if (!meeting)
     return (
       <Frame title={t('nav.meetings')}>
@@ -164,7 +166,15 @@ function OneMeeting({ id }: { id: string }) {
         ) : (
           <p className="muted">{t('common.loading')}</p>
         )}
-        {unsent && <UnsentCard unsent={unsent} onDrop={dropUnsent} />}
+        {left && (
+          <UnsentCard
+            unsent={left}
+            onDrop={() => {
+              dropUnsent();
+              if (here) drop();
+            }}
+          />
+        )}
       </Frame>
     );
   if (here) return <LiveView meeting={meeting} live={live} projects={projects} onFinished={setMeeting} />;

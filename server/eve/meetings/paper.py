@@ -183,7 +183,11 @@ def blocks(minutes: Minutes, template: Template) -> list[Block]:
 
 # --------------------------------------------------------------------------------- the note
 #: What a Markdown page turns into a link by itself. Written as code it stays what was said.
-_ADDRESS = re.compile(r"((?:https?://|www\.)[^\s`|]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)", re.IGNORECASE)
+_ADDRESS = re.compile(r"((?:https?://|www\.)[^\s`|]+|[\w.+-]+@[\w-]*(?:\.+[\w-]+)+)", re.IGNORECASE)
+#: What is left of one that a sign cut in two ("www.|@example.com"); something unseen breaks it.
+_BROKEN = re.compile(r"https?:(?=//)|www(?=\.)", re.IGNORECASE)
+#: "2027. " or "1) " at the start would begin a list.
+_NUMBERED = re.compile(r"^(\d+)([.)])(?=\s|$)")
 
 
 def plain(text: str) -> str:
@@ -192,8 +196,12 @@ def plain(text: str) -> str:
     # "[[name]]" opens a note: something nobody sees keeps the two apart.
     parts = _ADDRESS.split(re.sub(r"\[(?=\[)", "[\u2060", " ".join(text.split())))
     for k, part in enumerate(parts):
-        parts[k] = f"`{part}`" if k % 2 else re.sub(r"([\\`*_~\[\]<]|&(?=#?\w+;))", r"\\\1", part)
-    text = "".join(parts)
+        if k % 2:
+            parts[k] = f"`{part}`"
+        else:
+            whole = _BROKEN.sub("\\g<0>\u2060", part)
+            parts[k] = re.sub(r"([\\`*_~\[\]<]|&(?=#?\w+;)|#$)", r"\\\1", whole)
+    text = _NUMBERED.sub(r"\1\\\2", "".join(parts))
     return "\\" + text if text.startswith(("#", "-", "+", ">")) else text
 
 

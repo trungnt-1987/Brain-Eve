@@ -113,9 +113,11 @@ class MinutesDesk:
         return dict(json.loads(row.minutes))
 
     def _info(self, session: Session, row: Meeting) -> Info:
-        """What the owner filled in; the name of the company comes from a meeting made before
-        this one, never from a later one."""
+        """What the owner filled in; the name of the company is the one of the approval or comes
+        from a meeting made before this one, never from a later one."""
         own = self._own(row)
+        if settled := own.get("settled"):
+            own = {**settled["names"], **own}
         if not any(name in own for name in _KEPT):
             before = session.scalars(
                 select(Meeting)
@@ -130,7 +132,11 @@ class MinutesDesk:
                 .order_by(Meeting.created_at.desc())
             )
             for other in before:
-                kept = {n: v for n, v in self._own(other).items() if n in _KEPT and v}
+                filled = self._own(other)
+                # Names taken over in another place stay behind when a meeting moves.
+                if (settled := filled.get("settled")) and settled["place"] == other.project_id:
+                    filled = {**settled["names"], **filled}
+                kept = {n: v for n, v in filled.items() if n in _KEPT and v}
                 if kept:
                     own = {**kept, **own}
                     break
@@ -167,8 +173,10 @@ class MinutesDesk:
     def settle(self, session: Session, row: Meeting) -> None:
         """The minutes are approved: their number and their company change only by hand."""
         info = self._info(session, row)
-        kept = {name: getattr(info, name) for name in _KEPT}
-        row.minutes = json.dumps({**kept, **self._own(row), "auto": self._number(session, row)})
+        names = {name: getattr(info, name) for name in _KEPT}
+        settled = {"names": names, "place": row.project_id}
+        number = self._number(session, row)
+        row.minutes = json.dumps({**self._own(row), "auto": number, "settled": settled})
 
     def _minutes(self, session: Session, row: Meeting) -> Minutes:
         zone = self.zone()

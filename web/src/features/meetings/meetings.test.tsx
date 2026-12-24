@@ -14,7 +14,7 @@ import { LoginPage } from '../../pages/LoginPage';
 import { fromField, toField } from '../../ui/datetime';
 import type { Meeting } from './api';
 import { clock, shortClock } from './common';
-import { addMark, currentLive, drop, finishLive, pauseLive, resumeLive, startLive } from './live';
+import { addMark, currentLive, drop, finishLive, goOn, pauseLive, resumeLive, startLive } from './live';
 import { MeetingsPage } from './MeetingsPage';
 import { ProjectMeetings } from './ProjectMeetings';
 
@@ -265,6 +265,22 @@ describe('a new meeting', () => {
     expect(await screen.findByRole('button', { name: /Lê An/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('has another project chosen when the one it had is gone', async () => {
+    open('/meetings/new');
+    await userEvent.click(await screen.findByRole('button', { name: 'Một dự án' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Chọn dự án' })).toHaveDisplayValue('Mạng văn phòng'));
+    cleanup();
+    routes['GET /api/projects'] = () => jsonResponse(200, [{ id: 'e'.repeat(32), name: 'Dự án khác' }]);
+    open('/meetings/new');
+    await userEvent.click(await screen.findByRole('checkbox'));
+    const choice = await screen.findByRole('combobox', { name: 'Chọn dự án' });
+    await within(choice).findByRole('option', { name: 'Dự án khác' });
+    expect(choice).toHaveDisplayValue('Chọn dự án');
+    expect(screen.getByRole('button', { name: 'Bắt đầu ghi' })).toBeDisabled();
+    await userEvent.selectOptions(choice, 'Dự án khác');
+    expect(screen.getByRole('button', { name: 'Bắt đầu ghi' })).toBeEnabled();
+  });
+
   it('forgets someone who was removed from the directory since', async () => {
     open('/meetings/new');
     await userEvent.click(await screen.findByRole('button', { name: /Lê An/ }));
@@ -471,6 +487,38 @@ describe('the recording', () => {
     expect(screen.getByText(/Micro không còn tiếng/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Ghi tiếp' }));
     expect(await screen.findByText('Đang ghi')).toBeInTheDocument();
+  });
+
+  it('opens one microphone however often it is asked to go on', async () => {
+    const mics: FakeTrack[] = [];
+    getUserMedia.mockImplementation(() => {
+      track = new FakeTrack();
+      mics.push(track);
+      return Promise.resolve(stream());
+    });
+    setMeetings(fresh());
+    await startLive(fresh(), stream(), 180);
+    act(() => void track.dispatchEvent(new Event('ended')));
+    await Promise.all([goOn(), goOn()]);
+    expect(mics).toHaveLength(1);
+    window.dispatchEvent(new Event('eve:sign-out'));
+    expect(mics[0]?.stop).toHaveBeenCalled();
+  });
+
+  it('closes the microphone when the meeting is left before it could go on', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    routes[`POST /api/meetings/${MID}/takes`] = () => new Promise<Response>((resolve) => (answer = resolve)) as never;
+    const before = FakeRecorder.last;
+    const started = startLive(fresh(), stream(), 180);
+    await waitFor(() => expect(fetchApi.fn.mock.calls.some(([u]) => urlOf(u).endsWith('/takes'))).toBe(true));
+    expect(currentLive()?.phase).toBe('starting');
+    render(<LoginPage onSignedIn={() => undefined} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Dừng ghi' }));
+    expect(track.stop).toHaveBeenCalled();
+    answer(jsonResponse(201, { take: 1 }));
+    await started;
+    expect(currentLive()).toBeNull();
+    expect(FakeRecorder.last).toBe(before);
   });
 
   it('ends after a question', async () => {

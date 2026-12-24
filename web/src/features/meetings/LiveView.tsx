@@ -123,7 +123,7 @@ export function LiveView({
           {t('meetings.rec.pause')}
         </button>
       ) : (
-        <button type="button" className="secondary mt-big" disabled={phase === 'finishing'} onClick={go}>
+        <button type="button" className="secondary mt-big" disabled={phase === 'finishing' || phase === 'starting'} onClick={go}>
           <Mic aria-hidden="true" />
           {t('meetings.rec.resume')}
         </button>

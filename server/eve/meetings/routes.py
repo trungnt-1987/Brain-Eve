@@ -48,6 +48,8 @@ _RANGE = re.compile(r"^bytes=(\d{0,15})-(\d{0,15})$")
 
 MeetingId = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
 RowId = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+#: The largest number the database holds.
+MAX_ID = 2**63 - 1
 Kind = Literal["project", "standup", "customer", "other"]
 
 
@@ -463,7 +465,7 @@ class SendIn(BaseModel):
 class RetryIn(BaseModel):
     """Messages that did not arrive."""
 
-    ids: list[Annotated[int, Field(ge=1)]] = Field(min_length=1, max_length=200)
+    ids: list[Annotated[int, Field(ge=1, le=MAX_ID)]] = Field(min_length=1, max_length=200)
 
 
 class TermOut(BaseModel):
@@ -749,7 +751,7 @@ def confirm_voices(meeting_id: MeetingId, state: StateDep, info: SessionDep) -> 
 @router.put("/{meeting_id}/lines/{line_id}", status_code=204)
 def put_line(
     meeting_id: MeetingId,
-    line_id: Annotated[int, Path(ge=1)],
+    line_id: Annotated[int, Path(ge=1, le=MAX_ID)],
     body: LineIn,
     state: StateDep,
     _: SessionDep,
@@ -796,7 +798,7 @@ def add_task(meeting_id: MeetingId, body: TaskCreate, state: StateDep, _: Sessio
 @router.patch("/{meeting_id}/review/tasks/{task_id}")
 def patch_task(
     meeting_id: MeetingId,
-    task_id: Annotated[int, Path(ge=1)],
+    task_id: Annotated[int, Path(ge=1, le=MAX_ID)],
     body: TaskPatch,
     state: StateDep,
     _: SessionDep,
@@ -906,7 +908,9 @@ def create_term(body: TermIn, state: StateDep, info: SessionDep) -> TermOut:
 
 
 @terms_router.delete("/{term_id}", status_code=204)
-def delete_term(term_id: Annotated[int, Path(ge=1)], state: StateDep, info: SessionDep) -> None:
+def delete_term(
+    term_id: Annotated[int, Path(ge=1, le=MAX_ID)], state: StateDep, info: SessionDep
+) -> None:
     """Remove a term."""
     state.meetings.terms.remove(term_id, actor=info.username)
 

@@ -9,13 +9,18 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../../i18n';
 import i18n from '../../i18n';
 import { answerConfirm, jsonResponse, routedFetch } from '../../test-utils';
+import { currentLive, startLive } from './live';
 import { MeetingsPage } from './MeetingsPage';
+import type { Meeting } from './api';
 import type { Piece } from './pieces';
 
 const GONE = 'd'.repeat(32);
 let kept: Piece[];
 vi.mock('./pieces', () => ({
-  keep: () => Promise.resolve(),
+  keep: (piece: Piece) => {
+    kept.push(piece);
+    return Promise.resolve();
+  },
   forget: () => Promise.resolve(),
   tidy: () => Promise.resolve(),
   heads: () => Promise.resolve([]),
@@ -35,6 +40,9 @@ beforeEach(async () => {
     routedFetch({
       'GET /api/meetings': () => jsonResponse(200, { meetings: [], limits: { max_minutes: 180, max_upload_bytes: 1, max_part_bytes: 1, audio_days: 30 } }),
       [`GET /api/meetings/${GONE}`]: () => jsonResponse(404, { error: { code: 'not_found', message: 'x', details: {} } }),
+      [`POST /api/meetings/${GONE}/takes`]: () => jsonResponse(201, { take: 2 }),
+      [`PUT /api/meetings/${GONE}/takes/2/parts/0`]: () => jsonResponse(404, { error: { code: 'not_found', message: 'x', details: {} } }),
+      'GET /api/meeting-members': () => jsonResponse(200, []),
       'GET /api/projects': () => jsonResponse(200, []),
     }).fn,
   );
@@ -57,5 +65,45 @@ it('leads from the list to what a deleted meeting left in the browser', async ()
   answerConfirm(true);
   await userEvent.click(screen.getByRole('button', { name: 'Bỏ phần này' }));
   await waitFor(() => expect(screen.queryByText(/chỉ có trên trình duyệt này/)).not.toBeInTheDocument());
+  expect(kept).toEqual([]);
+});
+
+it('lets go of a recording whose meeting was deleted elsewhere, with what was not sent', async () => {
+  kept = [];
+  class Recorder extends EventTarget {
+    static isTypeSupported = () => true;
+    state = 'inactive';
+    ondataavailable: ((event: { data: Blob }) => void) | null = null;
+    start() {
+      this.state = 'recording';
+      queueMicrotask(() => this.ondataavailable?.({ data: new Blob(['một']) }));
+    }
+    stop() {
+      this.state = 'inactive';
+      this.dispatchEvent(new Event('stop'));
+    }
+  }
+  vi.stubGlobal('MediaRecorder', Recorder);
+  const track = Object.assign(new EventTarget(), { label: 'Micro', stop: vi.fn() });
+  const stream = { getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream;
+  await startLive({ id: GONE, duration_ms: 0, marks: [] } as unknown as Meeting, stream, 180).catch(() => undefined);
+  await waitFor(() => expect(currentLive()?.over).toBe(true));
+  expect(track.stop).toHaveBeenCalled();
+  render(
+    <MemoryRouter initialEntries={['/meetings/new']}>
+      <Routes>
+        <Route path="meetings/*" element={<MeetingsPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await userEvent.click(await screen.findByRole('checkbox'));
+  expect(screen.getByRole('button', { name: 'Bắt đầu ghi' })).toBeEnabled();
+  expect(screen.queryByText(/đang được ghi/)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('link', { name: 'Quay lại danh sách' }));
+  await userEvent.click(await screen.findByRole('link', { name: 'Mở để tải về' }));
+  expect(await screen.findByRole('button', { name: /Tải về/ })).toBeInTheDocument();
+  answerConfirm(true);
+  await userEvent.click(screen.getByRole('button', { name: 'Bỏ phần này' }));
+  await waitFor(() => expect(currentLive()).toBeNull());
   expect(kept).toEqual([]);
 });

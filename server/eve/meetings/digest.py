@@ -457,8 +457,17 @@ _DAY = re.compile(r"\bngày (?:mồng |mùng )?(\d{1,2})\b(?: (tháng (?:sau|t�
 _WEEKDAY = re.compile(r"\b(?:thứ (hai|ba|tư|năm|sáu|bảy|bẩy|[2-7])|(chủ nhật))\b")
 _NEXT_WEEK = re.compile(r"\btuần (?:sau|tới)\b( nữa)?")
 _MONTH_END = re.compile(r"\bcuối tháng(?: (\d{1,2}|này|sau|tới))?\b")
-#: Words about a time, unlike "sớm nhất có thể" or "gấp".
-_TIME = re.compile(r"\d|\b(?:ngày|tuần|tháng|năm|quý|thứ|chủ nhật|hôm|mai|mốt)\b")
+#: Words that hurry without another deadline: "càng sớm càng tốt", "gấp", "đúng hạn". All else that
+#: was said for a deadline is one: "sau Tết", "khi kế toán duyệt xong".
+_HURRY = re.compile(
+    r"(?:\b(?:càng|sớm|tốt|nhất|có|thể|gấp|nhanh|ngay|liền|khẩn|lập|tức|luôn|asap|ưu|tiên|cần|phải"
+    r"|làm|xong|việc|này|đó|đúng|kịp|hạn|tiến|độ|như|đã|hẹn|cũ|nhé|nha|ạ|giúp|em|anh|chị)\b ?)*"
+)
+#: The hour of a day that was named elsewhere: "trước 5 giờ chiều".
+_HOUR = re.compile(
+    r"(?:(?:trước|lúc|khoảng|tầm|vào|đến) )*\d{1,2} ?(?:giờ|h)(?: ?(?:\d{1,2}|rưỡi))?(?: phút)?"
+    r"(?: (?:sáng|trưa|chiều|tối))?"
+)
 _SPAN = re.compile(r"(?:(?:trong|nội|hết) )*(tuần|tháng) (này|sau|tới)")
 _NEAR = (
     (re.compile(r"\b(?:hôm|sáng|trưa|chiều|tối) nay\b|\btrong ngày$"), 0),
@@ -490,12 +499,12 @@ def due_dates(said: Iterable[str], day: date) -> list[date]:
 
 
 def left_open(said: Iterable[str], day: date, dates: Iterable[date]) -> bool:
-    """Whether some of these words name a time that is no date and that ``dates`` do not fit
-    in: "trước thứ sáu" and later "để sang tuần sau"."""
+    """Whether some of these words set a deadline that is no date and that ``dates`` do not fit
+    in: "trước thứ sáu" and later "để sang tuần sau" or "sau Tết"."""
     dates = list(dates)
     for words in said:
         text = _plain(words)
-        if due_date(words, day) is not None or not _TIME.search(text):
+        if due_date(words, day) is not None or _HOUR.fullmatch(text) or _HURRY.fullmatch(text):
             continue
         span = _span(text, day)
         if span is None or any(not span[0] <= d <= span[1] for d in dates):

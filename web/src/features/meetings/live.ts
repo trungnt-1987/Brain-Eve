@@ -18,7 +18,8 @@ const BITS_PER_SECOND = 48_000;
 const TYPES = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/webm', 'audio/mp4'];
 const WAIT_MS = [1000, 2000, 4000, 8000, 15_000];
 
-export type Phase = 'recording' | 'paused' | 'interrupted' | 'finishing';
+/** starting: the microphone is asked for or open, and what waited goes out first. */
+export type Phase = 'starting' | 'recording' | 'paused' | 'interrupted' | 'finishing';
 /** mic: the microphone went away. full: the server's disk. gone: finished or deleted elsewhere. */
 export type Problem = 'mic' | 'full' | 'gone';
 
@@ -41,6 +42,8 @@ export interface Live {
   problem: Problem | null;
   /** With ``gone``: what the meeting does not have. */
   unsent: Unsent | null;
+  /** With ``gone``: nothing of it is only in memory any more, so another recording can begin. */
+  over: boolean;
   /** The name of the microphone in use, as the browser gives it. */
   mic: string;
 }
@@ -74,7 +77,7 @@ const listeners = new Set<() => void>();
 let wakeUp: (() => void) | null = null;
 
 function tell(): void {
-  setRecording(live && (live.phase === 'recording' || live.phase === 'paused') ? { ms: live.ms, stop: leave } : null);
+  setRecording(live && session?.stream ? { ms: live.ms, stop: leave } : null);
   listeners.forEach((listener) => listener());
 }
 
@@ -146,7 +149,7 @@ export async function whereIs(id: string): Promise<Where> {
 /** Meetings of which this browser holds sound that was not sent and that no page of it records. */
 export async function leftBehind(): Promise<string[]> {
   const held = await lockNames();
-  return (await leftIn()).filter((id) => live?.meeting !== id && !held?.has(lockName(id)));
+  return (await leftIn()).filter((id) => (live?.meeting !== id || live.over) && !held?.has(lockName(id)));
 }
 
 /** What is left in the browser of recordings that are over is removed. */
@@ -285,13 +288,14 @@ function tick(): void {
 /** Begin a run of the recorder: on a new meeting, or going on after an interruption. */
 async function run(s: Session, stream: MediaStream): Promise<void> {
   const { take } = await startTake(s.meeting);
-  if (session !== s) {
+  // Left, ended or over elsewhere meanwhile.
+  if (session !== s || live?.phase !== 'starting') {
     closeMic(stream);
     return;
   }
+  if (stream.getAudioTracks().some((track) => track.readyState === 'ended')) throw new MicError('missing');
   const type = TYPES.find((candidate) => MediaRecorder.isTypeSupported(candidate));
   const recorder = new MediaRecorder(stream, { ...(type && { mimeType: type }), audioBitsPerSecond: BITS_PER_SECOND });
-  s.stream = stream;
   s.recorder = recorder;
   s.counts.set(take, 0);
   recorder.ondataavailable = (event) => {
@@ -341,10 +345,12 @@ function release(s: Session): void {
   s.stream = null;
   closeMeter();
   void letSleep();
+  tell();
 }
 
 /** Take hold of a meeting in this tab: what an earlier page left is sent first. */
-async function take(meeting: Meeting, maxMinutes: number, phase: Phase): Promise<Session> {
+async function take(meeting: Meeting, maxMinutes: number, phase: Phase, stream: MediaStream | null): Promise<Session> {
+  if (live?.over) drop();
   if (session) throw new Error('another recording is running');
   const s: Session = {
     meeting: meeting.id,
@@ -357,13 +363,13 @@ async function take(meeting: Meeting, maxMinutes: number, phase: Phase): Promise
     since: null,
     handed: meeting.duration_ms,
     recorder: null,
-    stream: null,
+    stream,
     storing: Promise.resolve(),
     pumping: false,
     timer: undefined,
   };
   session = s;
-  live = { meeting: meeting.id, phase, ms: s.before, marks: meeting.marks, waiting: 0, offline: false, problem: null, unsent: null, mic: '' };
+  live = { meeting: meeting.id, phase, ms: s.before, marks: meeting.marks, waiting: 0, offline: false, problem: null, unsent: null, over: false, mic: '' };
   tell();
   window.addEventListener('beforeunload', warn);
   remember(meeting.id);
@@ -371,6 +377,7 @@ async function take(meeting: Meeting, maxMinutes: number, phase: Phase): Promise
   if (s.queue.length > 0) {
     show({ waiting: s.queue.length });
     await allSent(s);
+    if (session !== s) return s;
     // Only the server knows which of them it had already.
     const { duration_ms } = await getMeeting(meeting.id);
     s.before = s.handed = duration_ms;
@@ -383,11 +390,16 @@ async function take(meeting: Meeting, maxMinutes: number, phase: Phase): Promise
 export async function startLive(meeting: Meeting, stream: MediaStream, maxMinutes: number): Promise<void> {
   let s: Session;
   try {
-    s = await take(meeting, maxMinutes, 'interrupted');
+    s = await take(meeting, maxMinutes, 'starting', stream);
   } catch (error) {
     closeMic(stream);
     if (live?.meeting === meeting.id) drop();
     throw error;
+  }
+  // Left or ended while what waited went out.
+  if (session !== s || live?.phase !== 'starting') {
+    closeMic(stream);
+    return;
   }
   s.timer = window.setInterval(tick, 250);
   try {
@@ -403,11 +415,21 @@ export async function startLive(meeting: Meeting, stream: MediaStream, maxMinute
 export async function goOn(): Promise<void> {
   const s = session;
   if (!s || live?.phase !== 'interrupted') return;
-  const stream = await openMic();
+  show({ phase: 'starting', problem: null });
   try {
+    const stream = await openMic();
+    if (session !== s || currentLive()?.phase !== 'starting') {
+      closeMic(stream);
+      return;
+    }
+    s.stream = stream;
+    tell();
     await run(s, stream);
   } catch (error) {
-    closeMic(stream);
+    if (session === s && currentLive()?.phase === 'starting') {
+      release(s);
+      show({ phase: 'interrupted' });
+    }
     throw error;
   }
 }
@@ -520,7 +542,11 @@ async function stopLost(s: Session): Promise<void> {
   s.queue = [];
   s.marksDirty = false;
   if (!unsent) await forgetAll(s.meeting);
-  if (session === s) show({ waiting: 0, offline: false, unsent });
+  // Where the browser has no database the page of the meeting is the only place that holds it.
+  const over = !unsent || (await waiting(s.meeting)).length > 0;
+  if (session !== s) return;
+  letGo();
+  show({ waiting: 0, offline: false, unsent, over });
 }
 
 async function allSent(s: Session): Promise<void> {
@@ -546,7 +572,10 @@ function lastPiece(s: Session): Promise<void> {
  * Without a network it goes on trying; a page closed meanwhile can finish later. */
 export async function finishLive(): Promise<Meeting | null> {
   const s = session;
-  if (!s || live?.phase === 'finishing') return null;
+  return !s || live?.phase === 'finishing' ? null : end(s);
+}
+
+async function end(s: Session): Promise<Meeting | null> {
   hold(s);
   show({ phase: 'finishing', ms: s.before, problem: null });
   await lastPiece(s);
@@ -589,13 +618,14 @@ async function close(s: Session): Promise<Meeting | null> {
 
 /** End a meeting whose page was closed before: nothing is recorded, what waits is sent. */
 export async function finishLeft(meeting: Meeting): Promise<Meeting | null> {
+  let s: Session;
   try {
-    await take(meeting, Infinity, 'interrupted');
+    s = await take(meeting, Infinity, 'finishing', null);
   } catch (error) {
     if (live?.meeting === meeting.id) drop();
     throw error;
   }
-  return finishLive();
+  return session === s ? end(s) : null;
 }
 
 /** Stop here, like a page that was closed: the meeting can be ended or gone on with later, and what was

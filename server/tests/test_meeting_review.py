@@ -637,6 +637,13 @@ def test_two_deadlines_in_one_task_are_for_the_owner(
         (["thứ sáu", "sớm nhất có thể"], False),
         (["thứ sáu", "tháng sau"], True),
         (["thứ sáu", "tháng này"], False),
+        (["trước thứ sáu", "sau Tết"], True),
+        (["thứ sáu", "sau khi kế toán duyệt"], True),
+        (["thứ sáu", "đợt sau"], True),
+        (["thứ sáu", "càng sớm càng tốt nhé"], False),
+        (["thứ sáu", "làm gấp giúp em"], False),
+        (["thứ sáu", "trước 5 giờ chiều"], False),
+        (["thứ sáu", "17h30"], False),
     ],
 )
 def test_a_deadline_that_is_no_date_still_counts(said: list[str], asked: bool) -> None:

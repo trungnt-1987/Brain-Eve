@@ -50,12 +50,27 @@ function Screens() {
     setState({ kind: 'anonymous', notice });
   }, []);
 
+  /** The session ran out or was ended by itself: what was typed goes, a meeting goes on being recorded and the
+   * sign-in page says so. */
+  const sessionEnded = useCallback(
+    (notice: string | null = null) => {
+      window.dispatchEvent(new Event('eve:session-ended'));
+      signedOut(notice);
+    },
+    [signedOut],
+  );
+
+  // Sound of old recordings that nobody came back for does not stay in the browser: loading this removes it.
+  useEffect(() => {
+    void import('./features/meetings/live').catch(() => undefined);
+  }, []);
+
   /** Ask the server where the session stands (another tab may have changed it). */
   const reload = useCallback(() => {
     getSession()
-      .then((session) => setState(session ? { kind: 'signed-in', session } : { kind: 'anonymous', notice: null }))
+      .then((session) => (session ? setState({ kind: 'signed-in', session }) : sessionEnded()))
       .catch(() => undefined);
-  }, []);
+  }, [sessionEnded]);
 
   useEffect(() => {
     let active = true;
@@ -87,9 +102,7 @@ function Screens() {
     const stopApi = onAuthEvent((event) => {
       if (event === 'locked') markLocked();
       else {
-        // The session ran out by itself: a meeting goes on being recorded, and the sign-in page says so.
-        window.dispatchEvent(new Event('eve:session-ended'));
-        signedOut(t('login.ended'));
+        sessionEnded(t('login.ended'));
       }
     });
     const stopTabs = listenSession((message) => {
@@ -104,7 +117,7 @@ function Screens() {
       stopApi();
       stopTabs();
     };
-  }, [markLocked, signedOut, reload, t]);
+  }, [markLocked, signedOut, sessionEnded, reload, t]);
 
   async function lock() {
     markLocked();
@@ -137,7 +150,7 @@ function Screens() {
           setState({ kind: 'signed-in', session });
           postSession({ type: 'unlocked' });
         }}
-        onEnded={(notice) => signedOut(notice)}
+        onEnded={sessionEnded}
         onSignOut={signOut}
       />
     );

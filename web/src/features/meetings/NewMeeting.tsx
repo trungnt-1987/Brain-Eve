@@ -51,7 +51,11 @@ export function NewMeeting() {
   const [busy, setBusy] = useState(false);
 
   const about = () => ({ title: title.trim(), kind, project_id: place, member_ids: [...people], consent: agreed });
-  const ready = agreed && title.trim() !== '' && !busy;
+  /** Chosen before and deleted since: another place has to be chosen. */
+  const lost = place !== null && projects.length > 0 && !projects.some((p) => p.id === place);
+  const ready = agreed && title.trim() !== '' && !busy && !lost;
+  /** A recording that is over holds nothing up. */
+  const recording = live && !live.over ? live : null;
 
   async function work(run: () => Promise<string>) {
     setBusy(true);
@@ -124,7 +128,7 @@ export function NewMeeting() {
     </label>
   );
   const start = (
-    <button type="button" className="mt-big" disabled={!ready || live !== null} onClick={() => void record()}>
+    <button type="button" className="mt-big" disabled={!ready || recording !== null} onClick={() => void record()}>
       <Mic aria-hidden="true" />
       {t('meetings.new.start')}
     </button>
@@ -137,9 +141,9 @@ export function NewMeeting() {
   );
   const messages = (
     <>
-      {live && (
+      {recording && (
         <p className="note-warn">
-          {t('meetings.new.busy')} <Link to={`/meetings/${live.meeting}`}>{t('meetings.new.openBusy')}</Link>
+          {t('meetings.new.busy')} <Link to={`/meetings/${recording.meeting}`}>{t('meetings.new.openBusy')}</Link>
         </p>
       )}
       {error && (

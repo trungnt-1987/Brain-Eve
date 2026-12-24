@@ -248,11 +248,15 @@ describe('App lock', () => {
         return Promise.resolve(jsonResponse(401, { error: { code: 'unauthenticated', message: 'x' } }));
       return Promise.resolve(jsonResponse(404, {}));
     });
+    const over = vi.fn(); // forgets what was typed
+    window.addEventListener('eve:session-ended', over);
     render(<App />);
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText('PIN 6 số'), '999999');
     expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Nhập sai PIN quá nhiều lần');
+    expect(over).toHaveBeenCalled();
+    window.removeEventListener('eve:session-ended', over);
   });
 
   it('switches to password and code when the PIN was switched off', async () => {

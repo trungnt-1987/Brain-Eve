@@ -128,11 +128,15 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
     });
   }
 
-  async function submit() {
-    // Another page may have sent them since this one was opened.
+  type Letters = ReturnType<typeof plan>;
+
+  /** What is still to be sent right now: another page may have sent some since this one was opened. */
+  async function due(): Promise<Letters> {
     const now = await run(() => Promise.resolve());
-    const letters = now ? plan(now) : [];
-    if (letters.length === 0) return;
+    return now ? plan(now) : [];
+  }
+
+  function ask(letters: Letters): Promise<boolean> {
     const names = channels.map(
       (c) =>
         `${t(`meetings.send.channels.${c}`)}: ${
@@ -143,12 +147,20 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
         }`,
     );
     const twice = letters.filter((one) => one.twice).map((one) => one.who.name);
-    const agreed = await confirm({
+    return confirm({
       title: t('meetings.send.askTitle'),
       body: [...names, ...(twice.length > 0 ? [t('meetings.send.twice', { names: twice.join(', ') })] : []), t('meetings.send.askText')].join('\n\n'),
       confirmLabel: t('meetings.send.go'),
     });
-    if (!agreed) return;
+  }
+
+  async function submit() {
+    let letters = await due();
+    // While the question was open too: what was agreed to is what goes out.
+    for (let agreed = ''; agreed !== JSON.stringify(letters); letters = await due()) {
+      if (letters.length === 0 || !(await ask(letters))) return;
+      agreed = JSON.stringify(letters);
+    }
     const what = {
       to: letters.map((one) => ({ member_id: one.who.member_id, channels: one.channels })),
       subject: subject.trim(),
