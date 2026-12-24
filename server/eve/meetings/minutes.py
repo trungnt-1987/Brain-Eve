@@ -29,6 +29,7 @@ from eve.brain.notes import Note, content_hash, render_note
 from eve.brain.store import BrainStore
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError
+from eve.jobs.kanban import DUE_MAX_YEAR, DUE_MIN_YEAR
 from eve.jobs.models import KanbanCard
 from eve.learning.extract import slugify
 from eve.meetings.models import (
@@ -304,8 +305,9 @@ class MinutesDesk:
             if card is not None and card.due_at is not None:
                 # A day without a time is kept as midnight UTC of that day.
                 zone = UTC if card.due_all_day else self.zone()
-                due = card.due_at.astimezone(zone).date().isoformat()
-            if card is None or (card.title, card.member_name, due) != (
+                day = card.due_at.astimezone(zone).date()
+                due = day.isoformat() if DUE_MIN_YEAR <= day.year <= DUE_MAX_YEAR else None
+            if card is None or (clean(card.title), clean(card.member_name), due) != (
                 task.text, task.name, task.due,
             ):  # fmt: skip
                 found.append((task, card, due))
@@ -320,7 +322,8 @@ class MinutesDesk:
                 if card is None:
                     task.dropped = True
                     continue
-                task.text, task.name, task.due = card.title, card.member_name, due
+                # The board keeps a title as it was pasted, with characters no paper can hold.
+                task.text, task.name, task.due = clean(card.title), clean(card.member_name), due
                 task.member_id = card.member_id
                 task.due_other = "[]"
             if apart:

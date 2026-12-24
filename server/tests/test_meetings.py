@@ -787,7 +787,7 @@ def test_directory(api: TestClient, state: AppState, owner_secret: str) -> None:
         {"name": " "},
         *(
             {"name": "A", "email": e}
-            for e in ("khong-phai", "a@b..co", "a@b.co\x1b[31m", "\uff41@b.co", "a(c)@b.co")
+            for e in ("khong-phai", "a@b..co", "a@b.co\x1b[31m", "\uff41@b.co", "=?a@b.co")
         ),
     ):
         assert api.post(PEOPLE, json=bad).status_code == 422
@@ -836,7 +836,6 @@ def test_a_lost_network_in_the_middle_of_a_piece_is_no_error() -> None:
         "deleted_at = '9999-12-31 00:00:00'",
         "duration_ms = 'dài'",
         "title = x'00ff'",
-        "title = 'Họp' || char(0)",
         "title = printf('%.*c', 5000, 'a')",
         """minutes = '{"names":[1]}'""",
         """minutes = '{"names":{"org":"Kho"}}'""",

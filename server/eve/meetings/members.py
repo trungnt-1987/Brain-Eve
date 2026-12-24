@@ -114,7 +114,7 @@ class MemberStore:
     def _contact(self, email: str, zalo: ZaloFriend | None) -> str | None:
         # A pasted address brings zero-width characters nobody sees; it could not be sent to.
         email = "".join(ch for ch in email if unicodedata.category(ch) != "Cf").strip()
-        if email and (len(email) > 254 or not _EMAIL.fullmatch(email)):
+        if email and (len(email) > 254 or "=?" in email or not _EMAIL.fullmatch(email)):
             raise InvalidMemberError("this is not an e-mail address", field="email")
         contact: dict[str, Any] = {"email": email} if email else {}
         if zalo is not None:

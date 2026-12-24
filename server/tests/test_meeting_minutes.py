@@ -349,6 +349,14 @@ def test_the_minutes_follow_the_board_when_asked(
     assert duties() == [("Minh", "2026-12-25")]  # until then the paper says what was approved
     assert api.post(f"{url}/board").json()["board"] == 0
     assert duties() == [("Lan", "2027-03-31")]
+    # The board keeps what is pasted into a title; the paper and the next import do not.
+    with state.db.session() as session:
+        card = session.scalars(select(KanbanCard)).one()
+        card.title, card.due_all_day = "Gọi\x02 thợ\x1b", False
+        card.due_at = datetime(9000, 12, 31, 20, tzinfo=UTC)
+    assert api.post(f"{url}/board").json()["board"] == 0
+    assert duties() == [("Lan", "None")]
+    assert api.get(f"{url}/file?format=docx").status_code == 200
     with state.db.session() as session:
         session.delete(session.scalars(select(KanbanCard)).one())
     assert api.get(url).json()["board"] == 1

@@ -503,7 +503,7 @@ _IN = re.compile(
 _DAY = re.compile(r"\b(?:ngày (?:mồng |mùng )?|mồng |mùng )(\d{1,2})\b(?: (tháng(?: \w+)?))?")
 _WEEKDAY = re.compile(r"\b(?:thứ (hai|ba|tư|năm|sáu|bảy|bẩy|[2-7])|(chủ nhật))\b")
 _WEEK = re.compile(r"\b(?:(?:trong|đầu|cuối) )?tuần (?:(này)|(?:sau|tới)( nữa)?)\b|\btrong tuần\b")
-_MONTH_END = re.compile(r"\bcuối tháng(?: (\d{1,2}|này|sau|tới))?\b")
+_MONTH_END = re.compile(r"\b(?:cuối|hết) tháng(?: (\d{1,2}|này|sau|tới))?\b")
 _YEAR_END = re.compile(r"\bcuối năm(?: (?:(\d{4})|(sau|tới)|nay))?\b")
 _THIS_MONTH = re.compile(r"\btrong tháng(?: này)?\b(?! \w*\d)")
 #: The time of a day named elsewhere, and "từ nay đến ...".
@@ -519,7 +519,8 @@ _WITHIN_DAY = re.compile(
 _MORE = re.compile(
     r"\b(?:ngày|tuần|tháng|năm|hôm|quý|mốt|nay|hoặc|hay|kể|sau|nữa|mỗi|chủ nhật)\b|\d"
     r"|\bthứ (?:hai|ba|tư|năm|sáu|bảy|bẩy)\b|\b(?:sáng|trưa|chiều|tối) mai\b|\btừ ;"
-    r"|\b(?:không phải|khỏi|chưa cần|không cần|khỏi cần)(?: là)? ;"
+    r"|\b(?:không|chưa|khỏi|đừng|chẳng)"
+    r"(?: (?:phải|cần|kịp|nhất thiết|để|tới|đến|là|thể|xong|làm|nộp|gửi))* ;"
     r"|; (?:hai|ba|tư|sáu|bảy|bẩy)(?: (?:hai|ba|tư|sáu|bảy|bẩy)\b|$)"
     r"|; (?:(?:này|vừa) )?(?:rồi|qua|trước|ngoái|kia)\b|\b(?:lần|đợt|vòng|đoạn|bước) ;"
 )
@@ -528,7 +529,9 @@ _NUMBER_BEFORE = re.compile(rf"\b(?:{_ONE}|mười|mươi|hăm|băm|linh|lẻ) ;
 _WEEKS_AFTER = re.compile(
     rf"(?<!thứ )\b(?:\d{{1,2}}|{_SPELT}) tuần sau (?:thứ|chủ|ngày|khi|hôm|;)(?!\w)"
 )
-_TODAY = re.compile(r"(?:(?:trước|trong|đến) )*(?:trong|cuối|hết) ngày")
+_TODAY = re.compile(
+    r"(?:(?:trước|trong|nội|đến|tới|cho) )*(?:trong|cuối|hết) ngày(?: (?:nhé|nha|nhá|ạ))?"
+)
 #: A deadline further away was misheard.
 _FAR_YEARS = 20
 #: Words that hurry without another deadline: "càng sớm càng tốt", "gấp", "đúng hạn". All else that
@@ -632,7 +635,8 @@ def _figures(said: str) -> str:
     text = _SPELT_MONTH.sub(of, text)
     text = _plain(text)
     text = re.sub(r"\b(\d{1,2}/\d{1,2})/(\d{2})\b", r"\1/20\2", text)
-    text = re.sub(r"(?<!ngày )(?<!trong )(?<!cả )\b(\d\d tháng này)\b", r"ngày \1", text)
+    text = re.sub(r"(^|\b(?:trước|đến|tới|nhất|hạn|là|vào) )(\d\d tháng này)\b", r"\1ngày \2", text)
+    text = re.sub(r"\bhôm nữa\b", "ngày nữa", text)
     for pattern in (_SPELT_DAY, _SPELT_COUNT, _SPELT_WITHIN):
         text = pattern.sub(of, text)
     return text
@@ -645,9 +649,11 @@ def due_date(said: str, day: date) -> date | None:
     text = _figures(said)
     if _MOON.search(text) or _WEEKS_AFTER.search(text):
         return None
+    if _TODAY.fullmatch(text):
+        return day
     bare = " ".join(_WITHIN_DAY.sub(" ", text).split())
     if not bare:
-        return day if _TODAY.fullmatch(text) else None
+        return None
     found, rest = _find_date(bare, day)
     if found is None or not day <= found <= _add_months(day, 12 * _FAR_YEARS):
         return None

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import html
 import io
+import re
 import threading
 import unicodedata
 from collections.abc import Container, Sequence
@@ -77,8 +78,12 @@ def _bold(line: str) -> tuple[str, bool]:
 
 
 # ------------------------------------------------------------------------------------ Word
+#: What XML, a Word file that is, cannot hold.
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+
+
 def _run(paragraph: Any, text: str, *, bold: bool = False, italic: bool = False) -> Any:
-    run = paragraph.add_run(text)
+    run = paragraph.add_run(_CONTROL.sub("", text))
     run.bold, run.italic = bold, italic
     return run
 
@@ -140,7 +145,7 @@ def _word_block(document: Any, block: Block) -> None:
     elif block.kind == "head":
         paragraph = _tight(document.add_paragraph(style="Heading 2"), after=4)
         paragraph.paragraph_format.space_before = Pt(10)
-        paragraph.add_run(block.text)
+        _run(paragraph, block.text)
     elif block.kind == "items":
         for item in block.items:
             _tight(document.add_paragraph(item, style="List Bullet"), after=3)
@@ -210,7 +215,7 @@ def to_docx(minutes: Minutes, template: Template, now: datetime) -> bytes:
             _run(_tight(part.paragraphs[0], center=True), DRAFT, italic=True)
     about = document.core_properties
     about.author = about.last_modified_by = "Eve"
-    about.title = f"Biên bản họp: {minutes.title}"[:255]
+    about.title = _CONTROL.sub("", f"Biên bản họp: {minutes.title}")[:255]
     about.comments = ""
     about.created = about.modified = now.replace(tzinfo=None)
     for block in blocks(minutes, template):

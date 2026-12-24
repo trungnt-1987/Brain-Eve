@@ -153,8 +153,7 @@ def check_schema(path: Path, work: Path) -> str:
     return revision
 
 
-#: What Eve takes out of every text it prints.
-_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _NO_NUMBER = "BB-2000-01-01-01"
 _NUMBER = re.compile(r"BB-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{1,9}")
 
@@ -168,7 +167,7 @@ def _words(value: object) -> bool:
 
 
 def _dates(value: object) -> bool:
-    return isinstance(value, list) and all(_due(one) for one in value)
+    return isinstance(value, list) and len(value) <= 1_000 and all(_due(one) for one in value)
 
 
 def _due(value: object) -> bool:
@@ -176,7 +175,7 @@ def _due(value: object) -> bool:
         # The years a task may have (eve.jobs.kanban), written as Eve writes them.
         return (
             isinstance(value, str)
-            and len(value) == 10
+            and _DAY.fullmatch(value) is not None
             and 1970 <= date.fromisoformat(value).year <= 9000
         )
     except ValueError:
@@ -200,7 +199,7 @@ def _paper(value: object) -> bool:
     texts = [*own.values(), *given.values()]
     return (
         _words(texts)
-        and not any(len(text) > 1_000 or _CONTROL.search(text) for text in texts)
+        and not any(len(text) > 200 for text in texts)
         and bool(_NUMBER.fullmatch(own.get("auto") or _NO_NUMBER))
         and at.keys() <= given.keys()
         and all(place is None or isinstance(place, str) for place in at.values())
@@ -243,8 +242,6 @@ _JSON: dict[tuple[str, str], Callable[[object], bool]] = {
 #: The longest text Eve keeps where the column sets no limit, with room to spare: a page of a
 #: million letters without a space takes a PDF minutes.
 _LONGEST = {("meeting_notes", "text"): 2_000, ("meeting_lines", "text"): 20_000}
-#: The columns that stand in the minutes; Eve cleans them, and a Word file cannot hold the rest.
-_PRINTED = {"title", "name", "role", "text", "word"}
 
 
 def _check_meetings(con: sqlite3.Connection) -> None:
@@ -276,13 +273,9 @@ def _check_meetings(con: sqlite3.Connection) -> None:
             for one in json.loads(str(value))
         )
 
-    def text(most: int | None, *, plain: bool) -> Callable[[object], bool]:
+    def text(most: int | None) -> Callable[[object], bool]:
         def ok(value: object) -> bool:
-            return (
-                isinstance(value, str)
-                and (most is None or len(value) <= most)
-                and not (plain and _CONTROL.search(value))
-            )
+            return isinstance(value, str) and (most is None or len(value) <= most)
 
         return ok
 
@@ -306,9 +299,8 @@ def _check_meetings(con: sqlite3.Connection) -> None:
             else:
                 size = re.search(r"\((\d+)\)", kind)
                 # SQLite keeps longer values than a column declares: only the absurd is refused.
-                most = 4 * int(size[1]) if size else _LONGEST.get((table, column))
-                # Not the words of the Model as they came, nor a note the owner edited.
-                ok = text(most, plain=column in _PRINTED)
+                most = 2 * int(size[1]) if size else _LONGEST.get((table, column))
+                ok = text(most)
             rows = con.execute(f'SELECT "{column}" FROM "{table}" WHERE "{column}" IS NOT NULL')  # noqa: S608
             if not all(ok(value) for (value,) in rows):
                 raise UnsafeDatabaseError(f"the Brain database holds a broken value in {table}")

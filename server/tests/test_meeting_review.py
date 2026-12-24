@@ -891,6 +891,14 @@ def test_groups_never_join_two_people_or_two_kinds() -> None:
         ("thứ hai, tư, sáu", None),
         ("một tuần sau thứ sáu", None),
         ("thứ hai tuần sau", "2026-12-28"),
+        ("hơn 25 tháng này", None),
+        ("chắc không kịp thứ sáu", None),
+        ("đừng để tới ngày mai", None),
+        ("không quá thứ sáu", "2026-12-25"),
+        ("không cần gấp, thứ sáu cũng được", "2026-12-25"),
+        ("đến hết ngày", "2026-12-23"),
+        ("hết tháng này", "2026-12-31"),
+        ("ba hôm nữa", "2026-12-26"),
     ],
 )
 def test_dates_are_worked_out_by_eve_or_left_open(said: str, day: str | None) -> None:
