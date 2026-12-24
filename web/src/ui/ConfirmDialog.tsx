@@ -14,6 +14,30 @@ import { setConfirmHandler, type ConfirmOptions } from './confirm';
 import './confirm.css';
 import { usePhone } from './usePhone';
 
+/** Two taps on the same spot within this time are one tap to the person. */
+const DOUBLE_MS = 400;
+const DOUBLE_PX = 30;
+
+/** The dialog is gone after the first tap; the second one must not press what lies under it (on a phone the
+ * bottom bar, which leads to another page). */
+function dropSecondTap(event: { clientX: number; clientY: number; detail: number }): void {
+  const { clientX: x, clientY: y } = event;
+  if (event.detail === 0 || (x === 0 && y === 0)) return; // by the keyboard or a screen reader: no place to tap again
+  const end = () => {
+    window.clearTimeout(timer);
+    document.removeEventListener('click', drop, true);
+  };
+  const drop = (next: MouseEvent) => {
+    if (next.detail === 0 || Math.hypot(next.clientX - x, next.clientY - y) > DOUBLE_PX) return;
+    next.preventDefault();
+    next.stopPropagation();
+    end();
+  };
+  const timer = window.setTimeout(end, DOUBLE_MS);
+  // After this very click has gone all the way up.
+  window.setTimeout(() => document.addEventListener('click', drop, true));
+}
+
 export function ConfirmDialog({
   options,
   onAnswer,
@@ -61,13 +85,19 @@ export function ConfirmDialog({
           {options.body}
         </p>
         <div className="cf-actions">
-          <button type="button" className="secondary" ref={cancel} onClick={no}>
+          <button type="button" className="secondary" ref={cancel} onClick={(event) => {
+            dropSecondTap(event);
+            no();
+          }}>
             {t('common.cancel')}
           </button>
           <button
             type="button"
             className={danger ? 'btn-danger' : undefined}
-            onClick={() => onAnswer(true)}
+            onClick={(event) => {
+              dropSecondTap(event);
+              onAnswer(true);
+            }}
           >
             {options.confirmLabel ?? t('common.confirm.ok')}
           </button>

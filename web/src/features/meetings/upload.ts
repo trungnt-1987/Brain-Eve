@@ -58,8 +58,9 @@ const rest = (ms: number) =>
     window.addEventListener('online', done);
   });
 
+/** Eve's own refusal; a page of a proxy or a tunnel on the way has no code of Eve's and is waited out. */
 const isFinal = (error: unknown): error is ApiError =>
-  error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 423, 429].includes(error.status);
+  error instanceof ApiError && error.code !== 'http_error' && error.status >= 400 && error.status < 500 && ![401, 408, 423, 429].includes(error.status);
 
 /** Whether ``file`` can be the one this upload began with; ``sendFile`` has the server compare. */
 export const isSameFile = (meeting: Meeting, file: File): boolean => file.size === meeting.file_bytes;

@@ -140,6 +140,16 @@ class PlaceHint:
 
 
 @dataclass(frozen=True)
+class Seen:
+    """A draft as a page shows it, to be sure that this is what gets approved."""
+
+    #: The lines of each block that has some.
+    notes: dict[str, list[str]]
+    #: Text, person, date and whether it is chosen, by the number of the task.
+    tasks: dict[int, tuple[str, str | None, str | None, bool]]
+
+
+@dataclass(frozen=True)
 class ReviewView:
     """The draft, or what was approved."""
 
@@ -303,7 +313,11 @@ class Reviews:
         except ThinkError as exc:
             await asyncio.to_thread(self._not_answered, job, exc.reason)
             return True
-        await asyncio.to_thread(self._answered, job, answer)
+        try:
+            await asyncio.to_thread(self._answered, job, answer)
+        except Exception:  # an answer nobody thought of never holds up the other meetings
+            logger.exception("the answer about a meeting could not be used")
+            await asyncio.to_thread(self._spoilt, job)
         return True
 
     def _next(self) -> _Job | None:
@@ -471,13 +485,19 @@ class Reviews:
                 return  # the meeting was removed, or it is read anew
             spoken, lines = self._spoken(session, row.id)
             people = self._people(session, row)
+            strict = step.attempts < MAX_BAD - 1  # the last try takes words without accents too
             try:
                 if step.kind != "whole":
                     asked = [name for _, name in json.loads(step.people)]
-                    digest.read_part(step.kind, answer, spoken, step.first, step.end, asked)
+                    part = digest.read_part(step.kind, answer, spoken, step.first, step.end, asked)
+                    if strict:
+                        said = [n.text for n in spoken[step.first : step.end]]
+                        digest.check_accents(
+                            [*(t.text for t in part.tasks), *(p.text for p in part.points)], said
+                        )
                     step.state, step.answer = "done", answer
                 else:
-                    self._write(session, row, answer, spoken, lines, people)
+                    self._write(session, row, answer, spoken, lines, people, strict)
                     title = row.title
             except digest.BadAnswerError as exc:
                 step.attempts += 1
@@ -495,6 +515,18 @@ class Reviews:
                 "họp để xem lại rồi duyệt.",
                 source_ref=f"meeting:{job.meeting_id}",
             )
+
+    def _spoilt(self, job: _Job) -> None:
+        """Count a try that ended in a fault of ours; after a few the owner is told."""
+        with self._lock, self._db.session() as session:
+            step = session.get(MeetingStep, job.step_id)
+            if step is None:
+                return
+            step.attempts += 1
+            if step.attempts < MAX_BAD:
+                return
+            step.state = "failed"
+        self._stop(job.meeting_id, "bad_answer")
 
     def _stop(self, meeting_id: str, code: str) -> None:
         """Back to the words alone, with the reason; the owner starts it again."""
@@ -523,9 +555,14 @@ class Reviews:
         spoken: Sequence[digest.Spoken],
         lines: Sequence[MeetingLine],
         people: Sequence[MeetingMember],
+        strict: bool,
     ) -> None:
         found = self._found(session, row.id, spoken, people)
         whole = digest.read_whole(answer, found.points, found.tasks)
+        if strict:
+            digest.check_accents(
+                [text for text, _ in whole.summary], [p.text for p in found.points]
+            )
 
         def ids(cited: Iterable[int]) -> str:
             return json.dumps([lines[k].id for k in sorted(set(cited))[: digest.MAX_CITED]])
@@ -636,7 +673,11 @@ class Reviews:
         """How many tasks each meeting put on the board."""
         rows = session.execute(
             select(MeetingTask.meeting_id, func.count())
-            .where(MeetingTask.meeting_id.in_(list(meeting_ids)), MeetingTask.card_id.is_not(None))
+            .where(
+                MeetingTask.meeting_id.in_(list(meeting_ids)),
+                MeetingTask.card_id.is_not(None),
+                MeetingTask.dropped.is_(False),
+            )
             .group_by(MeetingTask.meeting_id)
         )
         return {row[0]: row[1] for row in rows}
@@ -765,9 +806,17 @@ class Reviews:
         row.updated_at = self._clock()
         return row
 
-    def set_notes(self, meeting_id: str, kind: str, texts: Sequence[str]) -> list[NoteView]:
+    def set_notes(
+        self,
+        meeting_id: str,
+        kind: str,
+        texts: Sequence[str],
+        *,
+        before: Sequence[str] | None = None,
+        actor: str,
+    ) -> list[NoteView]:
         """Write one block anew, line by line. A line that is still about the same as before
-        keeps the place in the meeting it stands on."""
+        keeps the place in the meeting it stands on. ``before``: the lines the page showed."""
         if kind not in KINDS:
             raise InvalidReviewError("unknown block", field="kind")
         wanted = [t for t in (clean(text) for text in texts) if t]
@@ -785,6 +834,8 @@ class Reviews:
                     .order_by(MeetingNote.position, MeetingNote.id)
                 )
             )
+            if before is not None and list(before) != [note.text for note in old]:
+                raise ConflictError("the block was changed", reason="changed_meanwhile")
             pairs = sorted(
                 (
                     (score, n, o)
@@ -815,7 +866,12 @@ class Reviews:
                 session.delete(note)
             session.add_all(made)
             session.flush()
-            return [self._note_view(n) for n in made]
+            views = [self._note_view(n) for n in made]
+        self._audit.record(
+            "meeting.review_edit", "success", actor=actor, target=meeting_id,
+            details={"block": kind},
+        )  # fmt: skip
+        return views
 
     def add_task(self, meeting_id: str, text: str) -> TaskView:
         """A task the owner adds by hand."""
@@ -879,14 +935,16 @@ class Reviews:
             return self._task_view(row)
 
     # ------------------------------------------------------------------------ approving
-    def approve(self, meeting_id: str, *, actor: str) -> None:
+    def approve(self, meeting_id: str, *, seen: Seen | None = None, actor: str) -> None:
         """The draft is right: every chosen task becomes a card. Once only: a second call
-        finds the meeting approved and changes nothing."""
+        finds the meeting approved and changes nothing. ``seen``: what the page showed."""
         with self._lock, self._db.session() as session:
             row = self._get(session, meeting_id)
             if row.status == "approved":
                 return
             row = self._draft(session, meeting_id)
+            if seen is not None and seen != self._seen(session, meeting_id):
+                raise ConflictError("the draft was changed", reason="changed_meanwhile")
             tasks = list(
                 session.scalars(
                     select(MeetingTask)
@@ -929,6 +987,23 @@ class Reviews:
         self._audit.record(
             "meeting.approve", "success", actor=actor, target=meeting_id, details={"tasks": count}
         )
+
+    @staticmethod
+    def _seen(session: Session, meeting_id: str) -> Seen:
+        """What the owner approves, the way :attr:`Seen` names it."""
+        notes: dict[str, list[str]] = {}
+        for note in session.scalars(
+            select(MeetingNote)
+            .where(MeetingNote.meeting_id == meeting_id)
+            .order_by(MeetingNote.position, MeetingNote.id)
+        ):
+            notes.setdefault(note.kind, []).append(note.text)
+        tasks = session.scalars(
+            select(MeetingTask).where(
+                MeetingTask.meeting_id == meeting_id, MeetingTask.dropped.is_(False)
+            )
+        )
+        return Seen(notes, {t.id: (t.text, t.member_id, t.due, t.chosen) for t in tasks})
 
     def _quotes(self, session: Session, meeting_id: str) -> dict[int, str]:
         spoken, lines = self._spoken(session, meeting_id)

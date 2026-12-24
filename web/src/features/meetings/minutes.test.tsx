@@ -73,6 +73,7 @@ const MINUTES: Minutes = {
     block('sign', { left: ['*THƯ KÝ'], right: ['*CHỦ TRÌ'] }),
   ],
   note: null,
+  board: 0,
   pdf_gaps: false,
 };
 
@@ -130,6 +131,10 @@ beforeEach(async () => {
     },
     [`POST ${ONE}/minutes/note`]: () => {
       minutes = { ...minutes, note: { path: 'Cuộc họp/Họp tiến độ.md', changed: false, stale: false } };
+      return paper();
+    },
+    [`POST ${ONE}/minutes/board`]: () => {
+      minutes = { ...minutes, board: 0 };
       return paper();
     },
     [`GET ${ONE}/send`]: () => jsonResponse(200, post),
@@ -205,6 +210,19 @@ describe('the paper', () => {
     await screen.findByRole('tab', { name: 'Lời họp' });
     expect(screen.queryByRole('tab', { name: 'Biên bản' })).not.toBeInTheDocument();
     expect(sent(`GET ${ONE}/minutes`)).toHaveLength(0);
+  });
+
+  it('says that tasks changed on the board since, and takes them over', async () => {
+    minutes = { ...MINUTES, board: 2 };
+    open();
+    expect(await screen.findByText(/2 việc đã đổi ở Nhiệm vụ sau khi duyệt/)).toBeInTheDocument();
+    await press('Gửi qua Zalo, Email');
+    expect(await screen.findByText(/2 việc đã đổi ở Nhiệm vụ sau khi duyệt/)).toBeInTheDocument();
+    cleanup();
+    open();
+    await press('Lấy theo Nhiệm vụ');
+    await waitFor(() => expect(screen.queryByText(/việc đã đổi ở Nhiệm vụ/)).not.toBeInTheDocument());
+    expect(sent(`POST ${ONE}/minutes/board`)).toHaveLength(1);
   });
 
   it('is one press away after the approval', async () => {

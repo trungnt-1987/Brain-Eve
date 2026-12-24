@@ -21,6 +21,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import AwareDatetime, BaseModel, Field
+from starlette.requests import ClientDisconnect
 
 from eve.auth.routes import AnySessionDep, SessionDep, StateDep
 from eve.core.db import utcnow
@@ -31,7 +32,7 @@ from eve.meetings.minutes import MAX_FIELD, MinutesView
 from eve.meetings.paper import Template
 from eve.meetings.paper_files import DOCX, to_docx, to_pdf
 from eve.meetings.post import MAX_MESSAGE, MAX_SUBJECT, Channel
-from eve.meetings.review import MAX_NOTES
+from eve.meetings.review import MAX_NOTES, MAX_TASKS, Seen
 from eve.meetings.service import MAX_PART_BYTES, MAX_SEQ, MAX_TAKES, MeetingView
 
 router = APIRouter(prefix="/api/meetings", tags=["meetings"])
@@ -316,12 +317,34 @@ class NotesIn(BaseModel):
     """One block, line by line."""
 
     texts: list[Annotated[str, Field(max_length=MAX_NOTE)]] = Field(max_length=MAX_NOTES)
+    before: list[str] | None = Field(
+        default=None,
+        max_length=MAX_NOTES,
+        description="The lines on the page: 409 ``changed_meanwhile`` when there are others now.",
+    )
 
 
 class TaskCreate(BaseModel):
     """A task added by hand."""
 
     text: str = Field(min_length=1, max_length=MAX_TEXT)
+
+
+class SeenTask(BaseModel):
+    """A task as the page shows it."""
+
+    id: int
+    text: str
+    member_id: str | None
+    due: date | None
+    chosen: bool
+
+
+class ApproveIn(BaseModel):
+    """The draft as the page shows it: 409 ``changed_meanwhile`` when it is another one now."""
+
+    notes: dict[Literal["summary", "decision", "open"], list[str]]
+    tasks: list[SeenTask] = Field(max_length=MAX_TASKS)
 
 
 class TaskPatch(BaseModel):
@@ -378,6 +401,7 @@ class MinutesOut(BaseModel):
     file_name: str
     blocks: list[BlockOut]
     pdf_gaps: bool
+    board: int = Field(description="How many tasks are different on the board since the approval.")
     note: NoteStateOut | None
 
     @classmethod
@@ -620,7 +644,7 @@ def start_take(meeting_id: MeetingId, state: StateDep, _: SessionDep) -> TakeOut
     return TakeOut(take=state.meetings.new_take(meeting_id))
 
 
-@router.put("/{meeting_id}/takes/{take}/parts/{seq}", status_code=204)
+@router.put("/{meeting_id}/takes/{take}/parts/{seq}", status_code=204, response_model=None)
 async def put_part(
     meeting_id: MeetingId,
     take: Annotated[int, Path(ge=1, le=MAX_TAKES)],
@@ -629,7 +653,7 @@ async def put_part(
     state: StateDep,
     _: AnySessionDep,
     ms: Annotated[int, Query(ge=0, le=600_000)] = 0,
-) -> None:
+) -> Response | None:
     """One piece of sound as the raw body. Answers only once it is on the disk; sending it
     again is safe.
 
@@ -653,7 +677,10 @@ async def put_part(
                         raise PieceTooLargeError("the piece is too large", limit=MAX_PART_BYTES)
         except TimeoutError as exc:
             raise PieceStalledError("the piece stopped arriving") from exc
+        except ClientDisconnect:  # no network: it comes again, nobody waits for an answer
+            return Response(status_code=499)
         await asyncio.to_thread(state.meetings.add_part, meeting_id, take, seq, bytes(data), ms)
+    return None
 
 
 @router.put("/{meeting_id}/marks", status_code=204)
@@ -737,10 +764,12 @@ def put_voice(
     number: Annotated[int, Path(ge=1, le=100_000)],
     body: VoiceIn,
     state: StateDep,
-    _: SessionDep,
+    info: SessionDep,
 ) -> None:
     """Say who a voice is."""
-    state.meetings.transcripts.set_voice(meeting_id, number, body.state, body.member_id)
+    state.meetings.transcripts.set_voice(
+        meeting_id, number, body.state, body.member_id, actor=info.username
+    )
 
 
 @router.post("/{meeting_id}/voices/confirm")
@@ -758,10 +787,10 @@ def put_line(
     line_id: Annotated[int, Path(ge=1, le=MAX_ID)],
     body: LineIn,
     state: StateDep,
-    _: SessionDep,
+    info: SessionDep,
 ) -> None:
     """Correct a line."""
-    state.meetings.transcripts.edit_line(meeting_id, line_id, body.text)
+    state.meetings.transcripts.edit_line(meeting_id, line_id, body.text, actor=info.username)
 
 
 # ---------------------------------------------------------------------------- the draft
@@ -786,10 +815,12 @@ def put_notes(
     kind: Literal["summary", "decision", "open"],
     body: NotesIn,
     state: StateDep,
-    _: SessionDep,
+    info: SessionDep,
 ) -> list[NoteOut]:
     """Write one block anew."""
-    notes = state.meetings.reviews.set_notes(meeting_id, kind, body.texts)
+    notes = state.meetings.reviews.set_notes(
+        meeting_id, kind, body.texts, before=body.before, actor=info.username
+    )
     return [NoteOut(**asdict(n)) for n in notes]
 
 
@@ -813,9 +844,20 @@ def patch_task(
 
 
 @router.post("/{meeting_id}/review/approve")
-def approve_meeting(meeting_id: MeetingId, state: StateDep, info: SessionDep) -> MeetingOut:
+def approve_meeting(
+    meeting_id: MeetingId, state: StateDep, info: SessionDep, body: ApproveIn | None = None
+) -> MeetingOut:
     """Approve the draft: the chosen tasks go to the task board. Safe to repeat."""
-    state.meetings.reviews.approve(meeting_id, actor=info.username)
+    seen = None
+    if body is not None:
+        seen = Seen(
+            {kind: texts for kind, texts in body.notes.items() if texts},
+            {
+                t.id: (t.text, t.member_id, t.due.isoformat() if t.due else None, t.chosen)
+                for t in body.tasks
+            },
+        )
+    state.meetings.reviews.approve(meeting_id, seen=seen, actor=info.username)
     return MeetingOut.of(state.meetings.get(meeting_id))
 
 
@@ -858,6 +900,12 @@ def get_minutes_file(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.post("/{meeting_id}/minutes/board")
+def follow_board(meeting_id: MeetingId, state: StateDep, info: SessionDep) -> MinutesOut:
+    """Take the tasks of the approved minutes over from the board, as they are there now."""
+    return MinutesOut.of(state.meetings.minutes.follow_board(meeting_id, actor=info.username))
 
 
 @router.post("/{meeting_id}/minutes/note")

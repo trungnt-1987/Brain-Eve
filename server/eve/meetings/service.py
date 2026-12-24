@@ -203,6 +203,8 @@ class MeetingService:
         self.on_ready: Callable[[], None] = lambda: None
         #: One change of a meeting's pieces at a time: a piece never lands after "finish".
         self._lock = threading.Lock()
+        #: The meeting whose sound is converted right now.
+        self._converting: str | None = None
         self.terms = TermStore(db, audit, clock)
         self.transcripts = Transcripts(
             db, audit, inbox, self.terms,
@@ -732,6 +734,7 @@ class MeetingService:
                 failed = True
             else:
                 row.attempts += 1
+                self._converting = meeting_id
                 failed = False
         if failed:
             self._tell_failed(meeting_id, title)
@@ -739,12 +742,7 @@ class MeetingService:
         try:
             size = self._convert(meeting_id, source, converter)
         except audio.StoppedError:
-            with self._db.session() as session:  # a clean stop is no failed attempt
-                session.execute(
-                    update(Meeting)
-                    .where(Meeting.id == meeting_id)
-                    .values(attempts=Meeting.attempts - 1)
-                )
+            self.give_back()
             raise
         except (audio.SoundError, SoundDamagedError, DiskFullError, VaultError) as exc:
             logger.warning("meeting sound not read: %s", exc.code, extra={"meeting": meeting_id})
@@ -757,9 +755,24 @@ class MeetingService:
             if done.rowcount:  # type: ignore[attr-defined]
                 self._tell_failed(meeting_id, title)
             return True
+        finally:
+            self._converting = None
         self._saved(meeting_id, size)
         self.on_ready()  # now its words
         return True
+
+    def give_back(self) -> None:
+        """The server stops while a sound is converted: a clean stop is no failed attempt."""
+        with self._lock:
+            meeting_id, self._converting = self._converting, None
+            if meeting_id is None:
+                return
+            with self._db.session() as session:
+                session.execute(
+                    update(Meeting)
+                    .where(Meeting.id == meeting_id, Meeting.status == "processing")
+                    .values(attempts=Meeting.attempts - 1)
+                )
 
     def _convert(self, meeting_id: str, source: str, converter: audio.Converter) -> int:
         with self._db.session() as session:
@@ -775,8 +788,9 @@ class MeetingService:
             ):
                 takes.setdefault(part.take, []).append((part.seq, part.size))
         limit = self.limits.max_minutes * 60
-        # An upload one second too long is refused, a recording may run over.
-        most = limit + (1 if source == "upload" else OVERTIME_SECONDS)
+        # An upload more than a second too long is refused, a recording may run over. The MP3 is a
+        # little longer than what it was made from.
+        most = limit + (2 if source == "upload" else OVERTIME_SECONDS)
         self._check_room(most * audio.BYTES_PER_SECOND // 4)
         writer = self._store.writer(meeting_id, key, SEGMENT_BYTES)
         reason: audio.SoundError | None = None
@@ -797,7 +811,7 @@ class MeetingService:
                     reason = exc
             if writer.size < audio.MIN_BYTES:
                 raise reason or audio.SoundError("unreadable")
-            if source == "upload" and writer.size > limit * audio.BYTES_PER_SECOND:
+            if source == "upload" and writer.size > (limit + 1) * audio.BYTES_PER_SECOND:
                 raise audio.SoundError("too_long")
             writer.finish()
         except BaseException:
@@ -896,14 +910,22 @@ class MeetingService:
             except EveError as exc:  # its project is in the trash, or it was deleted meanwhile
                 logger.info("forgotten recording left alone: %s", exc.code)
         for meeting_id in gone:
-            self.purge(meeting_id, actor="eve")
+            self._try(lambda one: self.purge(one, actor="eve"), meeting_id)
         for project_id in self._lost_projects():
             self.forget_project(project_id)
         old = [m for m in old if m not in gone]
         for meeting_id in old:
-            self._drop_sound(meeting_id)
+            self._try(self._drop_sound, meeting_id)
         self._remove_strays()
         return len(forgotten) + len(gone) + len(old)
+
+    @staticmethod
+    def _try(work: Callable[[str], None], meeting_id: str) -> None:
+        """One meeting that cannot be removed never holds up the others."""
+        try:
+            work(meeting_id)
+        except Exception:
+            logger.exception("a meeting could not be removed")
 
     def _lost_projects(self) -> list[str]:
         """Projects that were purged while the server stopped before their meetings were."""

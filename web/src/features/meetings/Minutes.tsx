@@ -12,6 +12,7 @@ import { confirm } from '../../ui/confirm';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import {
+  followBoard,
   getMinutes,
   INFO_FIELDS,
   type Meeting,
@@ -38,6 +39,8 @@ export interface MinutesDesk {
   change: (patch: MinutesPatch) => Promise<boolean>;
   /** Write the note, again if there is one. */
   keep: () => Promise<void>;
+  /** Take the tasks over from the board. */
+  follow: () => Promise<boolean>;
 }
 
 /** The minutes, read anew whenever the tab is opened: the draft may have changed since. */
@@ -99,7 +102,8 @@ export function useMinutes(meeting: Meeting, open: boolean): MinutesDesk {
       }
     });
   }, [id, run, t]);
-  return { minutes, error, busy, change, keep };
+  const follow = useCallback(() => run(() => followBoard(id)), [id, run]);
+  return { minutes, error, busy, change, keep, follow };
 }
 
 export function MinutesBody({ meeting, desk, onSend }: { meeting: Meeting; desk: MinutesDesk; onSend: () => void }) {
@@ -144,6 +148,14 @@ export function MinutesBody({ meeting, desk, onSend }: { meeting: Meeting; desk:
   const hint = (
     <>
       {draft && <p className="note-warn">{t('meetings.paper.draft')}</p>}
+      {minutes.board > 0 && (
+        <div className="note-warn mt-offer">
+          <span>{t('meetings.paper.board', { count: minutes.board })}</span>
+          <button type="button" className="secondary" disabled={busy} onClick={() => void desk.follow()}>
+            {t('meetings.paper.follow')}
+          </button>
+        </div>
+      )}
       {minutes.pdf_gaps && <p className="note-warn">{t('meetings.paper.gaps')}</p>}
     </>
   );

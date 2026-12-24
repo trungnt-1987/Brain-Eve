@@ -64,7 +64,7 @@ Eve đọc lời họp ngay sau khi xác nhận người nói, dùng Model cho v
 | **Tóm tắt**, **Quyết định**, **Còn để ngỏ** | Bấm **Sửa** để sửa cả khối, mỗi dòng là một ý. Bấm giờ bên cạnh để nghe lại chỗ Eve dựa vào |
 | **Việc cần làm** | Mỗi việc có nội dung, người làm, hạn, câu nói làm căn cứ. Bỏ dấu chọn thì không giao; bấm **X** để bỏ hẳn, **Hoàn tác** để lấy lại |
 | **Thiếu người** | Lời họp không nói rõ ai làm. Chọn người, hoặc **Thêm người vào danh bạ**. Còn việc được chọn mà thiếu người thì chưa duyệt được |
-| Hạn | Eve chỉ điền khi tính được ngày từ lời nói ("mai", "thứ Sáu tuần tới"). Lời họp nêu nhiều hạn khác nhau, kể cả khi có hạn không tính được ngày ("sau Tết"), thì Eve không tự điền: chọn một |
+| Hạn | Eve chỉ điền khi tính được ngày từ lời nói ("mai", "thứ Sáu tuần tới", "mười lăm tháng một"); ngày âm lịch thì để trống. Lời họp nêu nhiều hạn khác nhau, kể cả khi có hạn không tính được ngày ("sau Tết"), thì Eve không tự điền: chọn một |
 | **Việc nhỏ được nhắc tới** | Việc vặt, để sẵn không chọn |
 | **Có thể trùng với việc ở trên** | Để sẵn không chọn; xem lại rồi quyết định |
 | **Thêm việc** | Thêm việc Eve chưa tìm thấy |
@@ -73,6 +73,9 @@ Eve đọc lời họp ngay sau khi xác nhận người nói, dùng Model cho v
 2. Bấm **Duyệt, giao việc**. Mỗi việc được chọn thành một thẻ ở cột Cần làm của **Nhiệm vụ**, có tên người làm, hạn,
    câu nói trong cuộc họp, đường dẫn về cuộc họp. Cuộc họp thuộc dự án nào thì thẻ thuộc dự án đó.
 3. Sau khi duyệt vẫn sửa được tóm tắt, quyết định, điều còn để ngỏ. Việc thì sửa ở trang Nhiệm vụ.
+
+Mở cùng một bản nháp ở hai máy: phần vừa được máy kia sửa thì Eve hỏi trước khi ghi đè, bản nháp vừa đổi thì Eve hiện
+bản mới để đọc lại trước khi duyệt.
 
 - **Viết lại bản nháp** (trong "⋯" hoặc nút trên thanh) cho Eve đọc lại từ đầu, thay mọi chỗ đã sửa. Dùng sau khi sửa
   nhiều câu trong lời họp hoặc đổi tên người nói. Cuộc họp đã duyệt thì không viết lại được.
@@ -99,6 +102,9 @@ nháp); gửi đi hay lưu vào Second Brain thì phải duyệt nội dung trư
 
 Trợ lý chỉ đọc được biên bản đã lưu vào Second Brain, chưa đọc thẳng lời họp hay bản nháp: hội thoại trong dự án đọc được
 biên bản của dự án đó cùng Họp chung, hội thoại ngoài dự án đọc được tất cả.
+
+Biên bản ghi việc như lúc duyệt. Việc đổi nội dung, người làm hay hạn ở **Nhiệm vụ** sau đó thì thẻ **Biên bản** báo số
+việc đã đổi; bấm **Lấy theo Nhiệm vụ** để biên bản ghi như hiện tại.
 
 Ngày họp sai (hay gặp khi tải tệp ghi từ hôm trước) thì sửa ở **Sửa thông tin > Họp lúc**.
 

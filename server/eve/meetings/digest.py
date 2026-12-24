@@ -37,6 +37,8 @@ MAX_CITED = 6
 MAX_SUMMARY = 12
 #: Deadlines named for one task, and how long the words for one may be.
 MAX_DUES = 4
+#: Letters and spaces from which on a Vietnamese sentence has an accent for sure.
+_LONG_ENOUGH = 25
 MAX_DUE = 100
 #: "Not later than" a day that has just passed is no deadline for next year.
 _JUST_PASSED = timedelta(days=60)
@@ -218,7 +220,7 @@ người không dự họp đọc hiểu ngay. points là số của các ý là
 same_tasks: các nhóm từ 2 việc trở lên thật ra là CÙNG MỘT việc, cùng người làm, cùng kết quả. \
 Khác địa điểm, khác đối tượng, bước trước với bước sau là hai việc. Không chắc thì để riêng.
 same_points: các nhóm từ 2 ý trở lên nói CÙNG MỘT điều. Không chắc thì để riêng.
-Viết cùng ngôn ngữ với danh sách ý."""
+Viết cùng ngôn ngữ với danh sách ý; tiếng Việt phải viết đủ dấu."""
 
 FORMS = {"tasks": _TASKS_FORM, "points": _POINTS_FORM, "whole": _WHOLE_FORM}
 
@@ -271,7 +273,7 @@ def _read(answer: str) -> dict[str, Any]:
     start, end = answer.find("{"), answer.rfind("}")
     try:
         data = json.loads(answer[start : end + 1]) if 0 <= start < end else None
-    except ValueError:
+    except (ValueError, RecursionError):
         data = None
     if not isinstance(data, dict):
         raise BadAnswerError("not a JSON object")
@@ -283,6 +285,21 @@ def _items(data: dict[str, Any], name: str) -> list[dict[str, Any]]:
     if not isinstance(value, list):
         raise BadAnswerError(f"no list {name}")
     return [item for item in value if isinstance(item, dict)]
+
+
+def check_accents(texts: Iterable[str], source: Iterable[str]) -> None:
+    """Refuse an answer that writes Vietnamese without its accents: real Gemini did that once
+    with a whole summary, though what it had to sum up was written right."""
+    letters = [ch for text in source for ch in text if ch.isalpha()]
+    if not letters or sum(not ch.isascii() for ch in letters) < 0.05 * len(letters):
+        return  # another language
+    long = [text for text in texts if len(text) >= _LONG_ENOUGH]
+    if long and 2 * sum(text.isascii() for text in map(_letters, long)) >= len(long):
+        raise BadAnswerError("no accents")
+
+
+def _letters(text: str) -> str:
+    return "".join(ch for ch in text if ch.isalpha())
 
 
 def _numbers(value: Any, low: int, high: int) -> tuple[int, ...]:
@@ -443,18 +460,40 @@ _WEEKDAYS = {
     "hai": 0, "2": 0, "ba": 1, "3": 1, "tư": 2, "4": 2, "năm": 3, "5": 3, "sáu": 4, "6": 4,
     "bảy": 5, "bẩy": 5, "7": 5,
 }  # fmt: skip
-_FULL = re.compile(r"\b(\d{1,2})\s*(?:/|tháng)\s*(\d{1,2})(?:\s*(?:/|năm)\s*(\d{4}))?\b(?!\s*/)")
-_COUNTS = {
-    "một": 1, "hai": 2, "ba": 3, "bốn": 4, "năm": 5, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9,
-    "mười": 10,
+_FULL = re.compile(
+    r"(?<!thứ )\b(\d{1,2})\s*(?:/|tháng)\s*(\d{1,2})(?:\s*(?:/|năm)\s*(\d{4}))?\b(?!\s*/)"
+)
+_ONES = {
+    "một": 1, "mốt": 1, "hai": 2, "ba": 3, "bốn": 4, "tư": 4, "năm": 5, "lăm": 5, "nhăm": 5,
+    "sáu": 6, "bảy": 7, "bẩy": 7, "tám": 8, "chín": 9,
 }  # fmt: skip
-_COUNT = rf"(\d{{1,2}}|{'|'.join(_COUNTS)})"
+_ONE = "|".join(_ONES)
+#: A number up to 99 in words: "tư", "mười hai", "hai mươi lăm", "hai lăm".
+_SPELT = (
+    rf"(?:(?:{_ONE}) mươi(?: (?:{_ONE}))?|mười(?: (?:{_ONE}))?"
+    rf"|(?:{_ONE}) (?:lăm|nhăm|mốt)|(?:{_ONE}))"
+)
+_SPELT_MONTH = re.compile(rf"\btháng ({_SPELT})\b(?! lần| mươi| mười)")
+#: Of a day only where nothing else can follow: "mỗi ngày một lần" is none.
+_SPELT_DAY = re.compile(
+    rf"(?<=\bngày )({_SPELT})(?= tháng \d|$)|(?<=\bmùng )({_SPELT})\b|(?<=\bmồng )({_SPELT})\b"
+    rf"|(?<!thứ )\b({_SPELT})(?= tháng \d)"
+)
+_SPELT_COUNT = re.compile(rf"(?<!thứ )\b({_SPELT})(?= (?:ngày|tuần|tháng) (?:nữa|tới)\b)")
+_SPELT_WITHIN = re.compile(rf"(?<=\btrong )({_SPELT})(?= ngày\b)|(?<=\bvòng )({_SPELT})(?= ngày\b)")
+#: Another calendar: no date can be told from the words alone.
+_MOON = re.compile(r"\b(?:tết|âm|giêng|chạp|nhuận|rằm)\b")
+_NEXT_YEAR = re.compile(r"\bnăm (?:sau|tới)\b")
+_YEAR = re.compile(r"\bnăm (\d{4})\b")
+#: "thứ hai đầu tiên của tháng 3": which one is not told by the weekday.
+_MONTH = re.compile(r"\btháng \d")
+_COUNT = r"(\d{1,2})"
 #: Not the "2 tuần tới" in "thứ 2 tuần tới", nor the "5 tháng tới" in "ngày 5 tháng tới".
 _IN = re.compile(
     rf"(?<!thứ )(?<!ngày )(?<!mùng )(?<!mồng )\b{_COUNT} (ngày|tuần|tháng) (?:nữa|tới)\b"
     rf"|\btrong (?:vòng )?{_COUNT} ngày\b"
 )
-_DAY = re.compile(r"\bngày (?:mồng |mùng )?(\d{1,2})\b(?: (tháng (?:sau|tới)))?")
+_DAY = re.compile(r"\b(?:ngày (?:mồng |mùng )?|mồng |mùng )(\d{1,2})\b(?: (tháng(?: \w+)?))?")
 _WEEKDAY = re.compile(r"\b(?:thứ (hai|ba|tư|năm|sáu|bảy|bẩy|[2-7])|(chủ nhật))\b")
 _NEXT_WEEK = re.compile(r"\btuần (?:sau|tới)\b( nữa)?")
 _MONTH_END = re.compile(r"\bcuối tháng(?: (\d{1,2}|này|sau|tới))?\b")
@@ -526,24 +565,60 @@ def _span(text: str, day: date) -> tuple[date, date] | None:
     return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
 
 
+def _number(words: str) -> int:
+    """The number some words of ``_SPELT`` stand for."""
+    tens, ones = 0, 0
+    for word in words.split():
+        if word == "mười":
+            tens = 1
+        elif word == "mươi":
+            tens, ones = ones, 0
+        elif ones:  # "hai lăm"
+            tens, ones = ones, _ONES[word]
+        else:
+            ones = _ONES[word]
+    return tens * 10 + ones
+
+
+def _figures(said: str) -> str:
+    """The words with days, months and counts in figures: "ngày mười lăm tháng tư"."""
+
+    def of(m: re.Match[str]) -> str:
+        words = next(g for g in m.groups() if g)
+        return m[0].replace(words, str(_number(words)))
+
+    # Before the commas go: "cuối tháng, hai bên gặp lại" names no month.
+    text = " ".join(unicodedata.normalize("NFC", said).casefold().split())
+    text = _SPELT_MONTH.sub(of, text)
+    text = _plain(text)
+    for pattern in (_SPELT_DAY, _SPELT_COUNT, _SPELT_WITHIN):
+        text = pattern.sub(of, text)
+    return text
+
+
 def due_date(said: str, day: date) -> date | None:
     """The date some words stand for in a meeting held on ``day``. None when they leave it
     open ("tuần sau", "càng sớm càng tốt") or name two: the owner decides then."""
-    text = _plain(said)
+    text = _figures(said)
+    if _MOON.search(text):
+        return None
+    later = 1 if _NEXT_YEAR.search(text) else 0
+    named_year = {int(y) for y in _YEAR.findall(text)}
     full = {m.groups() for m in _FULL.finditer(text)}
-    if len(full) > 1:
+    if len(full) > 1 or len(named_year) > 1:
         return None
     if full:
         d, month, year = next(iter(full))
         if year:
             return _dated(int(year), int(month), int(d))
+        if later:
+            return _dated(day.year + 1, int(month), int(d))
         found = _dated(day.year, int(month), int(d))
         if found is None or found >= day:
             return found
         return None if day - found <= _JUST_PASSED else _dated(day.year + 1, int(month), int(d))
     if m := _IN.search(text):
-        count = m[1] or m[3]
-        n = _COUNTS.get(count) or int(count)
+        n = int(m[1] or m[3])
         if m[2] == "tháng":
             return _add_months(day, n)
         return day + timedelta(days=n * (7 if m[2] == "tuần" else 1))
@@ -553,7 +628,10 @@ def due_date(said: str, day: date) -> date | None:
             last = int(which)
             if not 1 <= last <= 12:
                 return None
-            year, month = day.year + (last < day.month), last
+            year = day.year + (last < day.month)
+            if named_year or later:
+                year = next(iter(named_year), day.year + 1)
+            month = last
         else:
             year, month = _month(day, 0 if which == "này" else 1)
         return date(year, month, calendar.monthrange(year, month)[1])
@@ -563,14 +641,18 @@ def due_date(said: str, day: date) -> date | None:
     if len(days) > 1:
         return None
     if days:
-        in_month, later = next(iter(days))
-        year, month = _month(day, 1 if later else 0)
+        in_month, which = next(iter(days))
+        if which not in (None, "tháng", "tháng này", "tháng sau", "tháng tới"):
+            return None  # "ngày 15 tháng đó"
+        year, month = _month(day, 1 if which in ("tháng sau", "tháng tới") else 0)
         found = _dated(year, month, int(in_month))
         if found is not None and found < day:
+            if which == "tháng này":
+                return None
             found = _dated(*_month(day, 1), int(in_month))
         return found
     named = {m.groups() for m in _WEEKDAY.finditer(text)}
-    if len(named) > 1:
+    if len(named) > 1 or (named and _MONTH.search(text)):
         return None
     if named:
         weekday, _ = next(iter(named))

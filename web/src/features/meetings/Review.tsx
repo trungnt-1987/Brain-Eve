@@ -13,7 +13,7 @@ import { confirm } from '../../ui/confirm';
 import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { type Meeting, type Member, type Note, type NoteKind, patchMeeting, type Task, type TaskPatch } from './api';
-import { meetingError, type Place, placeName, PlaceTag, shortClock, usePeople } from './common';
+import { meetingError, nameAmong, type Place, placeName, PlaceTag, shortClock, usePeople } from './common';
 import { forgetDraft, hasDraft, useDraft } from './drafts';
 import { MemberBox } from './MemberBox';
 import { Step } from './MeetingParts';
@@ -446,7 +446,7 @@ function Block({
   const long = lines.some((line) => line.trim().length > NOTE_MAX);
   async function save() {
     setBusy(true);
-    if (await onSave(kind, lines)) {
+    if (await onSave(kind, lines, notes.map((n) => n.text))) {
       forgetDraft(key);
       setText(null);
     }
@@ -596,7 +596,7 @@ function TaskRow({
           {task.member_id !== null && !people.some((m) => m.id === task.member_id) && <option value={task.member_id}>{task.name}</option>}
           {people.map((m) => (
             <option key={m.id} value={m.id}>
-              {m.name}
+              {nameAmong(m, people)}
             </option>
           ))}
           <option value={NEW}>{t('meetings.voices.add')}</option>

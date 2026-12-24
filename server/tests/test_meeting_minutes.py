@@ -32,6 +32,7 @@ from eve.channels.zalo_personal import ZaloAccountError
 from eve.core.errors import ConflictError, EveError
 from eve.gworkspace import service as gworkspace
 from eve.gworkspace.service import Account, GoogleWorkspace, _Stored
+from eve.jobs.models import KanbanCard
 from eve.mcp.types import ToolError
 from eve.meetings.carriers import GmailCarrier, ZaloCarrier
 from eve.meetings.members import InvalidMemberError, ZaloFriend
@@ -329,6 +330,33 @@ def test_saving_the_box_does_not_make_a_company_ones_own(
     assert meetings.minutes.view(meeting(meetings, project=ours)).info.org == "Công ty X"
 
 
+def test_the_minutes_follow_the_board_when_asked(
+    api: TestClient, state: AppState, meetings: MeetingService
+) -> None:
+    minh, lan = person(meetings, "Minh"), person(meetings, "Lan")
+    mid = meeting(meetings, minh)
+    url = f"{API}/{mid}/minutes"
+
+    def duties() -> list[tuple[str, str]]:
+        return [(d.who, str(d.due)) for d in meetings.minutes.read(mid)[0].duties]
+
+    assert api.get(url).json()["board"] == 0
+    with state.db.session() as session:
+        card = session.scalars(select(KanbanCard)).one()
+        card.member_id, card.member_name = lan, "Lan"
+        card.due_at = datetime(2027, 3, 31, tzinfo=UTC)
+    assert api.get(url).json()["board"] == 1
+    assert duties() == [("Minh", "2026-12-25")]  # until then the paper says what was approved
+    assert api.post(f"{url}/board").json()["board"] == 0
+    assert duties() == [("Lan", "2027-03-31")]
+    with state.db.session() as session:
+        session.delete(session.scalars(select(KanbanCard)).one())
+    assert api.get(url).json()["board"] == 1
+    assert api.post(f"{url}/board").json()["board"] == 0
+    assert duties() == []
+    assert meetings.get(mid).given == 0
+
+
 def test_the_number_is_fixed_by_the_approval(meetings: MeetingService) -> None:
     first, second = meeting(meetings), meeting(meetings)
     assert meetings.minutes.view(first).auto == "BB-2026-12-23-01"
@@ -365,7 +393,7 @@ def test_what_word_cannot_hold_never_gets_in(meetings: MeetingService) -> None:
     bad = chr(0xFFFE) + chr(0xFFFF)
     mid = meeting(meetings, person(meetings, f"Lan{bad}"), approved=False)
     meetings.update(mid, title=f"Họp{bad} tuần", actor="trung")
-    meetings.reviews.set_notes(mid, "summary", [f"Tóm{bad} tắt"])
+    meetings.reviews.set_notes(mid, "summary", [f"Tóm{bad} tắt"], actor="trung")
     minutes, template = meetings.minutes.read(mid)
     assert "Tóm tắt" in docx_text(to_docx(minutes, template, HELD))
 

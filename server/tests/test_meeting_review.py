@@ -456,7 +456,77 @@ def test_editing_a_block_keeps_where_it_was_said(api: TestClient, meetings: Meet
     ]
     assert api.put(url, json={"texts": ["a" * 5000]}).status_code == 422
     assert api.put(f"{API}/{mid}/review/notes/x", json={"texts": []}).status_code == 422
+    # Another page changed it meanwhile: its lines are not written over.
+    late = api.put(url, json={"texts": ["Của tôi"], "before": [n["text"] for n in old]})
+    assert late.status_code == 409
+    assert late.json()["error"]["details"]["reason"] == "changed_meanwhile"
+    now = [n["text"] for n in new]
+    assert api.put(url, json={"texts": now[:1], "before": now}).status_code == 200
     assert api.put(url, json={"texts": []}).json() == []
+
+
+def test_what_is_approved_is_what_the_page_showed(
+    api: TestClient, meetings: MeetingService
+) -> None:
+    lan, nam = member(meetings, "Lan"), member(meetings, "Nam")
+    mid = draft(meetings, "Lan phải gọi trước thứ sáu", "Lan chốt nghỉ", people=(lan,))
+    url = f"{API}/{mid}/review"
+
+    def shown() -> dict[str, Any]:
+        view = api.get(url).json()
+        keys = ("id", "text", "member_id", "due", "chosen")
+        notes: dict[str, list[str]] = {"summary": [], "decision": [], "open": []}
+        for note in view["notes"]:
+            notes[note["kind"]].append(note["text"])
+        return {"notes": notes, "tasks": [{k: t[k] for k in keys} for t in view["tasks"]]}
+
+    old = shown()
+    api.patch(f"{url}/tasks/{old['tasks'][0]['id']}", json={"member_id": nam})
+    refused = api.post(f"{url}/approve", json=old)
+    assert refused.json()["error"]["details"]["reason"] == "changed_meanwhile"
+    old = shown()
+    api.put(f"{url}/notes/decision", json={"texts": ["Khác"]})
+    assert api.post(f"{url}/approve", json=old).status_code == 409
+    assert count(meetings, KanbanCard) == 0
+    assert api.post(f"{url}/approve", json=shown()).json()["status"] == "approved"
+
+
+@pytest.mark.parametrize("times", [1, MAX_BAD])
+def test_words_without_accents_are_asked_for_again(
+    meetings: MeetingService, reader: Reader, times: int
+) -> None:
+    bare = "Anh Minh da thay xong switch tang hai nhung wifi van chap chon."
+    good = "Anh Minh đã thay xong switch tầng hai nhưng wifi vẫn chập chờn."
+    given = 0
+
+    def whole(_: str) -> str:
+        nonlocal given
+        given += 1
+        text = bare if given <= times else good
+        return json.dumps({"summary": [{"text": text, "points": [1]}]})
+
+    reader.answers["whole"] = whole
+    mid = draft(meetings, "Mọi người chốt thay switch tầng hai")
+    # A Model that cannot do better is taken as it is: the owner still has a draft.
+    texts = [n.text for n in meetings.reviews.view(mid).notes if n.kind == "summary"]
+    assert (texts, given) == ([good if times == 1 else bare], min(times + 1, MAX_BAD))
+
+
+def test_an_answer_too_deep_to_read_holds_up_nobody(
+    meetings: MeetingService, reader: Reader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def tried(mid: str) -> tuple[str, str | None]:
+        meetings.reviews.start(mid, actor="trung")
+        read(meetings)
+        view = meetings.get(mid)
+        return view.status, view.review_error
+
+    mid = talk(meetings, "Mọi người chốt mua máy")
+    reader.answers["whole"] = lambda _: '{"summary": ' + "[" * 200_000 + "]" * 200_000 + "}"
+    assert tried(mid) == ("text", "bad_answer")
+    del reader.answers["whole"]
+    monkeypatch.setattr(digest, "read_whole", lambda *_: 1 / 0)  # a fault of ours is a try too
+    assert tried(mid) == ("text", "bad_answer")
 
 
 def test_tasks_are_added_changed_and_dropped(api: TestClient, meetings: MeetingService) -> None:
@@ -748,6 +818,24 @@ def test_groups_never_join_two_people_or_two_kinds() -> None:
         ("thứ năm hoặc thứ sáu", None),
         ("ngày 30 tháng 2", None),
         ("càng sớm càng tốt", None),
+        ("cuối tháng ba", "2027-03-31"),
+        ("trước ngày 30 tháng Tư", "2027-04-30"),
+        ("ngày mười lăm tháng tư", "2027-04-15"),
+        ("cuối tháng mười một năm sau", "2027-11-30"),
+        ("cuối tháng, hai bên gặp lại", "2026-12-31"),
+        ("10/3 năm sau", "2027-03-10"),
+        ("mười hai ngày nữa", "2027-01-04"),
+        ("hai mươi lăm ngày nữa", "2027-01-17"),
+        ("hai ba ngày nữa", "2026-12-26"),
+        ("trong vòng mười ngày", "2027-01-02"),
+        ("ngày mùng 5 Tết", None),
+        ("ngày 28 âm lịch", None),
+        ("ngày 15 tháng giêng", None),
+        ("ngày 5 tháng đó", None),
+        ("ngày 20 tháng này", None),
+        ("thứ hai đầu tiên của tháng ba", None),
+        ("mỗi ngày một lần", None),
+        ("5 tháng một lần", None),
     ],
 )
 def test_dates_are_worked_out_by_eve_or_left_open(said: str, day: str | None) -> None:

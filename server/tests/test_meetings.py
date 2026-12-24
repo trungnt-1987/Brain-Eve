@@ -17,9 +17,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.requests import ClientDisconnect
 
 from eve.backup.archive import BrainSource, create_full_backup
 from eve.core.db import utcnow
@@ -27,6 +29,7 @@ from eve.core.errors import DiskFullError
 from eve.meetings import audio, routes, store
 from eve.meetings.models import Meeting
 from eve.meetings.service import MeetingService
+from eve.meetings.worker import MeetingWorker
 from eve.projects.service import TRASH_DAYS
 from eve.state import AppState
 from tests.conftest import login
@@ -428,7 +431,7 @@ def test_a_changed_or_moved_sound_file_does_not_open(
 
 
 def test_a_stop_in_the_middle_is_taken_up_again(
-    meetings: MeetingService, state: AppState, webm: bytes
+    meetings: MeetingService, state: AppState, webm: bytes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     view = meetings.create(
         title="Họp", kind="project", project_id=None, member_ids=[], consent=True,
@@ -442,6 +445,25 @@ def test_a_stop_in_the_middle_is_taken_up_again(
     with pytest.raises(audio.StoppedError):
         meetings.process_next(stopped)
     assert meetings.get(view.id).status == "processing"
+    # The server goes before the thread that converts can say so: the stop itself takes it back.
+    worker = MeetingWorker(lambda: [meetings])
+    seen: list[int] = []
+
+    def attempts() -> int:
+        with state.db.session() as session:
+            return session.get_one(Meeting, view.id).attempts
+
+    def convert(*_: Any) -> int:
+        seen.append(attempts())
+        worker.stop()
+        seen.append(attempts())
+        raise audio.StoppedError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(meetings, "_convert", convert)
+        with pytest.raises(audio.StoppedError):
+            meetings.process_next(audio.Converter())
+    assert (seen, attempts()) == ([1, 0], 0)
     assert meetings.process_next(audio.Converter())
     assert meetings.get(view.id).status == "saved"
     assert not meetings.process_next(audio.Converter())
@@ -677,6 +699,30 @@ def test_a_forgotten_recording_is_finished(
     assert settled(api, mid)["status"] == "saved"
 
 
+def test_a_meeting_that_cannot_be_removed_holds_up_no_other(
+    api: TestClient, meetings: MeetingService, webm: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bad, good = record(api, webm), record(api, webm)
+    for mid in (bad, good):
+        settled(api, mid)
+    works = meetings._drop_sound
+
+    def drop(mid: str) -> None:
+        if mid == bad:
+            raise TypeError("a broken row")
+        works(mid)
+
+    monkeypatch.setattr(meetings, "_drop_sound", drop)
+    meetings._clock = lambda: utcnow() + timedelta(days=30, minutes=1)
+    meetings.sweep()
+    assert [api.get(f"{API}/{mid}").json()["has_audio"] for mid in (bad, good)] == [True, False]
+    # Nor does a whole Brain.
+    broken, fine = Mock(), Mock()
+    broken.sweep.side_effect = TypeError
+    MeetingWorker(lambda: [broken, fine]).sweep()
+    fine.sweep.assert_called_once()
+
+
 def test_only_old_folders_without_a_meeting_are_removed(meetings: MeetingService) -> None:
     fresh, old = (meetings._store.root / (c * 32) for c in "ab")
     for folder in (fresh, old):
@@ -744,3 +790,16 @@ def test_a_piece_that_only_drips_gives_its_place_back(monkeypatch: pytest.Monkey
     with pytest.raises(routes.PieceStalledError):
         asyncio.run(routes.put_part("a" * 32, 1, 0, request, cast(AppState, None), cast(Any, None)))
     assert sent < 20
+
+
+def test_a_lost_network_in_the_middle_of_a_piece_is_no_error() -> None:
+    async def cut() -> AsyncIterator[bytes]:
+        yield b"x"
+        raise ClientDisconnect
+
+    request: Any = SimpleNamespace(headers={}, stream=cut)
+    answer = asyncio.run(
+        routes.put_part("a" * 32, 1, 0, request, cast(AppState, None), cast(Any, None))
+    )
+    assert answer is not None
+    assert answer.status_code == 499

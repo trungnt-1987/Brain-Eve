@@ -17,7 +17,7 @@ import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, fields
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
@@ -28,6 +28,7 @@ from eve.brain.notes import Note, content_hash, render_note
 from eve.brain.store import BrainStore
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError
+from eve.jobs.models import KanbanCard
 from eve.learning.extract import slugify
 from eve.meetings.models import Meeting, MeetingAttendee, MeetingNote, MeetingTask
 from eve.meetings.paper import TEMPLATES, Block, Duty, Info, Minutes, Template, blocks, markdown
@@ -75,6 +76,8 @@ class MinutesView:
     auto: str
     file_name: str
     blocks: list[Block]
+    #: Tasks that are different on the board now: moved to someone else, to another day, removed.
+    board: int
     #: The PDF has no letters for some of the words (Chinese, Japanese, Korean...).
     pdf_gaps: bool
     note: NoteState | None
@@ -243,6 +246,7 @@ class MinutesDesk:
                 auto=minutes.number,
                 file_name=self.file_name(minutes, "docx"),
                 blocks=blocks(minutes, chosen),
+                board=len(self._apart(session, row)),
                 pdf_gaps=pdf_gaps(blocks(minutes, chosen)),
                 note=self._note_state(row, minutes),
             )
@@ -250,6 +254,56 @@ class MinutesDesk:
     def file_name(self, minutes: Minutes, suffix: str) -> str:
         """``Bien-ban-hop-2026-12-23.docx``: the title stays out of names that travel."""
         return f"Bien-ban-hop-{minutes.start:%Y-%m-%d}.{suffix}"
+
+    # ----------------------------------------------------------------------- the board
+    def _apart(
+        self, session: Session, row: Meeting
+    ) -> list[tuple[MeetingTask, KanbanCard | None, str | None]]:
+        """The approved tasks that are not on the board as they were given, each with its card
+        (None: removed) and the day it is due there."""
+        if row.status != "approved":
+            return []
+        found: list[tuple[MeetingTask, KanbanCard | None, str | None]] = []
+        for task, card in session.execute(
+            select(MeetingTask, KanbanCard)
+            .outerjoin(KanbanCard, KanbanCard.id == MeetingTask.card_id)
+            .where(
+                MeetingTask.meeting_id == row.id,
+                MeetingTask.card_id.is_not(None),
+                MeetingTask.dropped.is_(False),
+            )
+            .order_by(MeetingTask.position, MeetingTask.id)
+        ).all():
+            due = None
+            if card is not None and card.due_at is not None:
+                # A day without a time is kept as midnight UTC of that day.
+                zone = UTC if card.due_all_day else self.zone()
+                due = card.due_at.astimezone(zone).date().isoformat()
+            if card is None or (card.title, card.member_name, due) != (
+                task.text, task.name, task.due,
+            ):  # fmt: skip
+                found.append((task, card, due))
+        return found
+
+    def follow_board(self, meeting_id: str, *, actor: str) -> MinutesView:
+        """The minutes were approved with these tasks; from now on they say what the board says."""
+        with self._db.session() as session:
+            row = self._open(session, meeting_id)
+            apart = self._apart(session, row)
+            for task, card, due in apart:
+                if card is None:
+                    task.dropped = True
+                    continue
+                task.text, task.name, task.due = card.title, card.member_name, due
+                task.member_id = card.member_id
+                task.due_other = "[]"
+            if apart:
+                row.updated_at = self._clock()
+        self._audit.record(
+            "meeting.minutes_edit", "success", actor=actor, target=meeting_id,
+            details={"tasks": len(apart)},
+        )  # fmt: skip
+        return self.view(meeting_id)
 
     # ------------------------------------------------------------------------- writing
     def fill(self, meeting_id: str, changes: dict[str, str], *, actor: str) -> MinutesView:

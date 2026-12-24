@@ -231,6 +231,28 @@ describe('the voices', () => {
     expect(screen.getByText('Khách', { selector: 'b' })).toBeInTheDocument();
   });
 
+  it('waits for the last name before it confirms, and does not when it was refused', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Đúng là Lê An' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Gộp vào Lê An' }));
+    const good = routes[`PUT ${ONE}/voices/2`];
+    routes[`PUT ${ONE}/voices/2`] = () => new Promise<Response>((resolve) => (answer = resolve)) as never;
+    const done = screen.getByRole('button', { name: 'Xác nhận, xem lời họp' });
+    await userEvent.selectOptions(screen.getByLabelText('Người của giọng 2'), 'guest');
+    await userEvent.click(done);
+    expect(sent(`POST ${ONE}/voices/confirm`)).toBeUndefined();
+    answer(jsonResponse(500, { error: { code: 'internal', message: 'hỏng', details: {} } }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByLabelText('Người của giọng 2')).toHaveValue('');
+    expect(sent(`POST ${ONE}/voices/confirm`)).toBeUndefined();
+    routes[`PUT ${ONE}/voices/2`] = good as never;
+    await userEvent.selectOptions(screen.getByLabelText('Người của giọng 2'), 'guest');
+    await waitFor(() => expect(done).toBeEnabled());
+    await userEvent.click(done);
+    expect(await screen.findByText('Chào cả nhóm.')).toBeInTheDocument();
+  });
+
   it('takes a name back that the server refused', async () => {
     routes[`PUT ${ONE}/voices/2`] = () => jsonResponse(404, { error: { code: 'not_found', message: 'x', details: {} } });
     open();

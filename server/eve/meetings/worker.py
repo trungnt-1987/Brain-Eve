@@ -22,7 +22,6 @@ import time
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING
 
-from eve.core.errors import EveError
 from eve.meetings.audio import Converter, StoppedError
 from eve.meetings.transcript import Ear
 
@@ -63,6 +62,9 @@ class MeetingWorker:
     def stop(self) -> None:
         """End a running conversion; the meeting is taken up again at the next start."""
         self._converter.stop()
+        # Now, not in the thread that converts: the server may be gone before that one is.
+        for service in self._services():
+            service.give_back()
 
     def work(self) -> None:
         """Process every waiting meeting."""
@@ -82,7 +84,7 @@ class MeetingWorker:
                 changed = service.sweep()
                 if changed:
                     logger.info("meetings swept", extra={"count": changed})
-            except (EveError, OSError):
+            except Exception:  # one Brain never holds up the others
                 logger.exception("sweeping meetings failed")
 
     async def listen(self) -> bool:

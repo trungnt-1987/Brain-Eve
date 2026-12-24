@@ -515,9 +515,9 @@ function rest(ms: number): Promise<void> {
 /** Eve itself says there is no such meeting; a 404 of a proxy or a tunnel on the way says nothing about it. */
 export const isGone = (error: unknown): boolean => error instanceof ApiError && error.status === 404 && error.code === 'not_found';
 
-/** The server will never take this: trying again changes nothing. */
+/** Eve itself will never take this: trying again changes nothing. A page of a proxy has no code of Eve's. */
 const isFinal = (error: unknown): error is ApiError =>
-  error instanceof ApiError && (isGone(error) || [409, 410, 413, 422].includes(error.status));
+  isGone(error) || (error instanceof ApiError && error.code !== 'http_error' && [409, 410, 413, 422].includes(error.status));
 
 /** The meeting was ended or deleted; a 409 about one number only means that another page sent it. */
 const isOver = (error: unknown): boolean =>

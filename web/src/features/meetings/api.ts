@@ -252,6 +252,8 @@ export interface PaperBlock {
 export interface Minutes {
   template: Template;
   info: MinutesInfo;
+  /** How many tasks are different on the board since the approval. */
+  board: number;
   /** The number Eve gives when none is filled in. */
   auto: string;
   /** Of the Word file. */
@@ -359,16 +361,24 @@ export const putLine = (id: string, line: number, text: string) => request<undef
 /** Have the draft written, anew if there is one. */
 export const readMeeting = (id: string) => request<Meeting>('POST', at(id, '/review'));
 export const getReview = (id: string) => request<Review>('GET', at(id, '/review'), undefined, { background: true });
-export const putNotes = (id: string, kind: NoteKind, texts: readonly string[]) => request<Note[]>('PUT', at(id, `/review/notes/${kind}`), { texts });
+export const putNotes = (id: string, kind: NoteKind, texts: readonly string[], before: readonly string[]) =>
+  request<Note[]>('PUT', at(id, `/review/notes/${kind}`), { texts, before });
 export const addTask = (id: string, text: string) => request<Task>('POST', at(id, '/review/tasks'), { text });
 export const patchTask = (id: string, task: number, { member, ...rest }: TaskPatch) =>
   request<Task>('PATCH', at(id, `/review/tasks/${task}`), { ...rest, ...(member !== undefined && { member_id: member?.id ?? null }) });
-export const approveReview = (id: string) => request<Meeting>('POST', at(id, '/review/approve'));
+/** ``seen``: refused when the draft is not the one on show any more. */
+export const approveReview = (id: string, { notes, tasks }: Pick<Review, 'notes' | 'tasks'>) =>
+  request<Meeting>('POST', at(id, '/review/approve'), {
+    notes: Object.fromEntries((['summary', 'decision', 'open'] as const).map((kind) => [kind, notes.filter((n) => n.kind === kind).map((n) => n.text)])),
+    tasks: tasks.filter((one) => !one.dropped).map(({ id: task, text, member_id, due, chosen }) => ({ id: task, text, member_id, due, chosen })),
+  });
 
 export const getMinutes = (id: string) => request<Minutes>('GET', at(id, '/minutes'), undefined, { background: true });
 export const patchMinutes = (id: string, body: MinutesPatch) => request<Minutes>('PATCH', at(id, '/minutes'), body);
 export const minutesUrl = (id: string, format: 'docx' | 'pdf') => brainPath(at(id, `/minutes/file?format=${format}`));
 /** Write the note in the Second Brain; ``overwrite`` replaces one that was changed by hand. */
+/** The tasks in the minutes as they are on the board now. */
+export const followBoard = (id: string) => request<Minutes>('POST', at(id, '/minutes/board'));
 export const saveNote = (id: string, overwrite = false) => request<Minutes>('POST', at(id, '/minutes/note'), { overwrite });
 
 export const getSend = (id: string) => request<SendState>('GET', at(id, '/send'), undefined, { background: true });

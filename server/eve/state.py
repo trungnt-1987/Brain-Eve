@@ -1418,12 +1418,9 @@ class AppState:
         self.meetings.on_ready = self.core.meetings.wake
         words = self.meetings.transcripts
         words.ready = lambda: bool(self.core.models.usable(LISTEN_CARD))
-        words.free = lambda: any(
-            account is not None and rests_until <= time.time()
-            for account, rests_until in self.core.models.usable(
-                LISTEN_CARD, model=settings.meeting_listen_model
-            )
-        )
+        ear = self.core.meetings.ear
+        if isinstance(ear, Listener):
+            words.free = ear.free
         words.count = self._count_heard
         mind = ModelMind(self.chat.registry.metered("background"))
         self.meetings.reviews.ready = mind.ready

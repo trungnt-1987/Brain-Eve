@@ -355,9 +355,9 @@ def test_a_service_that_is_down_is_tried_later_then_the_stretch_is_named(
 
     # Later only that stretch is heard again. Names given meanwhile and corrections stay.
     for voice in view.voices:
-        meetings.transcripts.set_voice(mid, voice.number, "guest", None)
+        meetings.transcripts.set_voice(mid, voice.number, "guest", None, actor="trung")
     meetings.transcripts.confirm(mid, actor="trung")
-    meetings.transcripts.edit_line(mid, view.lines[0].id, "sửa tay")
+    meetings.transcripts.edit_line(mid, view.lines[0].id, "sửa tay", actor="trung")
     ear.fail = lambda *_: None
     before = len(ear.asked)
     listen(meetings, mid, missing=True)
@@ -851,6 +851,7 @@ def test_the_next_key_takes_over_and_a_used_up_one_rests_until_tomorrow() -> Non
         (403, {}, "key_refused", None),
         (404, {}, "no_model", None),
         (400, {}, "refused_sound", None),
+        (400, {"error": {"details": [{"reason": "API_KEY_INVALID"}]}}, "key_refused", None),
         (503, {}, "down", 60),
         (200, ["odd"], "down", 60),
         (200, {"promptFeedback": {"blockReason": "OTHER"}}, "refused_sound", None),
@@ -863,6 +864,38 @@ def test_each_failure_says_what_it_needs(
     assert isinstance(problem, ListenError)
     assert problem.code == code
     assert problem.again_at == (None if wait is None else NOW + wait)
+
+
+@pytest.mark.parametrize("other", [400, 403, 404, 503])
+def test_a_key_that_just_failed_does_not_cut_the_waiting_short(other: int) -> None:
+    now = [NOW]
+    models = Models(lambda: now[0], main="k1", two="k2")
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.headers["x-goog-api-key"])
+        bad = {"error": {"details": [{"reason": "API_KEY_INVALID"}]}}
+        if asked[-1] == "k1":
+            return httpx.Response(429, json=DAY_QUOTA)
+        return httpx.Response(other, json=bad if other == 400 else {})
+
+    listener = Listener(
+        models,  # type: ignore[arg-type]
+        "gemini-transcribe-1",
+        transport=httpx.MockTransport(handler),
+        clock=lambda: now[0],
+    )
+    assert listener.free()
+    with pytest.raises(ListenError) as problem:
+        asyncio.run(listener.hear(b"", 0, 9_000, []))
+    assert asked == ["k1", "k2"]  # a wrong key is no reason to give up on the sound
+    assert problem.value.again_at is not None
+    assert not listener.free()
+    models.keys["new"] = "k3"  # one that nobody tried yet
+    assert listener.free()
+    del models.keys["new"]
+    now[0] += 601
+    assert listener.free()
 
 
 def test_a_lost_connection_is_tried_again() -> None:

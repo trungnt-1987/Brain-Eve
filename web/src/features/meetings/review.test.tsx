@@ -77,6 +77,8 @@ let review: Review;
 
 const refuse = () => jsonResponse(500, { error: { code: 'internal', message: 'hỏng', details: {} } });
 
+const meanwhile = () => jsonResponse(409, { error: { code: 'conflict', message: 'changed', details: { reason: 'changed_meanwhile' } } });
+
 beforeEach(async () => {
   await i18n.changeLanguage('vi');
   setCsrfToken('t');
@@ -126,7 +128,13 @@ beforeEach(async () => {
     'POST /api/meeting-members': (init) => jsonResponse(201, { ...BINH, ...(JSON.parse(init?.body as string) as object), id: 'm3' }),
     'GET /api/projects': () => jsonResponse(200, [{ id: PID, name: 'Mạng văn phòng' }]),
   };
-  for (const n of [1, 2]) routes[`PATCH ${REVIEW}/tasks/${n}`] = () => jsonResponse(200, review.tasks[n - 1]);
+  for (const n of [1, 2])
+    routes[`PATCH ${REVIEW}/tasks/${n}`] = (init) => {
+      const more = JSON.parse(init?.body as string) as Partial<Task>;
+      const name = [AN, BINH].find((one) => one.id === more.member_id)?.name;
+      review = { ...review, tasks: review.tasks.map((one) => (one.id === n ? { ...one, ...more, ...(name && { name }), ...('due' in more && { due_other: [] }) } : one)) };
+      return jsonResponse(200, review.tasks[n - 1]);
+    };
   fetchApi = routedFetch(routes);
   vi.stubGlobal('fetch', fetchApi.fn);
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
@@ -307,6 +315,68 @@ describe('the draft', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('asks before it writes over what another page wrote, and keeps the text without a yes', async () => {
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Sửa: Quyết định' }));
+    const block = screen.getByRole('region', { name: 'Quyết định' });
+    await userEvent.type(within(block).getByRole('textbox'), ' Đến thứ Hai.');
+    review = { ...review, notes: [...review.notes.filter((n) => n.kind !== 'decision'), note(7, 'decision', 'Đổi sang đường mới.')] };
+    routes[`PUT ${REVIEW}/notes/decision`] = (init) => {
+      const { texts, before } = JSON.parse(init?.body as string) as { texts: string[]; before: string[] };
+      return before[0] === 'Đổi sang đường mới.' ? jsonResponse(200, texts.map((text) => note(30, 'decision', text))) : meanwhile();
+    };
+    const ask = answerConfirm(false, true);
+    await userEvent.click(within(block).getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(ask.mock.calls[0]?.[0].body).toContain('Đổi sang đường mới.');
+    await waitFor(() => expect(within(block).getByRole('button', { name: 'Lưu' })).toBeEnabled());
+    expect(within(block).getByRole('textbox')).toHaveValue('Dùng tạm đường cũ. Đến thứ Hai.');
+    await userEvent.click(within(block).getByRole('button', { name: 'Lưu' }));
+    expect(await within(block).findByText('Dùng tạm đường cũ. Đến thứ Hai.')).toBeInTheDocument();
+    expect(within(block).queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('approves what is on show, and shows the draft again when another page changed it', async () => {
+    review.tasks = [task(1, 'Gọi bên điện')];
+    const good = routes[`POST ${REVIEW}/approve`];
+    routes[`POST ${REVIEW}/approve`] = meanwhile;
+    open();
+    await row('Gọi bên điện');
+    review = { ...review, tasks: [task(1, 'Gọi bên nước')] };
+    await userEvent.click(approve());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bản nháp vừa được sửa ở một trang khác');
+    await row('Gọi bên nước');
+    routes[`POST ${REVIEW}/approve`] = good as never;
+    await waitFor(() => expect(approve()).toBeEnabled());
+    await userEvent.click(approve());
+    expect(await screen.findByText(/Đã duyệt/, { selector: 'p' })).toBeInTheDocument();
+    const seen = (text: string) => ({
+      notes: { summary: ['Nguồn điện chưa xong.'], decision: ['Dùng tạm đường cũ.'], open: [] },
+      tasks: [{ id: 1, text, member_id: 'm1', due: '2026-12-25', chosen: true }],
+    });
+    expect(sent(`POST ${REVIEW}/approve`)).toEqual([seen('Gọi bên điện'), seen('Gọi bên nước')]);
+  });
+
+  it('goes where the meeting is when it was approved on another page', async () => {
+    review.tasks = [task(1, 'Gọi bên điện')];
+    open();
+    await row('Gọi bên điện');
+    meeting = { ...meeting, status: 'approved', given: 1 };
+    routes[`PATCH ${REVIEW}/tasks/1`] = () => jsonResponse(409, { error: { code: 'conflict', message: 'no open draft', details: { status: 'approved' } } });
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Giao việc: Gọi bên điện' }));
+    expect(await screen.findByText('Đã duyệt, 1 việc đã vào Nhiệm vụ')).toBeInTheDocument();
+    expect(screen.queryByText(/no open draft/)).not.toBeInTheDocument();
+  });
+
+  it('tells two people of one name apart by what they do', async () => {
+    routes['GET /api/meeting-members'] = () => jsonResponse(200, [AN, BINH, { ...BINH, id: 'm4', role: 'Kho' }]);
+    open();
+    const person = within(await row('Hỏi nhà mạng')).getByRole('combobox', { name: 'Người làm' });
+    expect(await within(person).findByRole('option', { name: `Trần Bình (${BINH.role})` })).toBeInTheDocument();
+    expect(within(person).getByRole('option', { name: 'Trần Bình (Kho)' })).toBeInTheDocument();
+    expect(within(person).getByRole('option', { name: 'Lê An' })).toBeInTheDocument();
+  });
+
   it('names what was not heard, and asks before it is approved like that', async () => {
     review = { ...review, tasks: [task(1, 'Gọi bên điện')], unheard: [[60_000, 125_000]] };
     open();
@@ -339,7 +409,7 @@ describe('the draft', () => {
 
   it('adds a task, and someone new for it', async () => {
     review.tasks = [];
-    routes[`PATCH ${REVIEW}/tasks/9`] = () => jsonResponse(200, task(9, 'Mua cáp'));
+    routes[`PATCH ${REVIEW}/tasks/9`] = () => jsonResponse(200, task(9, 'Mua cáp', { member_id: 'm3', name: 'Vũ Quang' }));
     open();
     await userEvent.type(await screen.findByRole('textbox', { name: 'Thêm việc' }), 'Mua cáp{Enter}');
     const added = await row('Mua cáp');

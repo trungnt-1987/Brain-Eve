@@ -13,7 +13,7 @@ import { formatDate } from '../../ui/datetime';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { type Channel, CHANNELS, type Delivery, getMinutes, getSend, listMembers, type Meeting, type Member, newKey, type Recipient, sendAgain, sendMinutes, type SendState } from './api';
-import { meetingError, type Place } from './common';
+import { meetingError, nameAmong, type Place } from './common';
 import { forgetDraft, useDraft } from './drafts';
 import { MemberBox } from './MemberBox';
 import { Frame, type Head } from './MeetingParts';
@@ -31,6 +31,8 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
   const key = `meetings.send.${meeting.id}`;
   const [state, setState] = useState<SendState | null>(null);
   const [file, setFile] = useState('');
+  /** Tasks that changed on the board since the approval: the paper has them as they were. */
+  const [board, setBoard] = useState(0);
   const [error, setError] = useKeptNote<string | null>(`${key}.error`, null);
   /** null: what can be used is chosen. */
   const [picked, setPicked] = useDraft<readonly Channel[] | null>(`${key}.text.channels`, null);
@@ -61,7 +63,9 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
     load().catch(failed);
     getMinutes(meeting.id)
       .then((minutes) => {
-        if (active) setFile(minutes.file_name);
+        if (!active) return;
+        setFile(minutes.file_name);
+        setBoard(minutes.board);
       })
       .catch(failed);
     listMembers()
@@ -147,11 +151,11 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
         `${t(`meetings.send.channels.${c}`)}: ${
           letters
             .filter((one) => one.channels.includes(c))
-            .map((one) => one.who.name)
+            .map((one) => nameAmong(one.who, recipients))
             .join(', ') || t('meetings.send.none')
         }`,
     );
-    const twice = letters.filter((one) => one.twice).map((one) => one.who.name);
+    const twice = letters.filter((one) => one.twice).map((one) => nameAmong(one.who, recipients));
     return confirm({
       title: t('meetings.send.askTitle'),
       body: [...names, ...(twice.length > 0 ? [t('meetings.send.twice', { names: twice.join(', ') })] : []), t('meetings.send.askText')].join('\n\n'),
@@ -271,7 +275,7 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
                         }}
                       />
                       <span>
-                        {who.name}
+                        {nameAmong(who, recipients)}
                         <small>
                           {can.map((c) => {
                             const Icon = ICONS[c];
@@ -321,6 +325,7 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
             <span>{t('meetings.send.message')}</span>
             <textarea rows={5} maxLength={MESSAGE_MAX} value={message} onChange={(e) => setMessage(e.target.value)} />
           </label>
+          {board > 0 && <p className="note-warn">{t('meetings.paper.board', { count: board })}</p>}
           <div className="mt-file">
             <FileText aria-hidden="true" />
             <span>

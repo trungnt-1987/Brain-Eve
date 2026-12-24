@@ -440,10 +440,10 @@ describe('the recording', () => {
     expect([...parts.keys()]).toEqual(['1/0', '1/1']);
   });
 
-  it('keeps a piece that something else than Eve answered with 404, and sends it again', async () => {
+  it.each([404, 409, 413])('keeps a piece that something else than Eve answered with %i, and sends it again', async (status) => {
     let up = false;
     routes[`PUT /api/meetings/${MID}/takes/1/parts/0`] = (init) => {
-      if (!up) return new Response('<h1>404 Not Found</h1>', { status: 404 });
+      if (!up) return new Response('<h1>nginx</h1>', { status });
       parts.set('1/0', (init?.body as Blob).size);
       return jsonResponse(204, null);
     };

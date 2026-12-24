@@ -681,7 +681,9 @@ class Transcripts:
             raise ConflictError("this meeting has no words yet", status=row.status)
         return row
 
-    def set_voice(self, meeting_id: str, number: int, state: str, member_id: str | None) -> None:
+    def set_voice(
+        self, meeting_id: str, number: int, state: str, member_id: str | None, *, actor: str
+    ) -> None:
         """Say who a voice is. The name is copied, like that of someone who took part."""
         if state not in ("", *DECIDED) or (state == "member") != (member_id is not None):
             raise InvalidWordsError("invalid voice", field="state")
@@ -708,6 +710,10 @@ class Transcripts:
                 self.on_renamed(session, row)
             voice.state, voice.member_id, voice.name = state, member_id, name
             row.updated_at = self._clock()
+        self._audit.record(
+            "meeting.words_edit", "success", actor=actor, target=meeting_id,
+            details={"voice": number},
+        )  # fmt: skip
 
     @staticmethod
     def _attend(session: Session, meeting_id: str, members: Iterable[MeetingMember]) -> None:
@@ -743,7 +749,7 @@ class Transcripts:
             row.updated_at = self._clock()
         self._audit.record("meeting.voices", "success", actor=actor, target=meeting_id)
 
-    def edit_line(self, meeting_id: str, line_id: int, text: str) -> None:
+    def edit_line(self, meeting_id: str, line_id: int, text: str, *, actor: str) -> None:
         """Correct what was heard."""
         text = speech.clean(text)
         if not text or len(text) > MAX_LINE:
@@ -753,6 +759,11 @@ class Transcripts:
             line = session.get(MeetingLine, line_id)
             if line is None or line.meeting_id != meeting_id:
                 raise NotFoundError("line not found")
-            if line.text != text:
-                line.text, line.edited = text, True
-                row.updated_at = self._clock()
+            if line.text == text:
+                return
+            line.text, line.edited = text, True
+            row.updated_at = self._clock()
+        self._audit.record(
+            "meeting.words_edit", "success", actor=actor, target=meeting_id,
+            details={"line": line_id},
+        )  # fmt: skip

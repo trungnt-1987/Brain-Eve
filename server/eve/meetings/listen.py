@@ -39,6 +39,10 @@ MAX_MS = 15 * 60 * 1000
 TIMEOUT = 300.0
 #: Names and terms sent along.
 MAX_VOCABULARY = 200
+#: A key that just failed for another reason than its quota does not cut short the wait of others.
+FAILED_REST = {"down": 60.0, "key_refused": 600.0, "no_model": 600.0}
+#: Google answers 400, not 401, to a key that is wrong or has run out.
+_BAD_KEY = ("API_KEY_INVALID", "API key not valid", "API key expired")
 #: Google counts a day of free requests in this time zone.
 _QUOTA_ZONE = ZoneInfo("America/Los_Angeles")
 
@@ -104,6 +108,8 @@ class Listener:
         self.model = model
         self._transport = transport
         self._clock = clock
+        #: Account to the time from which it counts as free again.
+        self._failed: dict[str, float] = {}
 
     def _accounts(self) -> list[tuple[str, float]]:
         return [
@@ -115,6 +121,13 @@ class Listener:
     def ready(self) -> bool:
         """Whether a Gemini key is connected at all (it may be out of quota today)."""
         return bool(self._accounts())
+
+    def free(self) -> bool:
+        """Whether a key can hear now: not out of quota, and it did not just fail."""
+        now = self._clock()
+        return any(
+            max(until, self._failed.get(account, 0.0)) <= now for account, until in self._accounts()
+        )
 
     async def hear(self, mp3: bytes, offset: int, length: int, words: Sequence[str]) -> Heard:
         """The turns in ``length`` ms of sound that begin ``offset`` ms into the meeting."""
@@ -131,12 +144,17 @@ class Listener:
             if not key:
                 continue
             try:
-                return await self._ask(key, mp3, offset, length, words)
+                heard = await self._ask(key, mp3, offset, length, words)
             except ProviderError as exc:
                 failed = self._understand(exc, account)
-            except (httpx.HTTPError, ValueError) as exc:
+            except (httpx.HTTPError, ValueError, RecursionError) as exc:
                 logger.warning("meeting not heard", extra={"error": type(exc).__name__})
                 failed = ListenError("down", now + 60)
+            else:
+                self._failed.pop(account, None)
+                return heard
+            if failed.code in FAILED_REST:
+                self._failed[account] = self._clock() + FAILED_REST[failed.code]
             if failed.code == "refused_sound":
                 raise failed  # another key would get the same answer
             last = _sooner(last, failed)
@@ -151,7 +169,7 @@ class Listener:
             again = _quota_wait(error, now)
             self._models.rest.rest(CARD, account, self.model, again - now, "limit")
             return ListenError("quota", again)
-        if error.kind == "auth":
+        if error.kind == "auth" or any(sign in (error.body or "") for sign in _BAD_KEY):
             return ListenError("key_refused")
         if error.kind == "model":
             return ListenError("no_model")

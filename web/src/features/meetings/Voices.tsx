@@ -11,7 +11,7 @@ import { KeptDetails } from '../../ui/KeptDetails';
 import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { audioUrl, confirmVoices, type Meeting, type Member, putVoice, type Voice, type VoiceState, type Words } from './api';
-import { isNamed, meetingError, type Place, shortClock, usePeople } from './common';
+import { isNamed, meetingError, nameAmong, type Place, shortClock, usePeople } from './common';
 import { FormBox, MemberBox } from './MemberBox';
 import { Frame, type Head } from './MeetingParts';
 
@@ -79,6 +79,8 @@ export function Voices({
   /** The voice someone new is added for. */
   const [adding, setAdding] = useKept<number | null>('meetings.voice.adding', null);
   const { playing, toggle, sound } = useSamples(meeting);
+  /** Whether everything chosen since the last try was taken. */
+  const saving = useRef<Promise<boolean>>(Promise.resolve(true));
   const lines = useMemo(() => new Map(words.lines.map((line) => [line.id, line])), [words.lines]);
   // The order never changes under the finger: who spoke most stands first.
   const voices = [...words.voices].sort((a, b) => b.talk_ms - a.talk_ms || a.number - b.number);
@@ -94,10 +96,15 @@ export function Voices({
   const choose: Choose = (voice, { state, member }) => {
     setError(null);
     onVoice({ ...voice, state, member_id: member?.id ?? null, name: member?.name ?? '' });
-    putVoice(meeting.id, voice.number, state, member?.id ?? null).catch((err: unknown) => {
-      onVoice(voice);
-      setError(meetingError(err, t));
-    });
+    const saved = putVoice(meeting.id, voice.number, state, member?.id ?? null).then(
+      () => true,
+      (err: unknown) => {
+        onVoice(voice);
+        setError(meetingError(err, t));
+        return false;
+      },
+    );
+    saving.current = Promise.all([saving.current, saved]).then(([before, now]) => before && now);
   };
 
   async function finish() {
@@ -107,6 +114,13 @@ export function Voices({
     }
     setBusy(true);
     setError(null);
+    // The choice made last may still be on its way; one that was refused is chosen again first.
+    const arrived = await saving.current;
+    saving.current = Promise.resolve(true);
+    if (!arrived) {
+      setBusy(false);
+      return;
+    }
     try {
       onDone(await confirmVoices(meeting.id));
     } catch (err) {
@@ -273,7 +287,7 @@ function DeskRow({
         {gone && <option value={value}>{voice.name}</option>}
         {people.map((m) => (
           <option key={m.id} value={m.id}>
-            {m.name}
+            {nameAmong(m, people)}
           </option>
         ))}
         <option value="guest">{t('meetings.voices.guestLong')}</option>
