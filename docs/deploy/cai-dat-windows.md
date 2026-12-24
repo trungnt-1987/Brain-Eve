@@ -89,6 +89,7 @@ Mọi dữ liệu nằm ở thư mục chọn lúc cài, xem lại ở **Cài đ
 |---|---|
 | Sao lưu | Màn hình **Sao lưu** trong Eve, như bản trên máy chủ. Trước khi nâng cấp, Eve tự sao lưu |
 | Chuyển sang máy khác | Tạo bản sao lưu kèm **Tệp khoá khôi phục**, cài Eve ở máy mới rồi khôi phục |
+| Đổi chỗ thư mục dữ liệu | Thoát hẳn Eve, gỡ EveBrain, chuyển cả thư mục sang chỗ mới, chạy lại bộ cài rồi chọn thư mục đó ở ô **Thư mục dữ liệu** |
 | Gỡ Eve | **Settings > Apps > Installed apps > EveBrain > Uninstall**. Thư mục dữ liệu được giữ lại, muốn xoá hết thì tự xoá thư mục |
 
 Không đặt thư mục này trong OneDrive hay phần mềm đồng bộ khác: tệp dữ liệu đang mở có thể hỏng.

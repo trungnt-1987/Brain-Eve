@@ -73,6 +73,7 @@ Var Lang ; vi or en
 Var Updating
 Var Tray
 Var Agreed
+Var AgreedNow ; in this very run, not with an earlier version
 Var Data ; the data folder
 Var DataFixed ; there is data already: it stays where it is
 Var Old ; where the program is now, or empty
@@ -175,15 +176,41 @@ UninstPage custom un.DonePage
   ; Leaves the error flag set when it did not work.
   Function ${Un}MoveFolder
     ${Do}
+      ; Windows lets a folder be renamed under a running program, but not a running program be
+      ; opened for writing: so the window and the server of the old EveBrain have ended first.
       ClearErrors
-      Rename "$0" "$1"
+      ${If} ${FileExists} "$0\${EXE}"
+        FileOpen $3 "$0\${EXE}" a
+        FileClose $3
+      ${EndIf}
+      ${If} ${FileExists} "$0\python\python.exe"
+        FileOpen $3 "$0\python\python.exe" a
+        FileClose $3
+      ${EndIf}
       ${IfNot} ${Errors}
-        Return
+        Rename "$0" "$1"
+        ${IfNot} ${Errors}
+          Return
+        ${EndIf}
       ${EndIf}
       IntOp $2 $2 - 1
       Sleep 500
     ${LoopUntil} $2 <= 0
     SetErrors
+  FunctionEnd
+
+  ; Delete the old program $0. A virus scanner may hold one of its files for a moment.
+  Function ${Un}DeleteFolder
+    StrCpy $2 20
+    ${Do}
+      RMDir /r "$0"
+      ${IfNot} ${FileExists} "$0\*.*"
+        ${ExitDo}
+      ${EndIf}
+      IntOp $2 $2 - 1
+      Sleep 500
+    ${LoopUntil} $2 <= 0
+    ClearErrors
   FunctionEnd
 !macroend
 !insertmacro Shared ""
@@ -348,6 +375,7 @@ Function WelcomeLeave
   ${If} $Agreed != 1
     Abort
   ${EndIf}
+  StrCpy $AgreedNow 1
 FunctionEnd
 
 ; -- page 2: where --------------------------------------------------------------------------------
@@ -800,7 +828,11 @@ Section
   WriteRegStr HKCU "${KEY}" "Data" "$Data"
   WriteRegStr HKCU "${KEY}" "Version" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "Language" "$Lang"
-  WriteRegDWORD HKCU "${KEY}" "Terms" ${TERMS}
+  ${If} $AgreedNow == 1 ; which terms were agreed to, and when (UTC)
+    WriteRegDWORD HKCU "${KEY}" "Terms" ${TERMS}
+    ${GetTime} "" "LS" $0 $1 $2 $3 $4 $5 $6
+    WriteRegStr HKCU "${KEY}" "TermsAgreed" "$2-$1-$0T$4:$5:$6Z"
+  ${EndIf}
 
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
@@ -845,9 +877,9 @@ Section
     ${EndIf}
   ${EndIf}
   ${If} $Old != ""
-    RMDir /r "$Old.cu"
+    StrCpy $0 "$Old.cu"
+    Call DeleteFolder
   ${EndIf}
-  ClearErrors
 SectionEnd
 
 ; -- page 4: what now -----------------------------------------------------------------------------
@@ -991,6 +1023,7 @@ Function .onInit
   ${GetOptions} $R0 "/ACCEPT" $0
   ${IfNot} ${Errors}
     StrCpy $Agreed 1
+    StrCpy $AgreedNow 1
   ${EndIf}
   StrCpy $WantShortcut 1
   ${If} $Updating == 1
@@ -1098,6 +1131,7 @@ Function un.DonePage
 FunctionEnd
 
 Section "Uninstall"
+  SetAutoClose true
   SetDetailsPrint textonly
   DetailPrint "$W_Closing"
   SetDetailsPrint none
@@ -1118,7 +1152,8 @@ Section "Uninstall"
     again:
   ${Loop}
   DetailPrint "$W_Removing"
-  RMDir /r "$INSTDIR.cu"
+  StrCpy $0 "$INSTDIR.cu"
+  Call un.DeleteFolder
   RMDir /r "$LOCALAPPDATA\vn.eveone.evebrain" ; what the window keeps for itself: caches
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$DESKTOP\${NAME}.lnk"
@@ -1130,5 +1165,6 @@ Section "Uninstall"
   DeleteRegValue HKCU "${KEY}" "Program"
   DeleteRegValue HKCU "${KEY}" "Version"
   DeleteRegValue HKCU "${KEY}" "Terms"
+  DeleteRegValue HKCU "${KEY}" "TermsAgreed"
   ClearErrors
 SectionEnd

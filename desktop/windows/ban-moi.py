@@ -35,10 +35,8 @@ def describe(setup: Path, version: str, installed: int, changelog: str) -> bytes
 
     dates = dict(HEAD.findall(changelog))
     names = list(dates)
-    if version in names:
-        names = names[names.index(version) :]
-    else:  # not released: a trial build
-        names = [version, *names]
+    # A trial build is not in the list yet.
+    names = names[names.index(version) :] if version in names else [version, *names]
     releases = [
         {
             "version": name,

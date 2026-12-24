@@ -106,7 +106,8 @@ Check "Vietnamese comes first" ($null -ne (Find-Part $window "Tôi đã đọc v
 Check "no tick, no way on" (-not (Find-Part $window "Tiếp tục").Current.IsEnabled)
 $terms = (Get-Fields $window | Select-Object -First 1)
 $text = Read-Field $terms
-Check "all the terms are there ($($text.Length) letters)" ($text.StartsWith("ĐIỀU KHOẢN SỬ DỤNG") -and $text.TrimEnd().EndsWith("bản tiếng Anh dùng để tham khảo."))
+$whole = [IO.File]::ReadAllText("$PSScriptRoot/../bo-cai/dieu-khoan.vi.txt").Replace("`r", "").Replace("`n", "`r`n")
+Check "all the terms are there ($($text.Length) letters)" ($text -ceq $whole)
 Press $window "English"
 Save-Window $window "bo-cai-1-en"
 Check "English at once" ($null -ne (Find-Part $window "I have read and agree*") -and $null -ne (Find-Part $window "Next"))
@@ -143,6 +144,8 @@ Press $window "Hoàn tất"
 Check "the setup ends" ($setup.WaitForExit(10000) -and $setup.ExitCode -eq 0)
 Check "the program runs from its folder" ($null -ne (Wait-For { Get-Process EveBrain -ErrorAction SilentlyContinue | Where-Object Path -eq "$program\EveBrain.exe" } 10))
 Check "both folders are written down" ((Read-Key "Software\EveBrain" "Program") -eq $program -and (Read-Key "Software\EveBrain" "Data") -eq $data)
+$agreed = Read-Key "Software\EveBrain" "TermsAgreed"
+Check "when the terms were agreed to: $agreed" ([Math]::Abs(([DateTimeOffset]::UtcNow - [DateTimeOffset]$agreed).TotalSeconds) -lt 60)
 $entry = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EveBrain"
 "  Installed apps: $($entry.DisplayName) | $($entry.DisplayVersion) | $($entry.Publisher) | $($entry.Contact) | $($entry.URLInfoAbout) | $($entry.EstimatedSize) KB"
 Check "a name with accents was unpacked" (Test-Path "$program\python\Lib\thư mục có dấu\tệp 0.1.33.txt")
@@ -162,6 +165,7 @@ Check "files of the old version are gone" (-not (Test-Path "$program\python\Lib\
 Check "nothing is left beside it" (@(Get-ChildItem (Split-Path $program)).Count -eq 1)
 Check "the data is untouched" ((Get-Content "$data\data\core.db") -eq "du lieu" -and (Read-Key "Software\EveBrain" "Data") -eq $data)
 Check "it still starts with Windows" ((Read-Key "Software\Microsoft\Windows\CurrentVersion\Run" "EveBrain") -eq "`"$program\EveBrain.exe`" --tray")
+Check "agreed to once: the time stays" ((Read-Key "Software\EveBrain" "TermsAgreed") -eq $agreed)
 Check "one entry in Installed apps" ((Read-Key "Software\Microsoft\Windows\CurrentVersion\Uninstall\EveBrain" "DisplayVersion") -eq "0.1.34")
 
 "== An update that cannot be done: one file stays open"
@@ -175,7 +179,8 @@ Check "it is whole, with nothing beside it" ((Get-Content "$program\ban.txt") -e
 Start-Process "$program\EveBrain.exe" "--quit" -Wait; Start-Sleep 3
 Rename-Item $program "EveBrain.cu"
 Check "code 0" ((Run-Setup $two "/S /UPDATE /TRAY") -eq 0)
-Check "the program is back" ((Test-Path "$program\EveBrain.exe") -and @(Get-ChildItem (Split-Path $program)).Count -eq 1)
+Check "the program is back" (Test-Path "$program\EveBrain.exe")
+Check "nothing is left beside it" (@(Get-ChildItem (Split-Path $program)).Count -eq 1)
 
 "== New terms are shown before an update"
 $setup = Start-Process $three "/S /UPDATE" -PassThru
@@ -211,6 +216,14 @@ Check "the program is gone" (-not (Test-Path $program) -and -not (Test-Path "$pr
 Check "the data is still there" ((Get-Content "$data\data\core.db") -eq "du lieu")
 Check "nothing is left in Windows" (-not (Test-Path "HKCU:\Software\Classes\evebrain") -and -not (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EveBrain") -and -not (Read-Key "Software\Microsoft\Windows\CurrentVersion\Run" "EveBrain") -and -not (Test-Path "$([Environment]::GetFolderPath('Programs'))\EveBrain.lnk") -and -not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\EveBrain.lnk"))
 Check "no program runs" (-not (Get-Process EveBrain -ErrorAction SilentlyContinue))
+
+"== The data folder was moved by hand"
+Move-Item $data "C:\Thu\chỗ mới"
+Check "code 0" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\chỗ mới /D=$program") -eq 0)
+Check "the setup takes the folder with the data" ((Read-Key "Software\EveBrain" "Data") -eq "C:\Thu\chỗ mới")
+Start-Process "$program\Uninstall.exe" "/S" -Wait
+Check "removed" ($null -ne (Wait-For { -not (Test-Path $program) -and -not (Test-Path "$program.cu") } 40))
+$data = "C:\Thu\chỗ mới"
 
 "== Everything in the usual places, without a window"
 Check "code 0" ((Run-Setup $one "/S /ACCEPT") -eq 0)
