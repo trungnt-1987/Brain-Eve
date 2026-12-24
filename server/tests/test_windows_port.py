@@ -250,7 +250,30 @@ def test_the_guard_never_asks_a_server_and_knows_windows_places(
     ):
         assert guard.check_arguments({"x": address}), address
     assert guard.check_arguments({"x": (home / "work" / "a b.md").as_uri()}) is None
-    for text in ("File: báo cáo 50%\nxem thêm C:\\Users\\lan\\a.txt", "file: a/b?"):
+    data = (home / "data" / "core.db").as_posix().lstrip("/")
+    for address in (
+        f"\u00a0file:///{data}",
+        f"view-source:file:///{data}",
+        f"file:{data}",
+        f"file:////{data}",
+        "file:///x/C:/Users/An/Eve%20Brain/a",
+        "file:///xC:/Users/An/a",
+        "file:x/C:/a",
+        "file:xC:Users/An/Eve Brain/data/core.db",
+        "file:///C:Users/An/a",
+        "file:///C%7C/Users/An/a",
+        "file://\\evil/share/a",
+        "file: C:/Users/An Ngo/x/../Eve%20Brain/keys/master.key",
+        "File:\u00a0xem C%7C/Users/lan/.codex/x#a:b",
+    ):
+        assert guard.check_arguments({"x": address}), address
+    for text in ("file:///C:/Users/An/b%C3%A1o%20c%C3%A1o.md", "file:src/app.py lang:py"):
+        assert guard.check_arguments({"x": text}) is None, text
+    for text in (
+        "File: báo cáo 50%\nxem thêm C:\\Users\\lan\\a.txt",
+        "file: a/b?",
+        "File: tên: a/b",
+    ):
         assert guard.check_arguments({"x": text}) is None, text
     for text in ("Hẹn 9:30, xem a/b", "Q: hỏi gì/ở đâu", r"dòng 1\n dòng 2", "đọc kỹ .env là gì"):
         assert guard.check_arguments({"x": text}) is None, text
@@ -271,6 +294,19 @@ def test_the_guard_never_asks_a_server_and_knows_windows_places(
         "file:///data/eve/co%72e.db#x",
         "file:\\\\\\data\\eve\\core.db",
         "file://localhost/data/eve/core.db",
+        "file://127.0.0.1/data/eve/core.db",
+        "file://\uff4cocalhost/data/eve/core.db",
+        "file:data/eve/core.db",
+        "file: x/../data/eve/core.db",
+        "file: /%2e%2e/data/eve/core.db",
+        "file: %23x/../data/eve/core.db",
+        "view-source:file:///data/eve/core.db",
+        "\u00a0file:///data/eve/core.db",
+        "\u3000file:///data/eve/core.db",
+        "\ufefffile:///data/eve/core.db",
+        "file:///home/u/master.key\u00a0",
+        "file:///home/u/.env\u3000",
+        "file:///" + "a/" * 5000,
     ],
 )
 def test_the_guard_reads_file_addresses_like_a_browser_does(address: str) -> None:
@@ -278,4 +314,25 @@ def test_the_guard_reads_file_addresses_like_a_browser_does(address: str) -> Non
 
     guard = SecretGuard([Path("/data/eve")])
     assert guard.check_arguments({"x": address})
-    assert guard.check_arguments({"x": "file:///srv/work/b%C3%A1o%20c%C3%A1o.md"}) is None
+
+
+def test_the_guard_leaves_sentences_alone_and_stays_quick(tmp_path: Path) -> None:
+    from eve.mcp.guard import SecretGuard
+
+    guard = SecretGuard([tmp_path / "data"])
+    for text in (
+        "file:///srv/work/b%C3%A1o%20c%C3%A1o.md",
+        "file:src/app.py lang:python",
+        "File: hướng dẫn cấu hình .env",
+        "File: chìa khoá server.pem",
+        "file: ./Dockerfile\nservices:\n  a: b",
+        "File: ../src/app.py\nclass A: ...",
+        "File: https://a.b/x/../y",
+        "File: https://a.b/c%2520d",
+        "~50 người",
+        "Ghi chú, file: a/b",
+    ):
+        assert guard.check_arguments({"x": text}) is None, text
+    began = time.monotonic()
+    guard.check_arguments({"x": "file:" + "/a" * 40_000, "y": "File: a/b " * 60_000})
+    assert time.monotonic() - began < 1

@@ -15,7 +15,8 @@ const PIN = '739204';
 const PASSWORD = 'troi xanh may trang 27';
 let failed = 0;
 
-const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 30_000 });
+// noDefaults: Playwright would take the downloads for itself and keep the page "in front".
+const browser = await chromium.connectOverCDP('http://127.0.0.1:9222', { timeout: 30_000, noDefaults: true });
 const page = browser.contexts()[0].pages()[0];
 page.setDefaultTimeout(15_000);
 const errors = [];
@@ -72,7 +73,7 @@ public static class Eve {
       var title = new StringBuilder(200); GetWindowText(h, title, 200);
       var kind = new StringBuilder(200); GetClassName(h, kind, 200);
       if (pid == eve || title.ToString().Contains("Eve Brain")) All.Add(pid + " [" + kind + "] '" + title + "' " + State(h));
-      if (pid == eve && title.ToString() == "Eve Brain") found = h;
+      if (pid == eve && kind.ToString() == "Tauri Window" && title.ToString() == "Eve Brain") found = h; // the last one: a file opens in front of it
       return true;
     }, IntPtr.Zero);
     return found;
@@ -147,7 +148,7 @@ if (part === 'first') {
   await check('nút Phóng to rồi Khôi phục', async () => {
     const before = placed();
     await page.locator('.dk-buttons button').nth(1).click();
-    await until(() => placed() === 'maximized');
+    await until(() => placed() === 'maximized', 15_000, 'the large window');
     await page.locator('.dk-buttons button').nth(1).click();
     await until(() => placed() === 'normal');
     return before;
@@ -220,8 +221,8 @@ if (part === 'first') {
     const at = encodeURIComponent(await upload('báo cáo thử.txt', Buffer.from('Xin chào').toString('base64')));
     await openWindow(`/api/files/raw?path=${at}&download=true`);
     const saved = path.join(process.env.USERPROFILE, 'Downloads', 'báo cáo thử.txt');
-    await until(() => existsSync(saved) && readFileSync(saved, 'utf8') === 'Xin chào');
-    await until(() => pages().length === before);
+    await until(() => existsSync(saved) && readFileSync(saved, 'utf8') === 'Xin chào', 15_000, 'the file');
+    await until(() => pages().length === before, 15_000, 'the empty window to close');
     await page.locator('.topbar').waitFor();
     return saved;
   });

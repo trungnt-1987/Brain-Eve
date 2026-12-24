@@ -334,7 +334,7 @@ def restore_latest(settings: Settings, home: Path) -> str:
         try:
             if _known(data / "core" / "core.db", data / "brains") and _opens(settings, staged):
                 return item.path.name
-        except sqlite3.DatabaseError as exc:  # damaged already when it was saved
+        except (sqlite3.DatabaseError, ValueError) as exc:  # damaged already when it was saved
             problem = exc
         restore.unstage(settings)
     raise CannotStartError("no_backup") from problem
@@ -463,6 +463,8 @@ def run(args: Namespace) -> int:
                     await asyncio.sleep(SERVER_LOOK_S)
                     counter = (counter + step) % 864_000
                 desktop.ending()
+                for info in core.brains.infos():
+                    core.brains.get(info.id).jobs.hub.end()
 
         application, state = build_app(settings)
     core = state.core

@@ -451,7 +451,7 @@ def _end_sessions(db: Path) -> None:
     try:
         with contextlib.closing(sqlite3.connect(db)) as conn, conn:
             conn.execute("DELETE FROM auth_sessions")
-    except sqlite3.Error:
+    except (sqlite3.Error, ValueError):  # ValueError: a damaged name that is not UTF-8
         logger.exception("restore: could not end the restored sessions")
 
 

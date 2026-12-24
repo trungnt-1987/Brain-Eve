@@ -962,11 +962,13 @@ async def inbox_events(
     deadline = loop.time() + max_seconds
     async with hub.subscribe() as queue:
         yield _sse("ready", {"unread": unread})
-        while (remaining := deadline - loop.time()) > 0:
+        while (remaining := deadline - loop.time()) > 0 and not hub.ending:
             try:
                 item = await asyncio.wait_for(queue.get(), timeout=min(ping_seconds, remaining))
             except TimeoutError:
                 item = None
+            if hub.ending:
+                break
             if alive is not None and not await asyncio.to_thread(alive):
                 break
             yield (

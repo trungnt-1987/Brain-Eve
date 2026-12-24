@@ -132,8 +132,12 @@ class InboxHub:
 
     def __init__(self, queue_size: int = 100) -> None:
         self._queue_size = queue_size
-        self._subscribers: set[tuple[asyncio.AbstractEventLoop, asyncio.Queue[InboxView]]] = set()
+        self._subscribers: set[
+            tuple[asyncio.AbstractEventLoop, asyncio.Queue[InboxView | None]]
+        ] = set()
         self._lock = threading.Lock()
+        #: The server stops: open streams say goodbye now, or it would wait for them.
+        self.ending = False
 
     @property
     def subscriber_count(self) -> int:
@@ -141,9 +145,9 @@ class InboxHub:
         return len(self._subscribers)
 
     @contextlib.asynccontextmanager
-    async def subscribe(self) -> AsyncIterator[asyncio.Queue[InboxView]]:
+    async def subscribe(self) -> AsyncIterator[asyncio.Queue[InboxView | None]]:
         """Register a queue on the running loop; removed when the block exits."""
-        entry = (asyncio.get_running_loop(), asyncio.Queue[InboxView](self._queue_size))
+        entry = (asyncio.get_running_loop(), asyncio.Queue[InboxView | None](self._queue_size))
         with self._lock:
             self._subscribers.add(entry)
         try:
@@ -151,6 +155,14 @@ class InboxHub:
         finally:
             with self._lock:
                 self._subscribers.discard(entry)
+
+    def end(self) -> None:
+        self.ending = True
+        with self._lock:
+            targets = list(self._subscribers)
+        for loop, queue in targets:
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(_offer, queue, None)
 
     def publish(self, item: InboxView) -> None:
         """Thread-safe. A slow client loses events rather than blocking Eve."""
@@ -161,7 +173,7 @@ class InboxHub:
                 loop.call_soon_threadsafe(_offer, queue, item)
 
 
-def _offer(queue: asyncio.Queue[InboxView], item: InboxView) -> None:
+def _offer(queue: asyncio.Queue[InboxView | None], item: InboxView | None) -> None:
     with contextlib.suppress(asyncio.QueueFull):
         queue.put_nowait(item)
 
