@@ -346,6 +346,8 @@ class TurnResult:
     refused: list[str] = field(default_factory=list)
     #: A tool that writes ran: the turn is never asked a second time.
     wrote: bool = False
+    #: Whose messages the turn answers (a comma between two people).
+    people: str = ""
     #: At least the first part reached the customer.
     sent: bool = False
     #: The private message the bot wants to send to a commenter.
@@ -1567,6 +1569,7 @@ class ChatbotRuntime:
             bot, items, history if item.chat_type == "private" else [], seen, sight
         )
         result = TurnResult("answer", docs=sorted({p.path for p in passages}))
+        result.people = ",".join(dict.fromkeys(i.sender_id for i in items if i.sender_id))
         try:
             if not steps:
                 steps = await asyncio.to_thread(self.providers.route, pin=pin, model=model)
@@ -1616,6 +1619,9 @@ class ChatbotRuntime:
         item = items[-1]
         now = utcnow()
         group = item.chat_type == "group"
+        sent = {m.msg_id: m.at for m in history if m.msg_id}
+        # The owner may press "Nhờ A.I." long after the message: its time counts, not now.
+        asked_at = sent.get(item.msg_id, now)
         batch = {i.msg_id for i in items if i.msg_id}
         # Asked of the database, not of ``history``: twenty lines may be a minute in a group.
         theirs = self.store.sent_files(
@@ -1623,13 +1629,20 @@ class ChatbotRuntime:
             item.account_id,
             item.chat_id,
             SHAPES,
-            now - (GROUP_LOOK_BACK if group else LOOK_BACK),
+            asked_at - GROUP_LOOK_BACK if group else now - LOOK_BACK,
             # Only the caller's own pictures, never somebody else's in the group.
             sender_id=item.sender_id if group else "",
         )
         recent = {m.msg_id for m in theirs}
         current = [
-            Asked(i.msg_id, i.kind, i.sender_id, i.sender_name, self._words(i.text, i.kind))
+            Asked(
+                i.msg_id,
+                i.kind,
+                i.sender_id,
+                i.sender_name,
+                self._words(i.text, i.kind),
+                old=now - sent.get(i.msg_id, now) > LOOK_BACK,
+            )
             for i in items
             if i.msg_id
             and i.kind in SHAPES
@@ -1830,7 +1843,7 @@ class ChatbotRuntime:
                     call.arguments,
                     actor=f"chatbot:{bot.slug}",
                     account_id=item.account_id,
-                    sender_id=item.sender_id,
+                    sender_id=result.people or item.sender_id,
                 )
                 result.wrote = True
                 return text, "ok"

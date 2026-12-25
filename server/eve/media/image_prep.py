@@ -30,7 +30,8 @@ MAX_PIXELS = 60_000_000
 #: A stranger's picture (a chatbot's customer): a tiny PNG of 60 million pixels would take
 #: 800 MB to open. 20 million is a 5K screen; a JPEG is opened at a reduced size instead.
 STRANGER_MAX_PIXELS = 20_000_000
-_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp", "GIF": "png"}
+#: MPO: the JPEG with a second picture behind it that some phones write.
+_FORMATS = {"JPEG": "jpg", "MPO": "jpg", "PNG": "png", "WEBP": "webp", "GIF": "png"}
 
 
 class ImagePrepError(Exception):
@@ -89,14 +90,14 @@ def convert(source: Path, out_base: Path, *, stranger: bool = False) -> Prepared
         fmt = str(probe.format or "")
         width, height = probe.size
         # Pillow only warns between one and two times its own limit: refuse by size first.
-        limit = STRANGER_MAX_PIXELS if stranger and fmt != "JPEG" else MAX_PIXELS
+        limit = STRANGER_MAX_PIXELS if stranger and fmt not in ("JPEG", "MPO") else MAX_PIXELS
         if width * height > limit:
             raise ImagePrepError("too_large")
         probe.verify()
     if fmt not in _FORMATS:
         raise ImagePrepError("unsupported_type")
     with Image.open(source) as opened:
-        if stranger and fmt == "JPEG":
+        if stranger and fmt in ("JPEG", "MPO"):
             opened.draft("RGB", (MAX_SIDE, MAX_SIDE))
         opened.seek(0)  # an animated GIF or WebP keeps its first frame
         image = ImageOps.exif_transpose(opened)

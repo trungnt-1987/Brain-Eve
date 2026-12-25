@@ -62,10 +62,10 @@ def open_stranger(data: bytes) -> tuple[PreparedImage, bytes]:
             if made.ext not in MIME:
                 raise ValueError(made.ext)
             clean = out.with_suffix(f".{made.ext}")
-            if clean.is_symlink() or clean.stat().st_size > MAX_BYTES:
+            if clean.is_symlink() or not clean.is_file() or clean.stat().st_size > MAX_BYTES:
                 raise ValueError("size")
             return PreparedImage(**{**said, "mime": MIME[made.ext]}), clean.read_bytes()
-        except (ValueError, TypeError, AttributeError, OSError):
+        except (ValueError, TypeError, AttributeError, OSError, RecursionError):
             raise ImagePrepError("unreadable") from None
 
 

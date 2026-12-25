@@ -126,13 +126,13 @@ Từ v0.1.32, bot xem được ảnh, xem được video ngắn và nghe đượ
 
 - **Chat riêng:** ảnh gửi lúc bot chưa trả lời (bot tắt, ngoài giờ trực, bạn đang tiếp quản) được xem cùng câu hỏi sau,
   trong 24 giờ. Khách hỏi tiếp trong 10 phút hoặc nhắc tới "ảnh", "video" trong 24 giờ thì bot xem lại đúng ảnh đó.
-- **Trong nhóm:** bot chỉ xem ảnh, video của **chính người gọi bot**, gửi trong 3 phút trước đó. Không xem ảnh của người khác,
+- **Trong nhóm:** bot chỉ xem ảnh, video của **chính người gọi bot**, gửi trong 3 phút trước câu hỏi. Không xem ảnh của người khác,
   không nhắc lại nội dung ảnh của người khác.
 - **Model của bot không xem được ảnh:** Eve nhờ Model khác đã kết nối đọc ảnh thành chữ. Không có Model nào xem
   được thì bot nói thật là chưa xem được, nhờ khách mô tả; bot được dặn không đoán.
 - **Video có tiếng nhưng chưa có Model nào nghe được:** bot trả lời theo hình và nói rõ là chưa nghe được phần tiếng.
 - Máy chủ mở lần lượt từng video. Nhiều khách cùng gửi video thì bot trả lời chậm hơn, có thể báo chưa xem kịp rồi nhờ
-  gửi lại; tin chữ, ảnh, tin thoại không bị ảnh hưởng.
+  gửi lại; tin chữ không bị ảnh hưởng. Ảnh, tin thoại có hàng đợi riêng nên ít khi phải chờ.
 - Tệp tối đa 25 MB (Telegram 20 MB). Ảnh PNG, WebP, GIF tối đa 20 triệu điểm ảnh, JPEG tối đa 60 triệu. Một người gửi
   tối đa 60 tệp một giờ. Quá mức thì bot nói rõ là chưa xem được.
 - Ảnh trong **bình luận công khai** không được tải về.

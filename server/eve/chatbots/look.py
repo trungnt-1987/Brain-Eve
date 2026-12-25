@@ -60,9 +60,11 @@ logger = logging.getLogger("eve.chatbots.look")
 #: Files of strangers wait in lines of their own on the whole server (every Brain): one video,
 #: one voice message and two pictures at a time. A row of heavy videos may keep other videos
 #: waiting, never the rest of Eve.
-_VIDEOS = ThreadPoolExecutor(1, thread_name_prefix="eve-chatbot-video")
-_VOICES = ThreadPoolExecutor(1, thread_name_prefix="eve-chatbot-voice")
-_PICTURES = ThreadPoolExecutor(2, thread_name_prefix="eve-chatbot-picture")
+_LINES = {
+    "video": ThreadPoolExecutor(1, thread_name_prefix="eve-chatbot-video"),
+    "voice": ThreadPoolExecutor(1, thread_name_prefix="eve-chatbot-voice"),
+    "image": ThreadPoolExecutor(2, thread_name_prefix="eve-chatbot-picture"),
+}
 #: How long a turn waits for its file, the files before it included.
 QUEUE_TIMEOUT = 240.0
 
@@ -75,9 +77,9 @@ LOOK_TIMEOUT = 75.0
 #: downloaded).
 FETCHES_PER_HOUR = 60
 GROUP_FETCHES_PER_HOUR = 300
-#: Seconds the server works on one person's files within an hour: files made to be slow stop
-#: early.
-WORK_PER_HOUR = 300.0
+#: Seconds the server works on one person's files of each kind within an hour: files made to be
+#: slow stop early. For pictures and voice messages well below what others wait in line.
+WORK_PER_HOUR = {"video": 300.0, "voice": 100.0, "image": 100.0}
 #: How long a Model that refused pictures is not shown any.
 BLIND_SECONDS = 3600.0
 TOLD_MAX = 6000
@@ -146,6 +148,8 @@ class Asked:
     sender_name: str = ""
     #: What the customer wrote with it (no channel placeholder).
     text: str = ""
+    #: Sent more than 24 hours ago: its files are gone by rule.
+    old: bool = False
 
 
 @dataclass
@@ -201,12 +205,11 @@ class MediaDesk:
         #: Speech to text: MP3 bytes to words; None: no Model here can listen.
         self.hear: Callable[[bytes], Awaitable[str]] | None = None
         self._work: dict[Path, asyncio.Task[None]] = {}
-        #: Files downloaded and opened at once (so few are in memory); slow voice messages and
-        #: videos never hold up pictures.
-        self._slots: dict[bool, asyncio.Semaphore] = {}
+        #: Files of each kind downloaded and opened at once (so few are in memory).
+        self._slots: dict[str, asyncio.Semaphore] = {}
         self._recent: dict[str, list[float]] = {}
         #: When and how long the server worked on each person's files.
-        self._worked: dict[str, list[tuple[float, float]]] = {}
+        self._worked: dict[tuple[str, str], list[tuple[float, float]]] = {}
         #: One look at a time for a person in a chat: a second question waits and finds what the
         #: first read.
         self._looking: weakref.WeakValueDictionary[tuple[str, str, str], asyncio.Lock] = (
@@ -231,15 +234,15 @@ class MediaDesk:
                 del self._recent[old]
         return full
 
-    async def _work_on[T](self, who: str, pool: ThreadPoolExecutor, work: Callable[[], T]) -> T:
+    async def _work_on[T](self, who: str, shape: str, work: Callable[[], T]) -> T:
         """Open a file of ``who`` when its turn comes, within what one person may use."""
         now = time.monotonic()
         if len(self._worked) > 2000:
             for old in [k for k, v in self._worked.items() if not v or now - v[-1][0] > 3600]:
                 del self._worked[old]
-        spent = self._worked.setdefault(who, [])
+        spent = self._worked.setdefault((who, shape), [])
         spent[:] = [(at, took) for at, took in spent if now - at < 3600]
-        if sum(took for _, took in spent) > WORK_PER_HOUR:
+        if sum(took for _, took in spent) > WORK_PER_HOUR[shape]:
             raise MediaReadError("too_many")
 
         def timed() -> T:
@@ -249,7 +252,7 @@ class MediaDesk:
             finally:
                 spent.append((began, time.monotonic() - began))
 
-        return await _in_turn(pool, timed)
+        return await _in_turn(_LINES[shape], timed)
 
     async def arrived(
         self,
@@ -270,19 +273,21 @@ class MediaDesk:
             return
         if chat_type == "group" and all(f.shape != "image" for f in record.files):
             return  # fetched when the bot is asked, or the owner opens it
-        if self._too_many(record.who, chat_key(account.id, chat_id), len(record.files)):
-            for file in record.files:
-                file.state, file.why = "failed", "too_many"
-            await asyncio.to_thread(self.store.save, record)
-            return
-        self._start(account, chat_id, msg_id, record)
+        await self._start(account, chat_id, msg_id, record)
 
-    def _start(
+    async def _start(
         self, account: AccountView, chat_id: str, msg_id: str, record: MediaRecord
-    ) -> asyncio.Task[None]:
+    ) -> asyncio.Task[None] | None:
+        """Begin the download; None when this person or group sent too many files."""
         running = self._work.get(record.folder)
         if running is not None and not running.done():
             return running
+        waiting = [f for f in record.files if f.state == "pending"]
+        if self._too_many(record.who, chat_key(account.id, chat_id), len(waiting)):
+            for file in waiting:
+                file.state, file.why = "failed", "too_many"
+            await asyncio.to_thread(self.store.save, record)
+            return None
         task = asyncio.ensure_future(self._fetch(account, chat_id, msg_id, record))
         self._work[record.folder] = task
         task.add_done_callback(lambda _t: self._work.pop(record.folder, None))
@@ -298,8 +303,8 @@ class MediaDesk:
             try:
                 if not hasattr(channel, "fetch"):
                     raise MediaFetchError("unavailable")
-                quick = file.shape == "image"
-                async with self._slots.setdefault(quick, asyncio.Semaphore(3 if quick else 2)):
+                most = 3 if file.shape == "image" else 2
+                async with self._slots.setdefault(file.shape, asyncio.Semaphore(most)):
                     data = await asyncio.wait_for(
                         channel.fetch(account, chat_id, msg_id, Attachment(file.shape, file.ref)),
                         FETCH_TIMEOUT,
@@ -333,10 +338,10 @@ class MediaDesk:
     async def _keep(self, record: MediaRecord, index: int, file: MediaFile, data: bytes) -> None:
         """Check the bytes and keep them in a form every screen and Model reads."""
         if file.shape == "image":
-            done, body = await self._work_on(record.who, _PICTURES, lambda: open_stranger(data))
+            done, body = await self._work_on(record.who, "image", lambda: open_stranger(data))
             name, mime = f"{index}.{done.ext}", done.mime
         elif file.shape == "voice":
-            sound = await self._work_on(record.who, _VOICES, lambda: read_voice(self.program, data))
+            sound = await self._work_on(record.who, "voice", lambda: read_voice(self.program, data))
             name, mime, body = f"{index}.mp3", "audio/mpeg", sound
         elif data[4:8] == b"ftyp":
             name, mime, body = f"{index}.mp4", "video/mp4", data
@@ -355,7 +360,7 @@ class MediaDesk:
             return None
         running = self._work.get(record.folder)
         if running is None and any(f.state == "pending" for f in record.files):
-            running = self._start(account, chat_id, msg_id, record)
+            running = await self._start(account, chat_id, msg_id, record)
         if running is not None:
             await asyncio.wait({running}, timeout=QUEUE_TIMEOUT)
             record = await asyncio.to_thread(self.store.load, account.id, chat_id, msg_id)
@@ -402,7 +407,7 @@ class MediaDesk:
                 await self._read(record, item)
             except MediaReadError as exc:
                 item.why = exc.code if exc.code in REASONS else "unreadable"
-                if file.shape == "video" and item.why != "busy":
+                if file.shape == "video" and item.why not in ("busy", "too_many"):
                     file.why = item.why  # never tried again: it would be as slow as now
                     await asyncio.to_thread(self.store.save, record)
             except OSError:
@@ -412,7 +417,7 @@ class MediaDesk:
     async def _read(self, record: MediaRecord, item: _Open) -> None:
         file = item.file
         if file.shape == "video" and not file.done:
-            await self._work_on(record.who, _VIDEOS, lambda: self._watch(record, file))
+            await self._work_on(record.who, "video", lambda: self._watch(record, file))
             file.done = True
             await asyncio.to_thread(self.store.save, record)
         sound = file.name if file.shape == "voice" else file.sound
@@ -512,7 +517,11 @@ class MediaDesk:
             if record is not None:
                 opened += await self._open(record, asked, video)
             elif asked.kind in SHAPES:
-                opened.append(_Open(asked, MediaFile(SHAPES[asked.kind]), why="missing"))
+                opened.append(
+                    _Open(
+                        asked, MediaFile(SHAPES[asked.kind]), why="gone" if asked.old else "missing"
+                    )
+                )
         if not opened:
             return Sight()
         known = await asyncio.to_thread(
@@ -521,7 +530,7 @@ class MediaDesk:
         pictures = [o for o in opened if o.file.shape == "image" and o.images and not o.why]
         videos = [o for o in opened if o.file.shape == "video" and o.images and not o.why]
         voices = [o for o in opened if o.file.shape == "voice" and not o.why]
-        shown, left_out = pictures[-MAX_PICTURES:], len(pictures) - MAX_PICTURES
+        shown, before = pictures[-MAX_PICTURES:], pictures[:-MAX_PICTURES]
         #: What could not be opened comes first: a page of text after it is what gets cut.
         first: list[str] = []
         lines: list[str] = []
@@ -602,8 +611,10 @@ class MediaDesk:
             parts += [_part(b) for o in shown for b in o.images]
             unseen = unseen or not whole
             lines.append(f"{count} ảnh" + (f", nội dung đọc được:\n{text}" if text else "."))
-            if left_out > 0:
+            if left_out := sum(1 for o in before if o.key not in known):
                 first.append(f"Khách gửi thêm {left_out} ảnh cũ hơn, bạn chưa xem các ảnh đó.")
+            if read := dict.fromkeys(known[o.key] for o in reversed(before) if o.key in known):
+                lines.append("Ảnh cũ hơn nữa, nội dung đã đọc:\n" + "\n".join(read))
         for item in videos:
             sheets = item.images[:MAX_SHEETS]
             item.images = sheets

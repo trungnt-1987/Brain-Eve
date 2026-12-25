@@ -480,16 +480,21 @@ def write_note(
     if not title or not body:
         return "Cần tiêu đề và nội dung."
     stamp = utcnow().strftime("%Y-%m-%d-%H%M%S")
-    path = f"{folder}/{NOTES_DIR}/{stamp}-{slugify(title)[:40]}.md"
+    name = path = f"{folder}/{NOTES_DIR}/{stamp}-{slugify(title)[:40]}"
+    number = 1
+    while (brain.root / f"{path}.md").exists():  # two customers in the same second
+        number += 1
+        path = f"{name}-{number}"
+    path += ".md"
     brain.write(
         path,
         body + "\n",
         {
             "title": title,
             "chat": chat_id[:128],
-            # Whose words these are, so that erasing that person finds the note.
+            # Whose words these are (a comma between two people): erasing one finds the note.
             "account": account_id,
-            "sender": sender_id[:128],
+            "sender": sender_id[:2000],
             "untrusted": True,
             "created_by": actor,
         },
@@ -544,7 +549,7 @@ def forget_bot_notes(brain: BrainStore, account_id: str, sender_id: str, *, acto
         rel = path.relative_to(brain.root).as_posix()
         try:
             meta = brain.read(rel).frontmatter
-            theirs = who in (str(meta.get("chat", "")), str(meta.get("sender", "")))
+            theirs = who in (str(meta.get("chat", "")), *str(meta.get("sender", "")).split(","))
             if theirs and str(meta.get("account") or account_id) == account_id:
                 brain.delete(rel, actor=actor)
                 gone += 1

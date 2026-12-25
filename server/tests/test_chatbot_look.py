@@ -959,13 +959,12 @@ def test_one_member_does_not_use_up_the_limit_of_another(
 def test_a_person_uses_only_so_much_of_the_servers_time(brain: AppState) -> None:
     desk = brain.chatbots.runtime.desk
     assert desk is not None
-    line = ThreadPoolExecutor(1)
-    asyncio.run(desk._work_on("lan", line, lambda: None))
-    desk._worked["lan"].append((time.monotonic(), look.WORK_PER_HOUR + 1))
+    asyncio.run(desk._work_on("lan", "voice", lambda: None))
+    desk._worked["lan", "voice"].append((time.monotonic(), look.WORK_PER_HOUR["voice"] + 1))
     with pytest.raises(MediaReadError, match="too_many"):
-        asyncio.run(desk._work_on("lan", line, lambda: None))
-    asyncio.run(desk._work_on("hoa", line, lambda: None))
-    line.shutdown()
+        asyncio.run(desk._work_on("lan", "voice", lambda: None))
+    asyncio.run(desk._work_on("lan", "image", lambda: None))
+    asyncio.run(desk._work_on("hoa", "voice", lambda: None))
 
 
 def test_a_strangers_picture_is_opened_in_a_process_with_limits(
@@ -1023,3 +1022,75 @@ def test_the_owner_can_change_what_was_read(brain: AppState) -> None:
     assert "đã sửa" in notes(brain)[0].read_text("utf-8")
     brain.brain.delete(rel, actor="t")
     assert notes(brain) == []
+
+
+@pytest.mark.parametrize("words", ["", "@bot ba màn hình này lỗi gì"])
+def test_the_owner_may_ask_long_after_the_message(brain: AppState, words: str) -> None:
+    model = Seeing()
+    bot, account, sender = shop(brain, model, audience="all", risk_ack=True)
+    for number in range(3):
+        sender.blobs[f"p{number}"] = jpeg()
+        receive(
+            brain, incoming(bot, account, **photo(f"p{number}", msg_id=str(number)), **GROUP, **LAN)
+        )
+    if words:
+        receive(brain, incoming(bot, account, words, msg_id="9", **GROUP, **LAN))
+    with brain.db.session() as session:
+        for row in session.query(ChatbotMessage):
+            row.at -= timedelta(minutes=30)
+    model.requests.clear()
+    asyncio.run(brain.chatbots.runtime.manual_answer(row_of(brain, "-9"), send=False))
+    assert len(model.answers[-1].messages[-1].images) == 3
+
+
+def test_older_pictures_already_read_keep_their_text(brain: AppState) -> None:
+    class Counting(Seeing):
+        async def _stream(self, request: Any) -> Any:
+            self.said = f"MH-{len(self.looks) + 1}"
+            async for event in super()._stream(request):
+                yield event
+
+    model = Counting()
+    bot, account, sender = shop(brain, model)
+    receive(brain, incoming(bot, account, "chào", msg_id="0"))
+    brain.chatbots.store.set_mode(row_of(brain), "draft")
+    for number in range(6):
+        sender.blobs[f"p{number}"] = jpeg()
+        receive(brain, incoming(bot, account, **photo(f"p{number}", msg_id=str(number + 1))))
+    receive(brain, incoming(bot, account, "ảnh đầu tiên lỗi gì", msg_id="30"))
+    assert "MH-1" in answer(model)
+    assert "chưa xem" not in answer(model)
+
+
+def test_videos_of_a_group_count_when_they_are_fetched(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(look, "FETCHES_PER_HOUR", 2)
+    bot, account, sender = shop(brain, Seeing(), audience="all", risk_ack=True)
+    for number in range(4):
+        receive(brain, incoming(bot, account, **video(str(number)), **GROUP, **LAN))
+    receive(brain, incoming(bot, account, "@bot xem", msg_id="9", mentioned=True, **GROUP, **LAN))
+    assert len(sender.fetched) == 2
+
+
+def test_two_notes_in_the_same_second_are_both_kept(brain: AppState) -> None:
+    for chat, code in (("1", "DON-A"), ("2", "DON-B")):
+        write_note(brain.brain, "chatbot/nhi", chat, {"title": "Đơn", "body": code}, actor="t")
+    left = "\n".join(p.read_text("utf-8") for p in brain.brain.root.rglob("ghi-chep/*.md"))
+    assert "DON-A" in left
+    assert "DON-B" in left
+
+
+def test_a_note_about_two_people_goes_with_either(brain: AppState) -> None:
+    bot, account, _ = shop(brain, Seeing(), level="auto", risk_ack=True)
+    write_note(brain.brain, "chatbot/nhi", "-9", {"title": "x", "body": "HAI-NGUOI"},
+               actor="t", account_id=account, sender_id="1,2")  # fmt: skip
+    brain.chatbots.erase_customer(bot, account, "1", actor="t")
+    assert not list(brain.brain.root.rglob("ghi-chep/*.md"))
+
+
+def test_a_phone_picture_with_a_second_one_inside_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "a.mpo"
+    first, second = (Image.new("RGB", (64, 48), c) for c in ("red", "blue"))
+    first.save(path, format="MPO", save_all=True, append_images=[second])
+    assert stranger.open_stranger(path.read_bytes())[0].ext == "jpg"
