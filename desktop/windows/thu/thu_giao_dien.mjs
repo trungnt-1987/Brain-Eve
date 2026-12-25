@@ -28,6 +28,8 @@ async function attach() {
   page.setDefaultTimeout(15_000);
   page.on('pageerror', (e) => errors.push(e.message));
 }
+// A page that just opened still says its first words ("ready", the language) to the window.
+await new Promise((done) => setTimeout(done, 3000));
 await attach();
 
 async function check(name, run) {
@@ -289,13 +291,14 @@ if (part === 'first') {
       return dialog.accept();
     };
     page.on('dialog', heard);
-    await page.locator('.foot-lang').click();
-    await page.getByRole('button', { name: 'End meeting' }).waitFor();
-    await sleep(1000);
-    await page.locator('.foot-lang').click();
-    await page.getByRole('button', { name: 'Kết thúc họp' }).waitFor();
-    await sleep(1000);
-    page.off('dialog', heard);
+    // Not through Playwright: see attach().
+    const speaks = (text) => page.evaluate((text) => document.body.innerText.includes(text), text);
+    for (const text of ['End meeting', 'Kết thúc họp']) {
+      await page.evaluate(() => document.querySelector('.foot-lang').click());
+      await until(() => speaks(text), 15_000, text);
+      await sleep(1500);
+    }
+    await attach();
     if (questions.length) throw new Error(`the page asked: ${questions}`);
     // Quitting now asks first. "No" (IDNO, 7): Eve stays and the recording goes on.
     const asked = () => ask('[Eve]::Question -ne [IntPtr]::Zero') === 'True';
