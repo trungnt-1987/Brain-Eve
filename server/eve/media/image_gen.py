@@ -32,6 +32,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from eve.chat.attachments import ATTACHMENTS_DIR, safe_vault_file
+from eve.core import hostos
 from eve.core.db import Database
 from eve.core.errors import EveError
 from eve.media.gc import PictureSweeper
@@ -346,5 +347,5 @@ class Painter:
         tmp = target.with_suffix(".tmp")
         tmp.write_bytes(raw)
         tmp.chmod(0o600)
-        tmp.replace(target)
+        hostos.replace(tmp, target)
         return Drawn(image_id, rel, len(raw), aspect, quality)

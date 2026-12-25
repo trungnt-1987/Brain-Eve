@@ -570,7 +570,7 @@ def _run(settings: Settings, layout: _Layout, report: SplitReport, actor: str | 
 
     for side in _sidecars(layout.core):  # of an empty core.db replaced below
         side.unlink(missing_ok=True)
-    os.replace(layout.tmp / "core.db", layout.core)
+    hostos.replace(layout.tmp / "core.db", layout.core)
     _fsync_dir(layout.data)
     report.committed = True
     _finish(settings, layout, brain_id, None if layout.vault_inside else str(layout.vault), report)

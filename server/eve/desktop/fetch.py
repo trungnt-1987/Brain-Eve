@@ -11,13 +11,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
-import os
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
+
+from eve.core import hostos
 
 PIECE = 1 << 20
 
@@ -106,5 +107,5 @@ async def fetch(
     if done > size or seen.hexdigest() != sha256:
         part.unlink(missing_ok=True)
         raise FetchError("damaged")
-    os.replace(part, target)
+    hostos.replace(part, target)
     return target

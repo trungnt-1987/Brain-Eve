@@ -342,7 +342,7 @@ class CloudBackup:
                 json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n"
             )
             os.chmod(tmp, 0o600)
-            os.replace(tmp, self._file)
+            hostos.replace(tmp, self._file)
 
     def _audit(self, action: str, actor: str, ok: bool = True, **details: Any) -> None:
         self.audit.record(action, "success" if ok else "failure", actor=actor, details=details)

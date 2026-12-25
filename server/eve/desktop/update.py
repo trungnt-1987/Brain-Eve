@@ -18,7 +18,6 @@ import asyncio
 import contextlib
 import json
 import logging
-import os
 import shutil
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -28,6 +27,7 @@ from typing import Literal
 import httpx
 
 from eve import __version__
+from eve.core import hostos
 from eve.desktop import signed
 from eve.desktop.fetch import FetchError, ask, digest, fetch
 from eve.desktop.start import UPDATES_FOLDER
@@ -76,7 +76,7 @@ class UpdateFailedError(Exception):
 def _write(path: Path, data: bytes) -> None:
     tmp = path.with_name(f".{path.name}.tmp")
     tmp.write_bytes(data)
-    os.replace(tmp, path)
+    hostos.replace(tmp, path)
 
 
 class WindowsUpdates:

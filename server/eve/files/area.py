@@ -338,7 +338,7 @@ class FileArea:
         """Move a fully received upload into the Brain and commit it."""
         with self.store.lock:
             rel, full = self.upload_target(folder, name)
-            os.replace(tmp, full)
+            hostos.replace(tmp, full)
             os.chmod(full, 0o600)  # nosemgrep  # owner-only, like every vault file
             return Change(rel, self._commit([rel], f"eve: upload {rel} ({actor})"))
 
@@ -364,7 +364,7 @@ class FileArea:
                     "a file or folder with this name already exists", reason="name_exists"
                 )
             before = self._tracked(rel)
-            os.replace(full, target)
+            hostos.replace(full, target)
             after = self._committable(target_rel)
             commit = self._commit(before + after, f"eve: rename {rel} -> {target_rel} ({actor})")
             return Change(target_rel, commit)
@@ -511,7 +511,7 @@ class FileArea:
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)
-            os.replace(tmp, full)
+            hostos.replace(tmp, full)
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise

@@ -261,7 +261,7 @@ def _write_archive(
                 tar.add(source, arcname=arcname, recursive=False)
             raw.flush()
             os.fsync(raw.fileno())
-        os.replace(partial, target)
+        hostos.replace(partial, target)
     except BaseException:
         partial.unlink(missing_ok=True)
         raise

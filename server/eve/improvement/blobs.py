@@ -21,6 +21,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
+from eve.core import hostos
 from eve.core.errors import EveError
 from eve.security.vault import Vault
 
@@ -68,7 +69,7 @@ class Blobs:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.chmod(tmp, 0o600)
-            os.replace(tmp, path)
+            hostos.replace(tmp, path)
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise
@@ -110,7 +111,7 @@ class Blobs:
                     handle.flush()
                     os.fsync(handle.fileno())
                 os.chmod(tmp, 0o600)
-                os.replace(tmp, path)
+                hostos.replace(tmp, path)
             except BaseException:
                 Path(tmp).unlink(missing_ok=True)
                 raise

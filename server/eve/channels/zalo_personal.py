@@ -218,7 +218,7 @@ def write_link(folder: Path, secret: str, webhook_path: str) -> bool:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(body)
         os.chmod(tmp, 0o640)  # whatever the umask
-        os.replace(tmp, folder / LINK_FILE)
+        hostos.replace(tmp, folder / LINK_FILE)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise

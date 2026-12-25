@@ -215,7 +215,7 @@ class AuditWorkspaces:
             tmp.write_text(
                 json.dumps({"provider": provider, "model": model}), encoding="utf-8", newline="\n"
             )
-            os.replace(tmp, self.root / "settings.json")
+            hostos.replace(tmp, self.root / "settings.json")
 
     # ------------------------------------------------------------------ upload
     def create(self, upload: BinaryIO, filename: str) -> tuple[Workspace, list[str]]:
@@ -242,7 +242,7 @@ class AuditWorkspaces:
                 "stamp": time.time_ns(),
             }
             (tmp / "meta.json").write_text(json.dumps(meta), encoding="utf-8", newline="\n")
-            os.replace(tmp, self.root / ws_id)
+            hostos.replace(tmp, self.root / ws_id)
         except BaseException:
             hostos.rmtree(tmp, ignore_errors=True)
             raise

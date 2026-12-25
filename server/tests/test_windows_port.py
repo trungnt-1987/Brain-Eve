@@ -78,6 +78,30 @@ def test_rmtree_removes_read_only_files(tmp_path: Path) -> None:
     hostos.rmtree(tmp_path / "vault", ignore_errors=True)
 
 
+def test_a_file_held_for_a_moment_is_still_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    new, old = tmp_path / "new", tmp_path / "old"
+    new.write_text("new", encoding="utf-8")
+    really, asked = os.replace, 0
+
+    def held(src: Path, dst: Path) -> None:
+        nonlocal asked
+        asked += 1
+        if asked < 3:
+            raise PermissionError(13, "in use")
+        really(src, dst)
+
+    monkeypatch.setattr(hostos.os, "replace", held)
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    with pytest.raises(PermissionError):
+        hostos.replace(new, old)
+    monkeypatch.setattr(hostos, "WINDOWS", True)
+    monkeypatch.setattr(hostos, "_LOCK_POLL_S", 0)
+    hostos.replace(new, old)
+    assert (old.read_text(encoding="utf-8"), asked, new.exists()) == ("new", 3, False)
+
+
 @pytest.mark.skipif(not hostos.WINDOWS, reason="Linux uses setrlimit")
 @pytest.mark.parametrize(
     "code", ["bytearray(600 * 1048576)", "[None for _ in iter(int, 1)]"], ids=["memory", "time"]

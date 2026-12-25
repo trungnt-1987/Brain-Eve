@@ -35,6 +35,7 @@ from pathlib import Path
 
 from eve.brain.notes import render_note
 from eve.chatbots.store import DOCS_ROOT, slugify
+from eve.core import hostos
 from eve.core.log import redact_text
 
 logger = logging.getLogger("eve.chatbots.media")
@@ -211,7 +212,7 @@ class MediaStore:
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)
-            os.replace(tmp, path)
+            hostos.replace(tmp, path)
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise
@@ -422,7 +423,7 @@ class SeenNotes:
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(text)
-            os.replace(tmp, path)
+            hostos.replace(tmp, path)
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise

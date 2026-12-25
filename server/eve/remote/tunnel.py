@@ -159,7 +159,7 @@ class RemoteAccess:
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(body)
             os.chmod(tmp, 0o640)  # read by the tunnel container through group 10001 only
-            os.replace(tmp, self._dir / CONFIG_FILE)
+            hostos.replace(tmp, self._dir / CONFIG_FILE)
         except BaseException:
             tmp.unlink(missing_ok=True)
             raise

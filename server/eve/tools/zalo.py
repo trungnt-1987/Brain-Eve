@@ -283,7 +283,7 @@ class ZaloTools:
         target = folder / f"{msg}.{ext}"
         tmp = target.with_suffix(target.suffix + ".tmp")
         tmp.write_bytes(got["data"])
-        tmp.replace(target)
+        hostos.replace(tmp, target)
         return target
 
     @staticmethod

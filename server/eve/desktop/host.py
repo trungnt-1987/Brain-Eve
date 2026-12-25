@@ -43,7 +43,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from eve import __version__
 from eve.auth import passwords
 from eve.auth.service import AuthService, LoginResult
-from eve.core import load
+from eve.core import hostos, load
 from eve.core.errors import AuthenticationError, ConflictError
 from eve.desktop.claude_code import ClaudeCode
 from eve.desktop.update import WindowsUpdates
@@ -306,7 +306,7 @@ class Desktop:
             path = self.home / SETTINGS_FILE
             tmp = path.with_suffix(".tmp")
             tmp.write_text(settings.model_dump_json(indent=2), encoding="utf-8", newline="\n")
-            os.replace(tmp, path)
+            hostos.replace(tmp, path)
         self.emit("settings")
         return settings
 

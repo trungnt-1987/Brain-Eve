@@ -307,7 +307,7 @@ class BrainStore:
             try:
                 with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                     handle.write(text)
-                os.replace(tmp, full)
+                hostos.replace(tmp, full)
             except BaseException:
                 Path(tmp).unlink(missing_ok=True)
                 raise
@@ -354,7 +354,7 @@ class BrainStore:
                 try:
                     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                         handle.write(text)
-                    os.replace(tmp, full)
+                    hostos.replace(tmp, full)
                 except BaseException:
                     Path(tmp).unlink(missing_ok=True)
                     raise
@@ -384,7 +384,7 @@ class BrainStore:
                 try:
                     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                         handle.write(text)
-                    os.replace(tmp, full)
+                    hostos.replace(tmp, full)
                 except BaseException:
                     Path(tmp).unlink(missing_ok=True)
                     raise

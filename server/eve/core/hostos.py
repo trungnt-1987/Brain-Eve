@@ -13,6 +13,7 @@ Everything here behaves exactly as before on Linux. On Windows:
 - a child process is stopped together with everything it started through ``taskkill``;
 - a child that reads untrusted files caps its own memory and CPU time through a job object,
   the Windows counterpart of ``setrlimit``;
+- a file that is being read cannot be replaced: :func:`replace` asks again for a moment;
 - folders with read-only files in them (every git vault) can still be deleted;
 - child processes keep the variables Windows itself needs (``SYSTEMROOT``...), because
   without them a program cannot open a network connection.
@@ -58,6 +59,7 @@ _SYSTEM_ENV = (
     "PROCESSOR_ARCHITECTURE",
 )
 _LOCK_POLL_S = 0.05
+_HELD_TRIES = 40
 #: Other names of a file on Windows: the short one (``GIT~1`` is ``.git``), a device whatever
 #: the ending (``nul.md``), a name whose last dots or blanks Windows drops, a data stream.
 _SHORT_NAME = re.compile(r"^(?=[^.]{2,8}(\.|$))[^.]*~\d+(\.[^.]{0,3})?$")
@@ -199,6 +201,19 @@ def pipe_ready(fd: int, timeout: float) -> bool:
         poller = select.poll()
         poller.register(fd, select.POLLIN | select.POLLHUP | select.POLLERR)
         return bool(poller.poll(max(0, int(timeout * 1000))))
+
+
+def replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
+    """``os.replace`` that waits up to two seconds on Windows, where a file cannot be replaced
+    while another thread or a virus scanner reads it."""
+    for left in reversed(range(_HELD_TRIES if WINDOWS else 1)):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(_LOCK_POLL_S)
 
 
 def rmtree(path: str | os.PathLike[str], *, ignore_errors: bool = False) -> None:

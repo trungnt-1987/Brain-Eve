@@ -613,7 +613,7 @@ class UpdateService:
                 os.fsync(fd)
             finally:
                 os.close(fd)
-            os.replace(temp, folder / name)
+            hostos.replace(temp, folder / name)
         except OSError as exc:
             with contextlib.suppress(OSError):
                 temp.unlink()

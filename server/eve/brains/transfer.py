@@ -543,7 +543,7 @@ class TransferService:
             made_key = True
             if database is not None:
                 notes["disabled"] = _prepare_database(database, work)
-            os.replace(staging, paths.root)
+            hostos.replace(staging, paths.root)
             name = label or report.label or Path(job.filename).stem or "Brain nhập"
             info = core.registry.create(
                 core.registry.unique_label(name[:60]), actor=actor, brain_id=brain_id

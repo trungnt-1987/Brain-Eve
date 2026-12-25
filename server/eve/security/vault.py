@@ -51,7 +51,7 @@ def _write_keys(path: Path, keys: list[bytes]) -> None:
     fd = hostos.open_fd(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, KEY_FILE_MODE)
     with os.fdopen(fd, "wb") as handle:
         handle.write(b"\n".join(keys) + b"\n")
-    os.replace(tmp, path)
+    hostos.replace(tmp, path)
     if os.name == "posix":
         path.chmod(KEY_FILE_MODE)
 

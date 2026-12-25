@@ -879,7 +879,7 @@ def apply_back(
                     dst.parent.mkdir(parents=True, exist_ok=True)
                     tmp = dst.parent / f".{dst.name}.eve-sync.tmp"
                     shutil.copyfile(src, tmp)
-                    os.replace(tmp, dst)
+                    hostos.replace(tmp, dst)
                     report.applied += 1
                     done.append(rel)
                 elif not src.exists() and dst.is_file() and not dst.is_symlink():
@@ -976,7 +976,7 @@ class GitHubSync:
                 json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n"
             )
             os.chmod(tmp, 0o600)
-            os.replace(tmp, self._config_file)
+            hostos.replace(tmp, self._config_file)
 
     def _update(self, **values: Any) -> dict[str, Any]:
         data = self.config()

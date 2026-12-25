@@ -71,7 +71,7 @@ def write_state(home: Path, phase: str, **details: object) -> None:
     with contextlib.suppress(OSError):
         tmp = home / f".{STATE_FILE}.tmp"
         tmp.write_text(json.dumps({"phase": phase, **details}), encoding="utf-8", newline="\n")
-        os.replace(tmp, home / STATE_FILE)
+        hostos.replace(tmp, home / STATE_FILE)
 
 
 def environment(home: Path, app: Path, *, port: int) -> dict[str, str]:
@@ -186,7 +186,7 @@ def _history(home: Path) -> dict[str, object]:
 def _remember(home: Path, **values: object) -> None:
     tmp = home / f".{VERSION_FILE}.tmp"
     tmp.write_text(json.dumps(values), encoding="utf-8", newline="\n")
-    os.replace(tmp, home / VERSION_FILE)
+    hostos.replace(tmp, home / VERSION_FILE)
 
 
 def last_version(home: Path) -> str:
@@ -303,7 +303,7 @@ def _recovery(home: Path) -> RecoveryFile | None:
             found = read_recovery(path.read_bytes())
             if path.parent != keys:
                 with contextlib.suppress(OSError):
-                    os.replace(path, keys / path.name)
+                    hostos.replace(path, keys / path.name)
             return found
     return None
 

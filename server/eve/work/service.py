@@ -448,7 +448,7 @@ class WorkService:
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)
-            os.replace(tmp, real_parent / path.name)
+            hostos.replace(tmp, real_parent / path.name)
         finally:
             tmp.unlink(missing_ok=True)
 

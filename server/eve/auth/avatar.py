@@ -134,7 +134,7 @@ class AvatarStore:
         try:
             with os.fdopen(fd, "wb") as out:
                 out.write(data)
-            os.replace(temp, folder / name)
+            hostos.replace(temp, folder / name)
         except BaseException:
             temp.unlink(missing_ok=True)
             raise
