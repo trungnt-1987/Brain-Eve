@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Background work takes turns on a personal computer (ADR 0027)."""
+"""Background work takes turns on a personal computer (ADR 0029)."""
 
 from __future__ import annotations
 

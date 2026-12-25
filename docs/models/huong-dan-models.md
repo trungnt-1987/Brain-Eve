@@ -114,7 +114,7 @@ qua MCP Hub ở M3, có bước xác nhận.
 - **Ollama Cloud:** thẻ nhập khoá API tạo tại ollama.com (Settings > Keys). Eve gọi `https://ollama.com/v1`;
   danh sách Model lấy từ `/v1/models`, nếu trống thì dùng `/api/tags`. Chat gửi lên máy chủ Ollama.
 - **Muse:** thẻ nhập khoá API chính thức của Meta tạo tại dev.meta.ai. Eve gọi `https://api.meta.ai/v1`,
-  Model gợi ý `muse-spark-1.3`. Dữ liệu chat gửi tới Meta. Cách dùng cookie tài khoản (cổng không chính thức)
+  Model gợi ý `muse-spark-1.3`. Dữ liệu chat gửi tới Meta. Cách dùng cookie tài khoản (cổng chưa chính thức)
   chưa được hỗ trợ vì có nguy cơ bị khoá tài khoản.
 - Mỗi thẻ có hướng dẫn từng bước ngay trong khung kết nối của thẻ đó.
 

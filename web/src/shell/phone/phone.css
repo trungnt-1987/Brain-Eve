@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright 2026 Ngô Thành Trung and Eve One contributors */
-/* The phone layout (v0.1.29): one 48 px bar on top, one 48 px bar at the bottom, rows edge to edge,
+/* The phone layout (v0.1.29): one 48 px bar on top, one 70 px bar at the bottom (shell.css), rows edge to edge,
    controls drawn small with a 44 px press area. Everything here sits inside (max-width: 720px) and
    under html.phone-ui (set by the shell while the phone layout is on), so tablets, computers and the
    sign-in screen keep their own sizes. */
@@ -11,7 +11,6 @@
     --ctl-md: 32px;
     --ctl-lg: 36px;
     --btn-px: 12px;
-    --bottom-bar: calc(49px + var(--bottom-bar-lift) + env(safe-area-inset-bottom));
     scroll-padding-top: 56px;
   }
   /* A search box or a form that opens the keyboard at less than 16 px makes an iPhone zoom in. */
@@ -39,7 +38,8 @@
   /* ---- top bar ---- */
   .topbar.pb { display: flex; gap: 0; height: calc(48px + env(safe-area-inset-top)); min-height: 0; padding: env(safe-area-inset-top) var(--sp-1) 0; }
   .pb-part { display: contents; }
-  .pb-title { position: relative; display: grid; align-content: center; flex: 1; min-width: 0; height: 44px; padding-left: var(--sp-2h); }
+  /* The name keeps 120 px: on a 320 px phone with many icons these give way first, down to 36 px. */
+  .pb-title { position: relative; display: grid; align-content: center; flex: 1 0 120px; min-width: 0; height: 44px; padding-left: var(--sp-2h); }
   .pb-back + .pb-title { padding-left: var(--sp-hair); }
   .pb-name { margin: 0; min-width: 0; font-size: 1rem; font-weight: 600; line-height: 1.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pb-sub, .pb .brain-btn { color: var(--muted); font-size: 0.75rem; font-weight: 400; line-height: 0.9375rem; }
@@ -56,8 +56,9 @@
   .pb .brain-btn .brain-name { flex: 0 1 auto; }
   .pb .brain-btn .brain-chev { width: 12px; height: 12px; }
 
-  /* ---- one icon: 40 by 44, nothing drawn around it ---- */
-  :is(button, a).pb-ib { position: relative; display: inline-grid; place-items: center; flex: none; width: 40px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--ink); }
+  /* ---- one icon: 44 by 44, nothing drawn around it ---- */
+  :is(button, a).pb-ib { position: relative; display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--ink); }
+  .topbar.pb :is(.pb-ib, .nt-bell, .ap-button) { flex: 0 1 44px; min-width: 36px; }
   /* As wide as itself: 44 px around it would stick out of the screen at the right edge. */
   :is(button, a).pb-ib::after { width: 100%; }
   :is(button, a).pb-ib > svg { width: 21px; height: 21px; }
@@ -67,16 +68,18 @@
   :is(button, a).pb-ib[aria-pressed='true'], :is(button, a).pb-ib[aria-expanded='true'] { color: var(--brand-strong); }
   :is(button, a).pb-ib:active { background: var(--surface-2); }
   :is(button, a).pb-ib:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; box-shadow: none; }
-  .pb-n { position: absolute; top: 5px; right: 2px; min-width: 15px; height: 15px; padding: 0 3px; display: grid; place-items: center; border-radius: var(--r-md); background: var(--notice); color: var(--notice-ink); font-size: 0.625rem; font-weight: 700; line-height: 1; }
-  /* The bell in the bar is one of those icons: no tile, no halo, the number on its corner. */
+  .pb-n { position: absolute; top: 5px; right: 4px; min-width: 15px; height: 15px; padding: 0 3px; display: grid; place-items: center; border-radius: var(--r-md); background: var(--notice); color: var(--notice-ink); font-size: 0.625rem; font-weight: 700; line-height: 1; }
+  /* "Phê duyệt" and the bell in the bar are two of those icons: no tile, no halo, the number on their corner. */
   .pb .nt-bell { display: grid; }
+  .pb-bell { display: contents; }
   .pb-bell[hidden] { display: none; }
-  .topbar.pb .tool-btn.bell { width: 40px; min-width: 40px; height: 44px; border: 0; border-radius: var(--r-md); background: none; color: var(--ink); box-shadow: none; }
-  .topbar.pb .tool-btn.bell > svg { width: 21px; height: 21px; }
-  .topbar.pb .tool-btn.bell::before { display: none; }
-  .topbar.pb .tool-btn.bell::after { inset: 0; width: auto; height: auto; transform: none; }
-  .topbar.pb .tool-btn.bell[aria-expanded='true'], .topbar.pb .tool-btn.bell[aria-current='page'] { color: var(--brand-strong); }
-  .topbar.pb .bell-count { top: 5px; right: 1px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: var(--r-md); box-shadow: none; font-size: 0.625rem; font-weight: 700; }
+  .app .topbar.pb .bell { width: 100%; }
+  .app .topbar.pb .tool-btn { min-width: 36px; height: 44px; border: 0; border-radius: var(--r-md); background: none; color: var(--ink); box-shadow: none; }
+  .app .topbar.pb .tool-btn > svg { width: 21px; height: 21px; }
+  .app .topbar.pb .tool-btn::before { display: none; }
+  .app .topbar.pb .tool-btn::after { inset: 0; width: auto; height: auto; transform: none; }
+  .app .topbar.pb .tool-btn:is([aria-expanded='true'], [aria-current='page']) { color: var(--brand-strong); }
+  .topbar.pb :is(.bell-count, .ap-badge) { top: 5px; right: 3px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: var(--r-md); box-shadow: none; font-size: 0.625rem; font-weight: 700; }
 
   /* ---- the search box that takes the bar ---- */
   .pb-find { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; margin-right: var(--sp-1); }
@@ -91,11 +94,6 @@
   html.phone-ui:has(.app.phone-full) { --bottom-bar: env(safe-area-inset-bottom); }
   .app.phone-full .bottombar { display: none; }
   .app.phone-full .content { padding-bottom: 0; }
-
-  /* ---- bottom bar ---- */
-  /* Five whole names also on the narrowest phone with large text. */
-  .app.phone .bb-item { min-height: 48px; gap: 1px; padding: 3px var(--sp-hair); font-size: min(0.6875rem, 3.5vw); }
-  .app.phone .bb-item svg { width: 20px; height: 20px; }
 
   /* ---- rows edge to edge ---- */
   .ph-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border-block: 1px solid var(--line); }
@@ -145,8 +143,24 @@
   /* ---- tabs ---- */
   .ph-tabs { display: flex; height: 38px; padding: 0 var(--sp-1); overflow: auto hidden; background: var(--surface); border-bottom: 1px solid var(--line); scrollbar-width: none; }
   .ph-tabs > :is(button, a) { position: relative; display: inline-flex; align-items: center; gap: 5px; flex: none; height: 38px; min-height: 0; padding: 0 9px; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 0.875rem; font-weight: 500; line-height: 1; text-decoration: none; white-space: nowrap; }
+  /* A shade on the side where more tabs are; the cover over it moves with the tabs and hides it at their end. */
+  .ph-tabs {
+    background:
+      linear-gradient(to right, var(--surface) 40%, transparent) left / 40px 100% no-repeat local,
+      linear-gradient(to left, var(--surface) 40%, transparent) right / 40px 100% no-repeat local,
+      linear-gradient(to right, color-mix(in srgb, var(--ink) 24%, transparent), transparent) left / 14px 100% no-repeat scroll,
+      linear-gradient(to left, color-mix(in srgb, var(--ink) 24%, transparent), transparent) right / 14px 100% no-repeat scroll,
+      var(--surface);
+  }
   .ph-tabs > :is([aria-selected='true'], [aria-current='page']) { color: var(--brand-strong); font-weight: 600; box-shadow: inset 0 -2px var(--brand); }
   .ph-tabs > :is(button, a):focus-visible:not(:disabled) { outline: 2px solid var(--brand); outline-offset: -2px; }
+  /* More tabs than fit: pages turned by a swipe, no tab cut in half and none on two pages (ui/tabPages.ts, owner
+     24/12). The arrows have a place of their own at the right of every page but the last. */
+  .ph-tabs.paged { padding: 0; background: var(--surface); scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
+  .ph-tabs.paged > .ph-tab-first { margin-left: var(--sp-1); scroll-margin-left: var(--sp-1); scroll-snap-align: start; scroll-snap-stop: always; }
+  .ph-tabs-next { position: sticky; right: 0; z-index: 1; display: flex; align-items: center; justify-content: center; flex: none; align-self: stretch; width: 44px; margin-left: -44px; background: var(--surface); color: var(--brand); transition: opacity 0.15s; }
+  .ph-tabs-next.off { opacity: 0; pointer-events: none; }
+  .ph-tabs-next > svg { width: 18px; height: 18px; margin: 0 -5.5px; stroke-width: 2.5; }
   .ph-n, .ph-q { font-style: normal; }
   .ph-n { min-width: 16px; padding: 0 5px; border-radius: var(--r-md); background: var(--err); color: var(--err-ink); font-size: 0.6875rem; font-weight: 600; line-height: 1rem; text-align: center; }
   .ph-q { font-size: 0.75rem; font-weight: 500; }
@@ -207,7 +221,6 @@
   /* ---- dialogs come up from the bottom edge, like the sheets ---- */
   html.phone-ui :is(.key-scrim, .cf-scrim) { place-items: end stretch; padding: 0; }
   /* A question stands over the form it asks about. */
-  html.phone-ui .cf-scrim { z-index: 90; }
   html.phone-ui :is(.key-dialog, .cf-dialog) { width: 100%; max-width: none; max-height: calc(100dvh - 40px); border: 0; border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   html.phone-ui .key-dialog-head { min-height: 48px; padding: 0 var(--sp-1) 0 var(--sp-4); }
   html.phone-ui .key-dialog-head h2 { min-width: 0; font-size: 1rem; }
@@ -246,18 +259,23 @@
 
   /* ---- "Thêm": every screen, four in a row ---- */
   .mn-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0 var(--sp-1h); }
-  .mn-item { display: grid; justify-items: center; align-content: center; gap: var(--sp-1); height: 58px; padding: 0 var(--sp-hair); border-radius: var(--r-md); color: var(--ink); font-size: 0.75rem; font-weight: 500; line-height: 1.2; text-align: center; text-decoration: none; }
-  .mn-item svg { width: 21px; height: 21px; color: var(--brand); }
-  .mn-item span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; overflow: hidden; line-height: 1.15; }
+  .mn-item { display: grid; justify-items: center; align-content: center; gap: 6px; height: 74px; padding: 0 var(--sp-hair); border-radius: var(--r-md); color: var(--ink); font-size: min(0.8125rem, 3.7vw); font-weight: 500; line-height: 1.2; text-align: center; text-decoration: none; }
+  .mn-item svg { width: 28px; height: 28px; color: var(--brand); }
+  .mn-item span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; overflow: hidden; line-height: 1.25; }
   .mn-item[aria-current='page'] { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
   .mn-item:active { background: var(--surface-2); }
   .mn .pwa-install { width: auto; margin: var(--sp-2) var(--sp-4) 0; }
-  .mn-me { display: flex; align-items: center; margin-top: var(--sp-1); padding: var(--sp-1) var(--sp-1h) 0 var(--sp-3h); border-top: 1px solid var(--line); }
-  .mn-me .am-avatar { width: 28px; height: 28px; margin-right: var(--sp-2); font-size: 0.75rem; }
-  .mn-who { display: flex; align-items: baseline; gap: var(--sp-1h); flex: 1; min-width: 0; }
-  .mn-who b { font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mn-lang > span:first-child { font-size: 0.8125rem; font-weight: 600; }
-  .mn-dot { position: absolute; top: 9px; right: 6px; }
+  /* 70 px with the 12 px under the sheet's content: 1 px edge, 5 px, the buttons (owner 24/12). */
+  .mn-me { display: flex; align-items: center; margin-top: var(--sp-1); padding: 5px var(--sp-4) 0 var(--sp-3h); border-top: 1px solid var(--line); }
+  .mn-me .am-avatar { width: 36px; height: 36px; margin-right: var(--sp-2); font-size: 0.875rem; }
+  .mn-me .pb-ib { width: 46px; height: 52px; }
+  .mn-me .pb-ib > svg { width: 26px; height: 26px; }
+  /* On a narrow phone the version gives way to the name: it falls to a second line nobody sees. */
+  .mn-who { display: flex; flex-wrap: wrap; column-gap: var(--sp-1h); flex: 1; min-width: 0; height: 1.5rem; line-height: 1.5rem; overflow: hidden; }
+  .mn-who b { flex: none; max-width: 100%; font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mn-who .side-ver { flex: none; line-height: inherit; }
+  .mn-lang > span:first-child { font-size: 0.9375rem; font-weight: 600; }
+  .mn-dot { position: absolute; top: 11px; right: 8px; }
   .sheet-sub { padding-bottom: 0; }
 
   /* ---- the list of Brains in its sheet ---- */
@@ -353,3 +371,12 @@
   /* What pressing the row does, drawn like a small button. */
   .ph-pill { display: inline-flex; align-items: center; flex: none; height: 28px; margin-right: var(--sp-3); padding: 0 var(--sp-2h); border-radius: var(--r-md); background: var(--brand-soft); color: var(--brand-strong); font-size: 0.8125rem; font-weight: 600; }
 }
+
+/* The three arrows light up one after the other, towards the next page; still when motion is not wanted. */
+@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
+  .ph-tabs-next > svg { opacity: 0.25; animation: ph-arrows 1.2s linear infinite; }
+  .ph-tabs-next > svg:nth-child(2) { animation-delay: 0.2s; }
+  .ph-tabs-next > svg:nth-child(3) { animation-delay: 0.4s; }
+  .ph-tabs-next.off > svg { animation: none; }
+}
+@keyframes ph-arrows { 0%, 60%, 100% { opacity: 0.25; } 25% { opacity: 1; } }

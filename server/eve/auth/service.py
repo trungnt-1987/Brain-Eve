@@ -290,7 +290,7 @@ class SessionInfo:
     welcome: bool = False
     #: The password was made by the installer and shown once: suggest changing it.
     generated_password: bool = False
-    #: The window of Eve for Windows, signed in by the Windows account (ADR 0027).
+    #: The window of Eve for Windows, signed in by the Windows account (ADR 0029).
     desktop: bool = False
     #: Neither a password nor a PIN was chosen yet (Eve for Windows only).
     no_secret: bool = False
@@ -326,7 +326,7 @@ class SessionView:
 
 
 PIN_PATTERN = re.compile(r"\d{6}")
-#: ``AuthSession.user_agent`` of the window of Eve for Windows (ADR 0027). Only
+#: ``AuthSession.user_agent`` of the window of Eve for Windows (ADR 0029). Only
 #: :meth:`AuthService.desktop_sign_in` writes it: a sign-in that sends it is stored without.
 DESKTOP_AGENT = "EveBrain-Windows/"
 LOCK_MINUTES_RANGE = (5, 60)
@@ -407,7 +407,7 @@ class AuthService:
         code, D2), which has already checked a code from it at ``totp_step``: that code cannot
         be used again to sign in. ``generated``: the installer made the password and showed it
         once, so the account page suggests changing it. ``desktop``: Eve for Windows made
-        a password nobody knows, because the Windows account signs in (ADR 0027)."""
+        a password nobody knows, because the Windows account signs in (ADR 0029)."""
         username = self.clean_username(username)
         passwords.check_policy(password, username)
         if self.has_owner():
@@ -678,7 +678,7 @@ class AuthService:
         self, agent: str, *, ip: str | None = None, opening: bool = False
     ) -> LoginResult:
         """A session for the window of Eve for Windows, without a password: Windows already
-        signed this person in, and only the app that started the server can ask (ADR 0027).
+        signed this person in, and only the app that started the server can ask (ADR 0029).
 
         It replaces the window's earlier session. A window that was locked opens locked again,
         and so does one whose session was ended (wrong PINs, or signed out from another device):
@@ -788,7 +788,7 @@ class AuthService:
         return bool(user.pin_hash) or not account_flags(user.account_flags).get("no_password")
 
     def protect(self, user_id: int, pin: str, password: str, *, ip: str | None = None) -> None:
-        """The first PIN and the first password of an account that has neither (ADR 0027). The
+        """The first PIN and the first password of an account that has neither (ADR 0029). The
         password opens Eve when the PIN is forgotten, and signs in from other devices."""
         user = self._load(user_id)
         if self._has_secret(user):
@@ -1010,7 +1010,7 @@ class AuthService:
             raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
         if not self._has_secret(user):
             # Eve for Windows before a PIN is set: the only way in is the window that Windows
-            # itself signed in, so there is nothing more to ask (ADR 0027).
+            # itself signed in, so there is nothing more to ask (ADR 0029).
             self._audit.record(
                 "auth.secret_confirm",
                 "success",

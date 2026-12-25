@@ -3,7 +3,7 @@
 """Prepare an image the owner attached to a chat message (v0.0.3 Đợt 5, 5D; G3, K1).
 
 Decoded in the server process with Pillow, as in ma_nguon-mau's vision_input (bảng giữ/bỏ 5D,
-D4), from a worker thread:
+D4), from a worker thread; a stranger's picture in a process of its own (:mod:`.stranger`):
 
 * checks the content is really a JPEG, PNG, WebP or GIF (the extension alone is not trusted) and
   refuses a picture of more than 60 million pixels (decompression bomb) before decoding it;
@@ -27,7 +27,11 @@ MAX_SIDE = 1568
 MAX_BYTES = 4_500_000
 MAX_INPUT_BYTES = 25 * 1024 * 1024
 MAX_PIXELS = 60_000_000
-_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp", "GIF": "png"}
+#: A stranger's picture (a chatbot's customer): a tiny PNG of 60 million pixels would take
+#: 800 MB to open. 20 million is a 5K screen; a JPEG is opened at a reduced size instead.
+STRANGER_MAX_PIXELS = 20_000_000
+#: MPO: the JPEG with a second picture behind it that some phones write.
+_FORMATS = {"JPEG": "jpg", "MPO": "jpg", "PNG": "png", "WEBP": "webp", "GIF": "png"}
 
 
 class ImagePrepError(Exception):
@@ -73,7 +77,7 @@ def _encode(image: Any, ext: str, out: Path, quality: int) -> int:
     return out.stat().st_size
 
 
-def convert(source: Path, out_base: Path) -> PreparedImage:
+def convert(source: Path, out_base: Path, *, stranger: bool = False) -> PreparedImage:
     """Decode ``source`` and write the clean picture next to ``out_base``."""
     from PIL import Image, ImageOps
 
@@ -86,12 +90,15 @@ def convert(source: Path, out_base: Path) -> PreparedImage:
         fmt = str(probe.format or "")
         width, height = probe.size
         # Pillow only warns between one and two times its own limit: refuse by size first.
-        if width * height > MAX_PIXELS:
+        limit = STRANGER_MAX_PIXELS if stranger and fmt not in ("JPEG", "MPO") else MAX_PIXELS
+        if width * height > limit:
             raise ImagePrepError("too_large")
         probe.verify()
     if fmt not in _FORMATS:
         raise ImagePrepError("unsupported_type")
     with Image.open(source) as opened:
+        if stranger and fmt in ("JPEG", "MPO"):
+            opened.draft("RGB", (MAX_SIDE, MAX_SIDE))
         opened.seek(0)  # an animated GIF or WebP keeps its first frame
         image = ImageOps.exif_transpose(opened)
         image.load()
@@ -123,11 +130,12 @@ def convert(source: Path, out_base: Path) -> PreparedImage:
     return PreparedImage(ext, MIME[ext], width, height, size)
 
 
-def prepare_image(source: Path, out_base: Path) -> PreparedImage:
+def prepare_image(source: Path, out_base: Path, *, stranger: bool = False) -> PreparedImage:
     """Clean ``source``; the result is written as ``out_base`` with the right extension.
-    Call it from a worker thread (``asyncio.to_thread``): decoding takes a moment."""
+    Call it from a worker thread (``asyncio.to_thread``): decoding takes a moment.
+    ``stranger``: the picture comes from outside, so it may use less memory."""
     try:
-        return convert(source, out_base)
+        return convert(source, out_base, stranger=stranger)
     except ImagePrepError:
         raise
     except MemoryError as exc:

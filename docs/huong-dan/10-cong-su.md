@@ -1,6 +1,6 @@
 # Trợ lý: trợ lý, quy trình và Eve Core
 
-Trợ lý là những trợ lý riêng bạn tạo cho từng loại việc (vd "Người viết", "Kiểm chứng viên"), và
+Trợ lý là những trợ lý riêng bạn tạo cho từng loại việc (vd "Người viết", "Kiểm chứng viên") và
 những quy trình nối nhiều trợ lý thành dây chuyền (vd nghiên cứu rồi viết rồi soát lỗi). **Eve
 Core** là trợ lý điều phối: biết mọi trợ lý và quy trình, tạo hay sửa chúng bằng lời. Mở ở: thanh
 bên > Công việc & học tập > **Trợ lý**.
@@ -14,6 +14,9 @@ bên > Công việc & học tập > **Trợ lý**.
 | Cột phải, trợ lý | Ba tab. **Lịch sử** (mở sẵn khi chọn một trợ lý): hội thoại đã có và nút tạo hội thoại mới, kèm quyền dùng công cụ. **Công việc**: danh sách việc của trợ lý (lọc theo Nguồn và Trạng thái), Quy trình đã duyệt, Đã học, Bài học trình bày, Cách làm đã thử, Người review, Mục tiêu, Nhịp chủ động (Auto), Bộ nhớ riêng. **Cài đặt**: hình đại diện, Tên, Vai trò, **Tài liệu của trợ lý**, System prompt, Skills, Model, **Mức suy luận** (thanh lưu báo "Có thay đổi chưa lưu"; `Ctrl`+`S` để lưu) |
 | Cột phải, quy trình | **Tiến độ** lần chạy đang xem, **Các bước**, **Sửa**, **Xuất**, **Hội thoại**, **Lịch sử chạy** (bấm một lần chạy để xem đầu vào, kết quả từng bước và công cụ đã gọi) |
 | Cột phải, Eve Core | **Model của Eve Core** (chọn Model trong ô chat của Core cũng đổi mục này), hội thoại |
+
+Trên điện thoại, trang mở ra danh sách đầy đủ: hai tab, ô tìm, bộ lọc, từng dòng, cuối trang là **Tạo trợ lý** cùng
+**Nhập (.zip)**. Chạm một dòng để vào chat; mũi tên trái quay về danh sách.
 
 ## Việc hay làm
 

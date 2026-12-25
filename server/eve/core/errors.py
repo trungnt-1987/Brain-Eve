@@ -64,6 +64,13 @@ class RateLimitedError(EveError):
     code = "rate_limited"
 
 
+class DiskFullError(EveError):
+    """The data disk has too little free space left (round 7 B5)."""
+
+    status_code = 507
+    code = "disk_full"
+
+
 class BrainPausedError(EveError):
     """A webhook reached a paused Brain (round 7 B6). The sender should retry later."""
 

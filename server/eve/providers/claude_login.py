@@ -405,7 +405,7 @@ class ClaudeLogin:
             elif run.code_sent and any(word in said for word in _REFUSED):
                 run.refused = _last_words(run.output)
 
-    # ---- in a window of its own (Eve for Windows, ADR 0027) --------------------------------
+    # ---- in a window of its own (Eve for Windows, ADR 0029) --------------------------------
 
     def start_window(self, *, account: str | None = None, label: str = "") -> str:
         """Run the sign-in in Claude Code's own window: it opens the browser and takes the

@@ -85,7 +85,8 @@ _MEMORY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 _DOC_ID = re.compile(r"^[0-9a-f]{32}$")
 _FOLDER = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 _STORED = re.compile(r"^[0-9a-f]{32}\.[a-z0-9]{1,5}$")
-_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+#: The last two are no characters: XML, so a Word file, cannot hold them.
+_CONTROL = re.compile(r"[\x00-\x1f\x7f\ufffe\uffff]")
 
 #: Text of the tool Eve uses to save project memory (round 4 U3, round 5 Y3).
 MEMORY_TOOL_DESCRIPTION = (
@@ -323,6 +324,8 @@ class ProjectService:
         self.provider_check: Callable[[str], None] | None = None
         #: Called with the ids of deleted jobs so the scheduler drops them.
         self.on_jobs_removed: Callable[[list[str]], None] | None = None
+        #: Called with the id of a project deleted for good: its meetings go too (v0.1.30).
+        self.on_purged: Callable[[str], None] | None = None
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ projects
@@ -627,6 +630,8 @@ class ProjectService:
             session.delete(row)
         if self.on_jobs_removed is not None and jobs:
             self.on_jobs_removed(jobs)
+        if self.on_purged is not None:
+            self.on_purged(project_id)
         try:
             self.brain.remove_folder(f"{PROJECTS_DIR}/{folder}", actor=actor)
         except EveError as exc:
@@ -1214,6 +1219,39 @@ class ProjectService:
             details={"document": view.id},
         )  # fmt: skip
         return view
+
+    def keep_note(self, project_id: str, note_path: str, name: str) -> None:
+        """The minutes of a meeting of this project are one of its documents (v0.1.30): read
+        live like a linked note. A project that is full goes without; the note is there anyway."""
+        now = self._clock()
+        with self._db.session() as session:
+            row = session.scalar(
+                select(ProjectDocument).where(
+                    ProjectDocument.project_id == project_id, ProjectDocument.note_path == note_path
+                )
+            )
+            if row is not None:
+                row.name, row.updated_at = clean_name(name, 255), now
+                return
+            if session.get(Project, project_id) is None:
+                return
+            try:
+                self._check_room(session, project_id)
+            except TooManyError:
+                logger.info("project has no room for another note", extra={"project": project_id})
+                return
+            session.add(
+                ProjectDocument(
+                    id=uuid.uuid4().hex, project_id=project_id, kind="note",
+                    name=clean_name(name, 255), note_path=note_path, file_type="note",
+                    created_at=now, updated_at=now,
+                )
+            )  # fmt: skip
+
+    def drop_note(self, note_path: str) -> None:
+        """This note is gone from its place: no project lists it any more."""
+        with self._db.session() as session:
+            session.execute(delete(ProjectDocument).where(ProjectDocument.note_path == note_path))
 
     def _doc(self, session: Session, user_id: int, project_id: str, doc_id: str) -> ProjectDocument:
         self._owned(session, user_id, project_id)

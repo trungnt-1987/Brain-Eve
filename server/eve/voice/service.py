@@ -72,6 +72,8 @@ class VoiceService:
         self.speak_limiter = RateLimiter(settings.voice_per_minute * 4)
         # At most two recordings are turned into words at once (memory).
         self._hearing = asyncio.Semaphore(2)
+        #: Customers' voice messages wait for each other, never in the owner's way.
+        self._hearing_customers = asyncio.Semaphore(2)
         self.ears = ears or Ears(
             models,
             gemini_model=settings.gemini_model,
@@ -161,6 +163,19 @@ class VoiceService:
             text, tidied = await self._tidy(text, registry)
         self._record("voice.transcribe", actor, heard.card, chars=len(text), tidied=tidied)
         return Heard(text=text, card=heard.card)
+
+    async def hear_customer(self, sound: bytes) -> str:
+        """The words of a voice message (MP3) a customer sent a chatbot (v0.1.32). Recorded in
+        the audit trail like the owner's own recordings, never with the words."""
+        settings = await asyncio.to_thread(self._store.get)
+        try:
+            async with self._hearing_customers:
+                heard = await self.ears.transcribe(sound, "audio/mpeg", settings)
+        except EveError as exc:
+            self._record("voice.transcribe", "chatbot", "-", outcome="failure", reason=exc.code)
+            raise
+        self._record("voice.transcribe", "chatbot", heard.card, chars=len(heard.text))
+        return heard.text
 
     async def _tidy(self, text: str, registry: ProviderRegistry) -> tuple[str, bool]:
         """The words with punctuation fixed by the background Model; unchanged if it fails."""

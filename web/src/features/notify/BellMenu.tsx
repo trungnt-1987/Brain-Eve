@@ -4,13 +4,13 @@
 // "Đọc hết" and "Mở trang Thông báo", and under them a line for each other Brain that has
 // unread notices. The number on the bell counts every Brain; only counts cross Brains, never
 // text. A click on a notice opens what it is about and marks it read (T2). On a phone the box
-// is a bottom sheet with a second tab for what waits on the Phê duyệt page (v0.1.29). M12 D2-35, as in ma_nguon-mau: the box opens on the unread notices with
+// is a bottom sheet (v0.1.29); what waits for a yes has its own button beside the bell. M12 D2-35, as in ma_nguon-mau: the box opens on the unread notices with
 // "N chưa đọc" in its head and "Xem N tin đã đọc" under them, each notice has an X (with
 // Hoàn tác) and says how long ago it came ("vừa xong", "5 phút"). 2E (bell round 2): "Nên báo" /
 // "Không cần báo" under each notice, "Đã lọc (N)" for what the filter kept quiet, and the
 // "Bộ lọc" panel in the box.
 import { Bell, Brain, CheckCheck, Settings, SlidersHorizontal, X } from 'lucide-react';
-import { type KeyboardEvent, lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Link, useNavigate } from 'react-router';
@@ -30,9 +30,6 @@ import { CategoryIcon, categoryLabel } from './kinds';
 import { PhoneNotice } from './PhoneNotice';
 import './notify.css';
 
-/** Only a phone shows it here, on its second tab: loaded when that tab opens. */
-const ApprovalsList = lazy(() => import('../approvals/ApprovalsPage').then((m) => ({ default: m.ApprovalsList })));
-
 /** How many notices the box shows (T1). */
 export const BELL_ITEMS = 30;
 /** How often the other Brains are counted while the page is visible. */
@@ -47,9 +44,6 @@ interface Props {
   onChanged: () => void;
   /** The Thông báo page is the screen shown now. */
   current: boolean;
-  /** Items waiting on the Phê duyệt page. On a phone they are a tab of the bell and count on it
-   * (v0.1.29); null keeps the bell to notices only. */
-  approvals?: number | null;
   /** "Ẩn nội dung" is on: the unread number is not shown or spoken. */
   hideCount?: boolean;
 }
@@ -63,13 +57,12 @@ export function ago(iso: string, t: TFunction, now: Date = new Date()): string {
   return `${formatDayMonth(iso)} ${formatTime(iso)}`;
 }
 
-export function BellMenu({ unread, liveVersion, onChanged, current, approvals = null, hideCount = false }: Props) {
+export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = false }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { current: brain, brains } = useBrains();
   const phone = usePhone();
   const [open, setOpen] = useKept('bell.open', false);
-  const [tab, setTab] = useKept<'notices' | 'approvals'>('bell.tab', 'notices');
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [others, setOthers] = useState<BrainUnread[]>([]);
@@ -149,7 +142,6 @@ export function BellMenu({ unread, liveVersion, onChanged, current, approvals = 
     setShowRead(false);
     setShowFiltered(false);
     setShowFilter(false);
-    setTab('notices');
     if (focusButton) buttonRef.current?.focus();
   }
 
@@ -217,8 +209,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, approvals = 
 
   const shownOthers = several ? others : [];
   const otherUnread = shownOthers.reduce((sum, b) => sum + b.unread, 0);
-  const waiting = phone ? (approvals ?? 0) : 0;
-  const total = hideCount ? 0 : unread + otherUnread + waiting;
+  const total = hideCount ? 0 : unread + otherUnread;
   const totalLabel = total > 99 ? '99+' : String(total);
   const shown = items?.filter((i) => !hidden.has(i.id)) ?? null;
 
@@ -265,10 +256,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, approvals = 
             className="pb-ib quiet"
             aria-pressed={showFilter}
             aria-label={t('notify.filter.open')}
-            onClick={() => {
-              setTab('notices');
-              setShowFilter((v) => !v);
-            }}
+            onClick={() => setShowFilter((v) => !v)}
           >
             <SlidersHorizontal aria-hidden="true" />
           </button>
@@ -281,32 +269,12 @@ export function BellMenu({ unread, liveVersion, onChanged, current, approvals = 
         </>
       }
     >
-      {approvals !== null && (
-        <div className="ph-tabs" role="tablist" aria-label={t('notify.bell.title')}>
-          <button type="button" role="tab" aria-selected={tab === 'notices'} onClick={() => setTab('notices')}>
-            {t('notify.bell.title')} {unread > 0 && <i className="ph-n">{unread}</i>}
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'approvals'} onClick={() => setTab('approvals')}>
-            {t('nav.approvals')} <i className={approvals > 0 ? 'ph-n' : 'ph-q'}>{approvals}</i>
-          </button>
-        </div>
-      )}
-      {tab === 'approvals' && (
-        <div className="nt-sheet-approvals">
-          <Suspense fallback={<p className="ph-empty">{t('notify.page.loading')}</p>}>
-            <ApprovalsList tab="pending" liveVersion={liveVersion} />
-          </Suspense>
-          <Link to="/approvals" className="secondary nt-sheet-page" onClick={() => close()}>
-            {t('notify.phone.openApprovals')}
-          </Link>
-        </div>
-      )}
-      {tab === 'notices' && showFilter && (
+      {showFilter && (
         <div className="nt-pop-filter" role="region" aria-label={t('notify.filter.title')}>
           <FilterPanel compact />
         </div>
       )}
-      {tab === 'notices' && !showFilter && (
+      {!showFilter && (
         <>
           {failed && (
             <p className="error" role="alert">
@@ -347,13 +315,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, approvals = 
         aria-expanded={open}
         aria-controls={open && !phone ? panelId : undefined}
         aria-current={current ? 'page' : undefined}
-        aria-label={
-          waiting > 0 && !hideCount
-            ? t('notify.phone.bellBoth', { notices: unread + otherUnread, approvals: waiting })
-            : total > 0
-              ? t('notify.bell.labelUnread', { count: total })
-              : t('notify.bell.label')
-        }
+        aria-label={total > 0 ? t('notify.bell.labelUnread', { count: total }) : t('notify.bell.label')}
         onClick={() => (open ? close() : setOpen(true))}
       >
         {/* Only the bell and the count are shown (06/12); the spoken name stays

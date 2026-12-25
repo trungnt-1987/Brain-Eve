@@ -198,6 +198,29 @@ docker compose -f deploy/docker-compose.yml exec eve-server sh -c 'echo "Xin ch�
 
 Lệnh in một tệp `.wav` vài chục KB. Mỗi lần Piper đọc dùng khoảng 100-200 MB RAM, đọc từng lượt một.
 
+### Cuộc họp (v0.1.30)
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Âm thanh | `<data>/brains/<mã>/meetings/`, mã hoá; **không có trong bản sao lưu**, tự xoá theo hạn. Không sửa hay chép tay |
+| ffmpeg | Gói Debian trong image, chạy như tiến trình riêng, mỗi lúc một ghi âm, ưu tiên thấp |
+| Dung lượng | Khoảng 29 MB cho mỗi giờ họp sau khi xử lý; tệp tải lên cần chỗ trống gấp đôi cỡ tệp trong lúc xử lý |
+| Micro | Chỉ chạy trên trang HTTPS hoặc `localhost` |
+| nginx | Đoạn ghi âm tối đa 33 MB mỗi yêu cầu, chuyển thẳng, không đệm ra tệp |
+| Chuyển thành văn bản | Khoá Gemini ở trang Models; máy chủ cần ra được `generativelanguage.googleapis.com`. Khoảng 5 yêu cầu cho mỗi giờ họp, thêm một yêu cầu cho mỗi khoảng lặng dài. Token được đếm ở **Cài đặt > Mức dùng**, nguồn Việc nền |
+| Tóm tắt, việc cần làm | Model cho việc chạy nền ở trang Models. Khoảng 25 đến 30 yêu cầu cho mỗi giờ họp, đếm vào hạn mức trong ngày của Model đó |
+| Biên bản Word, PDF | Tạo khi bấm tải hoặc gửi, không lưu lại. PDF cần gói `fonts-liberation` trong image; tự chạy ngoài Docker mà thiếu gói này thì PDF báo lỗi, Word vẫn chạy |
+| Gửi biên bản | Zalo: tài khoản Zalo cá nhân đang kết nối. Email: Google Workspace bật Gmail, **Gmail API** bật trong dự án Google Cloud; máy chủ cần ra được `gmail.googleapis.com`. Trạng thái từng tin ở bảng `meeting_deliveries` |
+| Hàng đợi | Bảng `meeting_chunks` (nghe), `meeting_steps` (đọc), `meeting_deliveries` (gửi); khởi động lại máy chủ thì làm tiếp, mỗi lúc một yêu cầu |
+
+| Biến `.env` | Mặc định | Ý nghĩa |
+|---|---|---|
+| `EVE_MEETING_MAX_MINUTES` | 180 | Cuộc họp dài nhất (phút) |
+| `EVE_MEETING_MAX_UPLOAD_MB` | 600 | Tệp tải lên lớn nhất (MB) |
+| `EVE_MEETING_AUDIO_DAYS` | 30 | Số ngày giữ ghi âm rồi tự xoá |
+| `EVE_MEETING_MIN_FREE_MB` | 300 | Ổ dữ liệu còn ít hơn mức này thì từ chối cuộc họp mới |
+| `EVE_MEETING_LISTEN_MODEL` | `gemini-transcribe-1` | Model của Gemini chuyển ghi âm thành văn bản |
+
 ### 4.8. Ảnh trong chat và Tạo ảnh (v0.0.3 Đợt 5, 5D)
 
 Gửi ảnh cho Model và tạo ảnh bằng ChatGPT (ADR 0024). Không cần cài thêm: Pillow có sẵn trong
@@ -215,7 +238,7 @@ image máy chủ.
 `sudo du -sh volumes/data/brains/*/vault/attachments/20*` (chạy trong `deploy/`). Muốn dọn thì xoá
 cuộc trò chuyện cũ trong giao diện (ảnh của nó bị xoá theo), không xoá tay trong thư mục. Eve tự
 dọn ảnh quá 30 ngày hoặc khi ảnh của một bộ não vượt 300 MB (tối đa 6 giờ một lần, khi có ảnh mới),
-trừ khi bật đồng bộ ảnh lên GitHub.
+trừ khi bật **Đồng bộ cả ảnh** (ảnh trong chat vẫn không lên GitHub, chỉ là không bị dọn).
 
 ## 5. Cập nhật phiên bản và rollback
 
@@ -280,12 +303,16 @@ không đọc được CSDL mới). Phải chạy bằng **image của bản m�
 
 ```bash
 docker compose down
-docker compose run --rm eve-server eve db downgrade <revision-của-bản-cũ>   # ví dụ 0006_channels
+docker compose run --rm eve-server eve db downgrade <revision-của-bản-cũ> --brain <mã>   # ví dụ 0043_goal_project; chạy cho từng Bộ não
 git -C /opt/brain-eve checkout <bản-cũ> && docker compose build && docker compose up -d
 ```
 
 > **Cảnh báo:** hạ migration có thể xoá cột/bảng mà bản mới thêm vào, cùng dữ liệu trong đó.
 > Luôn làm bước sao lưu 5.2.2 trước. Nếu không chắc, dùng cách A.
+>
+> Hạ từ 0044 về 0043 xoá các bảng cuộc họp nhưng không xoá tệp ghi âm. Khoá giải mã mất cùng bảng nên
+> không ai nghe lại được các tệp đó. Muốn lấy lại chỗ trống thì xoá thư mục `meetings` của từng Bộ não
+> (`<EVE_DATA_DIR>/brains/<mã>/meetings`) sau khi hạ xong.
 >
 > Từ bản sửa migration sau PR4 (26/11/2026), `eve db upgrade`/`downgrade` chạy với khoá ngoại tắt
 > trên SQLite, nên việc dựng lại bảng không còn xoá dây chuyền dữ liệu bảng con. Sau mỗi revision,

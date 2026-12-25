@@ -88,7 +88,7 @@ _DEEPSEEK_NOTICE = (
 CARDS: tuple[CardSpec, ...] = (
     # Eve's tools reach Claude Code through an in-process MCP server (v0.0.3 B2).
     CardSpec("claude_code", "Claude Code", PLAN, 1_000_000, live_list=False),
-    # Signed in with a ChatGPT account through Codex's sign-in (M12 D2-11; not official).
+    # Signed in with a ChatGPT account through Codex's sign-in (M12 D2-11; not yet official).
     CardSpec(
         "chatgpt",
         "ChatGPT",

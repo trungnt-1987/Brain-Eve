@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: MIT
 ; Copyright 2026 Ngô Thành Trung and Eve One contributors
-; The setup of EveBrain for Windows (ADR 0027), for NSIS 3.12. bo-cai.ps1 calls it with:
+; The setup of EveBrain for Windows (ADR 0029), for NSIS 3.12. bo-cai.ps1 calls it with:
 ;   /DAPP=<unpacked program>  /DOUT=<setup file>  /DVERSION=0.1.33  /DLONGEST=<longest path in APP>
 ;   /DNEED_MB=<size of APP>  /DTEXTS=<folder with the terms in UTF-16>
 ;   /DFOLDERS=<thu-muc.exe: what Windows' folders need and NSIS cannot do>

@@ -100,6 +100,19 @@ export function TaskTable({ cards, now, timeZone, projects, oneProject, openId, 
             },
           } satisfies Column<Card>,
         ]),
+    // Only where someone was given a task: most boards have no use for the column.
+    ...(cards.some((c) => c.member_name)
+      ? [
+          {
+            id: 'person',
+            header: t('tasks.drawer.person'),
+            width: '130px',
+            secondary: true,
+            sort: (c: Card) => c.member_name ?? '',
+            cell: (c: Card) => (c.member_name ? <span>{c.member_name}</span> : <span className="muted">–</span>),
+          } satisfies Column<Card>,
+        ]
+      : []),
     {
       id: 'status',
       header: t('tasks.table.status'),

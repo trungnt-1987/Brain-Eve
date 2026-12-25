@@ -1,6 +1,6 @@
 # 19. Lỗi thường gặp và cách xử lý
 
-Bảng triệu chứng, nguyên nhân thường gặp và cách xử lý cho cài đặt, đăng nhập, truy cập, kết nối Model, kênh nhắn tin, sao lưu, cập nhật. Phiên bản áp dụng: v0.1.29. Từ khoá: lỗi, không vào được, invalid_host, địa chỉ không được phép, mã sai, Permission denied, port, không nhận tin, Google invalid_client, cập nhật lỗi, Docker, xử lý sự cố, troubleshooting.
+Bảng triệu chứng, nguyên nhân thường gặp và cách xử lý cho cài đặt, đăng nhập, truy cập, kết nối Model, kênh nhắn tin, sao lưu, cập nhật. Phiên bản áp dụng: v0.1.32. Từ khoá: lỗi, không vào được, invalid_host, địa chỉ không được phép, mã sai, Permission denied, port, không nhận tin, Google invalid_client, cập nhật lỗi, Docker, xử lý sự cố, troubleshooting.
 
 Nguyên tắc: hỏi người dùng đang ở bản nào, cài bằng cách nào, thấy thông báo gì nguyên văn; không yêu cầu họ gửi mật khẩu, khoá, token. Nếu không chắc nguyên nhân, nói không chắc và hướng dẫn xem nhật ký hoặc báo lỗi ở Issues của kho GitHub.
 

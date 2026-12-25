@@ -61,6 +61,11 @@ class BrainPaths:
     logs: Path
 
     @property
+    def meetings(self) -> Path:
+        """Encrypted sound of the meetings (v0.1.30). Outside the vault: never in a backup."""
+        return self.root / "meetings"
+
+    @property
     def git_dir(self) -> Path:
         """Where the notes' git repository lives for a server folder opened in place."""
         return self.root / "vault.git"

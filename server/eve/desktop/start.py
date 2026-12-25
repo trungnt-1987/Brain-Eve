@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """``eve desktop``: everything the Docker entrypoint and the installer do, for Windows, in one
-process (ADR 0027). The Eve window starts it with its key on standard input and watches it.
+process (ADR 0029). The Eve window starts it with its key on standard input and watches it.
 
 In order: folders only this Windows account can open, room on the disk, Eve's address (taken
 before anything else is told where it is), a restore that waits, keys (made once, never over
@@ -81,6 +81,7 @@ def environment(home: Path, app: Path, *, port: int) -> dict[str, str]:
         "EVE_PIPER_BIN": app / "piper" / "piper.py",
         "EVE_PIPER_VOICES_DIR": app / "piper" / "voices",
         "EVE_RCLONE_BIN": app / "rclone" / "rclone.exe",
+        "EVE_FFMPEG_BIN": app / "ffmpeg" / "ffmpeg.exe",
     }
     values = {
         "EVE_DATA_DIR": home / "data",

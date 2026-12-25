@@ -31,7 +31,7 @@ export interface SessionInfo {
   welcome?: boolean;
   /** The installer made the password: suggest changing it. */
   generated_password?: boolean;
-  /** This session is the window of Eve for Windows (ADR 0027), signed in by Windows' account. */
+  /** This session is the window of Eve for Windows (ADR 0029), signed in by Windows' account. */
   desktop?: boolean;
   /** Eve for Windows before the first PIN: no PIN and no password, nothing to confirm with. */
   no_secret?: boolean;
@@ -229,13 +229,16 @@ async function sendBytes<T>(
   body: Blob,
   signal?: AbortSignal,
   contentType = 'application/octet-stream',
+  /** Not caused by the owner (the sound of a running recording): the session may still lock. */
+  background = false,
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'Content-Type': contentType,
   };
   if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
-  lastActivitySent = Date.now();
+  if (background) headers['X-Eve-Background'] = '1';
+  else lastActivitySent = Date.now();
   let response: Response;
   try {
     response = await fetch(brainPath(path), { method, headers, credentials: 'same-origin', body, signal });
@@ -245,6 +248,7 @@ async function sendBytes<T>(
   }
   reportResponse(response);
   if (!response.ok) throw await toApiError(response, path);
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 

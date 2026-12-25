@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Puts the programs Eve works with into the package of Eve for Windows (ADR 0027).
+"""Puts the programs Eve works with into the package of Eve for Windows (ADR 0029).
 
 Only pinned versions from their makers, only when the SHA-256 written here matches: anything else
 stops the build. Codex and the voice go through the same scripts as the Docker image, so both have
@@ -29,6 +29,7 @@ DOCKER = REPO / "deploy" / "docker"
 GIT, NODE, RCLONE = "2.56.1.2", "24.24.0", "1.76.1"
 #: The same as in the tunnel image: sidecars/tunnel/Dockerfile.
 CLOUDFLARED = "2026.12.2"
+FFMPEG_BUILD, FFMPEG = "autobuild-2026-11-30-12-45", "ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1"
 GITHUB = "https://github.com"
 FILES = {
     "git": (
@@ -42,6 +43,11 @@ FILES = {
     "rclone": (
         f"{GITHUB}/rclone/rclone/releases/download/v{RCLONE}/rclone-v{RCLONE}-windows-amd64.zip",
         "dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8",
+    ),
+    # LGPL build without the GPL parts. The last build of a month is kept for two years.
+    "ffmpeg": (
+        f"{GITHUB}/BtbN/FFmpeg-Builds/releases/download/{FFMPEG_BUILD}/{FFMPEG}.zip",
+        "b6542fbb6d391bab3c52f77210e2403b3804b90241c3099f8497d8f4ca772536",
     ),
     "cloudflared": (
         f"{GITHUB}/cloudflare/cloudflared/releases/download/{CLOUDFLARED}/"
@@ -86,6 +92,12 @@ def rclone(app: Path) -> None:
     with zipfile.ZipFile(io.BytesIO(fetch("rclone"))) as archive:
         inside = f"rclone-v{RCLONE}-windows-amd64/rclone.exe"
         put(app / "rclone" / "rclone.exe", archive.read(inside))
+
+
+def ffmpeg(app: Path) -> None:
+    with zipfile.ZipFile(io.BytesIO(fetch("ffmpeg"))) as archive:
+        put(app / "ffmpeg" / "ffmpeg.exe", archive.read(f"{FFMPEG}/bin/ffmpeg.exe"))
+        put(app / "licenses" / "ffmpeg-LICENSE.txt", archive.read(f"{FFMPEG}/LICENSE.txt"))
 
 
 def tunnel(app: Path) -> None:
@@ -191,7 +203,7 @@ def crates(app: Path) -> None:
 
 def main() -> int:
     app = Path(sys.argv[1]).resolve()
-    parts = (git, node, rclone, tunnel, codex, piper, zalo, claude, crates)
+    parts = (git, node, rclone, ffmpeg, tunnel, codex, piper, zalo, claude, crates)
     with ThreadPoolExecutor(4) as pool:
         for task in [pool.submit(part, app) for part in parts]:
             task.result()

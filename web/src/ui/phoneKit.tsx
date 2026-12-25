@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { ActionSheet, Sheet, type SheetEntry } from './Sheet';
+import { useTabPages } from './tabPages';
 import { keepSelectedTabInView } from './tabs';
 import { useKept } from './useKept';
 
@@ -113,6 +114,8 @@ export interface PhoneTab<T extends string> {
   alert?: boolean;
 }
 
+/** The tabs under the top bar. More than fit are cut into pages, see ``useTabPages``; three arrows at the
+ * right say that there is another page and turn to it. */
 export function PhoneTabs<T extends string>({
   label,
   tabs,
@@ -125,11 +128,20 @@ export function PhoneTabs<T extends string>({
   onChange: (id: T) => void;
 }) {
   const bar = useRef<HTMLDivElement>(null);
-  useEffect(() => keepSelectedTabInView(bar.current), [value]);
+  const names = tabs.map((tab) => `${tab.label} ${tab.count ?? ''}`).join('|');
+  const pages = useTabPages(bar, tabs.findIndex((tab) => tab.id === value), names);
   return (
-    <div className="ph-tabs" role="tablist" aria-label={label} ref={bar}>
-      {tabs.map((tab) => (
-        <button key={tab.id} type="button" role="tab" aria-selected={tab.id === value} onClick={() => onChange(tab.id)}>
+    <div className={`ph-tabs${pages.starts ? ' paged' : ''}`} role="tablist" aria-label={label} ref={bar}>
+      {tabs.map((tab, i) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={tab.id === value}
+          className={pages.starts?.includes(i) ? 'ph-tab-first' : undefined}
+          style={pages.gaps[i] === undefined ? undefined : { marginRight: pages.gaps[i] }}
+          onClick={() => onChange(tab.id)}
+        >
           {tab.label}
           {tab.count !== undefined && tab.count !== null && (tab.count > 0 || !tab.alert) && (
             <>
@@ -139,6 +151,14 @@ export function PhoneTabs<T extends string>({
           )}
         </button>
       ))}
+      {pages.starts && (
+        // For the finger only: the keyboard and a screen reader walk through every tab.
+        <span className={`ph-tabs-next${pages.atEnd ? ' off' : ''}`} aria-hidden="true" onClick={pages.next}>
+          <ChevronRight />
+          <ChevronRight />
+          <ChevronRight />
+        </span>
+      )}
     </div>
   );
 }

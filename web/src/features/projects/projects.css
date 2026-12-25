@@ -142,8 +142,8 @@
 /* Six equal tabs in one row, icon above the label, so none is pushed out of sight. A label that
    does not fit wraps under its icon instead of moving the tab to a second row. */
 .proj-tabs {
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-hair);
-  padding: var(--sp-1h) var(--sp-1h) 0; border-bottom: 1px solid var(--line); flex: none;
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0;
+  padding: var(--sp-1h) var(--sp-1) 0; border-bottom: 1px solid var(--line); flex: none;
 }
 .proj-tabpanel { overflow: auto; min-height: 0; flex: 1; }
 .proj-tabs button {

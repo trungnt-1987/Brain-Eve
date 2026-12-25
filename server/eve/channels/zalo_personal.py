@@ -2,7 +2,7 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Zalo personal account through the Node.js sidecar (EVE-051, decision N5, risk R02).
 
-The sidecar (``sidecars/zalo-personal``) runs the unofficial Zalo client on the private Docker
+The sidecar (``sidecars/zalo-personal``) runs the not yet official Zalo client on the private Docker
 network. It is the only part that talks to Zalo; Eve never holds the Zalo cookies.
 
 * Sidecar → Eve: signed events on the normal channel webhook
@@ -183,7 +183,7 @@ def sync_view(raw: object) -> dict[str, Any] | None:
 
 DISABLED = (
     "Zalo personal is switched off on this server (EVE_ZALO_PERSONAL_ENABLED=false in .env; "
-    "unofficial API, the account can be locked; use a secondary account)"
+    "not yet official API, the account can be locked; use a secondary account)"
 )
 
 #: The file Eve writes into ``EVE_ZALO_LINK_DIR`` for the sidecar (``sidecars/.../link.js``).

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-//! EveBrain for Windows (ADR 0027).
+//! EveBrain for Windows (ADR 0029).
 //!
 //! One window (WebView2), one tray icon and one child process: Eve's server, bound to
 //! 127.0.0.1 only. The page Eve serves gets no Tauri command at all: it can only open an

@@ -1,6 +1,6 @@
 # Phát hành bản Windows và ký để Eve tự cập nhật
 
-Áp dụng từ khi bản Windows được gộp vào `eve`. Lý do: [ADR 0027](../adr/0027-eve-cho-windows.md) mục 9.
+Áp dụng từ khi bản Windows được gộp vào `eve`. Lý do: [ADR 0029](../adr/0029-eve-cho-windows.md) mục 9.
 ISO/IEC 27001:2022: A.8.19 (cài phần mềm), A.8.24 (dùng mật mã), A.8.32 (quản lý thay đổi).
 
 Bộ cài `.exe` không có chứng chỉ ký mã của Windows. Vì vậy Eve chỉ cài bản mới khi có thẻ git

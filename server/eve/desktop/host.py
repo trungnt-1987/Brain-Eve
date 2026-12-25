@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""The server's side of the talk with the Eve window (ADR 0027).
+"""The server's side of the talk with the Eve window (ADR 0029).
 
 The window program ("the shell") starts the server and hands it a random key through standard
 input: not through the environment, which Claude Code and plugins would inherit, and not on the

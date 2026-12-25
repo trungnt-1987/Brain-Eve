@@ -244,6 +244,30 @@ if (part === 'first') {
     if (!text.includes('vais1000')) throw new Error(`Piper not offered: ${text.slice(0, 400)}`);
     return 'Piper có giọng tiếng Việt';
   });
+  await check('Cuộc họp: đọc một tệp ghi âm bằng ffmpeg của gói', async () => {
+    const id = (await call('POST', '/api/meetings', { title: 'Họp thử', consent: true })).data.id;
+    const { take } = (await call('POST', `/api/meetings/${id}/takes`)).data;
+    const sent = await page.evaluate(async (url) => {
+      const samples = 24_000 * 3;
+      const wav = new DataView(new ArrayBuffer(44 + samples * 2));
+      const word = (at, text) => [...text].forEach((c, i) => wav.setUint8(at + i, c.charCodeAt(0)));
+      word(0, 'RIFF'); wav.setUint32(4, 36 + samples * 2, true); word(8, 'WAVEfmt '); wav.setUint32(16, 16, true);
+      wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, 24_000, true); wav.setUint32(28, 48_000, true);
+      wav.setUint16(32, 2, true); wav.setUint16(34, 16, true); word(36, 'data'); wav.setUint32(40, samples * 2, true);
+      for (let i = 0; i < samples; i++) wav.setInt16(44 + i * 2, 9000 * Math.sin(i / 9), true);
+      const session = await (await fetch('/api/auth/session')).json();
+      const headers = { 'Content-Type': 'application/octet-stream', 'X-CSRF-Token': session.csrf_token };
+      return (await fetch(url, { method: 'PUT', headers, body: wav.buffer })).status;
+    }, `/api/meetings/${id}/takes/${take}/parts/0?ms=3000`);
+    if (sent !== 204) throw new Error(`the sound was not taken: ${sent}`);
+    await call('POST', `/api/meetings/${id}/finish`, { takes: [{ take, parts: 1 }] });
+    const done = await until(async () => {
+      const now = (await call('GET', `/api/meetings/${id}`)).data;
+      return ['saved', 'failed'].includes(now.status) && now;
+    }, 60_000, 'the sound');
+    if (done.status !== 'saved') throw new Error(JSON.stringify(done).slice(0, 300));
+    return `${(await call('GET', `/api/meetings/${id}/audio`)).data} bytes`;
+  });
   await check('Zalo cá nhân khởi động khi bật, tắt thì dừng', async () => {
     const on = await call('PUT', '/api/channels/zalo_personal/enabled', { enabled: true, accept_risk: true });
     if (on.status !== 200) throw new Error(JSON.stringify(on));

@@ -59,6 +59,8 @@ from eve.chatbots.inbox import Inbox
 from eve.chatbots.judge.mirror import JudgeMirror
 from eve.chatbots.judge.store import JudgeStore
 from eve.chatbots.judge.tools import JudgeTools
+from eve.chatbots.look import MediaDesk
+from eve.chatbots.media import MediaStore, SeenNotes
 from eve.chatbots.messenger import MessengerChatbots
 from eve.chatbots.runtime import ChatbotRuntime
 from eve.chatbots.service import Chatbots
@@ -113,6 +115,13 @@ from eve.media.eyes import BorrowedEyes
 from eve.media.gc import PictureSweeper
 from eve.media.image_gen import ImageSettingsStore, Painter
 from eve.media.tool import image_tool
+from eve.meetings.carriers import GmailCarrier, ZaloCarrier
+from eve.meetings.listen import CARD as LISTEN_CARD
+from eve.meetings.listen import Listener
+from eve.meetings.mind import ModelMind
+from eve.meetings.service import Limits, MeetingService
+from eve.meetings.store import SoundStore
+from eve.meetings.worker import MeetingWorker
 from eve.meta.graph import Graph
 from eve.meta.hub import MetaHub
 from eve.meta.pages import MetaPages
@@ -204,12 +213,14 @@ class CoreState:
     remote: RemoteAccess = field(init=False)
     #: Eve Store (v0.1.24): the catalog of packs, fetched once for every Brain.
     store_catalog: StoreCatalog = field(init=False)
-    #: The window that started this server: only in Eve for Windows (ADR 0027).
+    #: The window that started this server: only in Eve for Windows (ADR 0029).
     desktop: Desktop | None = None
     #: Zalo cá nhân and the tunnel as programs of this computer: only in Eve for Windows.
     helpers: Helpers | None = None
     #: When somebody last wanted something of the Zalo program (monotonic).
     zalo_asked: float = 0.0
+    #: Meetings (v0.1.30): one worker converts and hears the sound of every Brain, one at a time.
+    meetings: MeetingWorker = field(init=False)
 
     def __post_init__(self) -> None:
         self.store_catalog = StoreCatalog(
@@ -228,6 +239,11 @@ class CoreState:
         self.voice = VoiceService(self.settings, self.db, self.secrets, self.models, self.audit)
         self.image_settings = ImageSettingsStore(self.db)
         self.remote = RemoteAccess(self.settings, self.secrets, self.audit)
+        self.meetings = MeetingWorker(
+            lambda: [state.meetings for state in self.brains.all()],
+            self.settings.ffmpeg_bin,
+            Listener(self.models, self.settings.meeting_listen_model),
+        )
         self.brains = BrainManager(self, AppState.build)
         self.transfers = TransferService(self)
         # A local card (Ollama) answers again: each Brain tells the chats that left it (B2).
@@ -649,6 +665,8 @@ class AppState:
     eveone: EveOneSync = field(init=False)
     #: Eve Store (v0.1.24): what this Brain installed from the catalog.
     store: StoreService = field(init=False)
+    #: Meetings (v0.1.30): recordings, their sound outside the vault, the member directory.
+    meetings: MeetingService = field(init=False)
 
     def __post_init__(self) -> None:
         self.jobs.bind_providers(self.chat.registry.metered("background"))
@@ -794,6 +812,7 @@ class AppState:
         self.projects.proposer = self.improvements.propose_learned
         self.projects.provider_check = self.chat.check_provider
         self.projects.on_jobs_removed = self.jobs.jobs.forget
+        self._wire_meetings()
         self.channels.peers = self._channel_peers
         self.channels.bot_in_use = self._chatbot_on_bot
         # Chatbots answer with the Models of this Brain and, at "Được ghi"/"Toàn quyền", its
@@ -801,6 +820,8 @@ class AppState:
         bots = self.chatbots.runtime
         bots.providers = self.chat.registry.metered("chatbot")
         bots.hub = self.tooling.hub if self.settings.chat_tools_enabled else None
+        if bots.desk is not None:
+            bots.desk.hear = self.core.voice.hear_customer
         bots.zone = lambda: self.jobs.tasks.tz
         bots.paused = lambda: self.paused
         bots.max_tokens = lambda: self.settings.chat_max_output_tokens
@@ -1323,6 +1344,14 @@ class AppState:
             brain_id=paths.id,
             judge=JudgeStore(db, vault),
         )
+        # Pictures, videos and voice messages of customers: files for 24 hours beside (never
+        # inside) the Brain's own folder, so no backup holds them; what they show as notes.
+        chatbot_runtime.desk = MediaDesk(
+            MediaStore(settings.data_dir / "chatbot-media", paths.id),
+            SeenNotes(lambda: brain.root),
+            program=settings.ffmpeg_bin,
+            fetchers=chatbot_runtime.senders.get,
+        )
         # Off for every bot until its owner ticks "Dùng tài liệu hướng dẫn Eve để trả lời".
         chatbot_runtime.guide = guide
         if chatbot_runtime.judge is not None:
@@ -1428,6 +1457,44 @@ class AppState:
         )
 
     # ------------------------------------------------------- 5H: Cải tiến có kiểm chứng
+    def _wire_meetings(self) -> None:
+        settings = self.settings
+        self.meetings = MeetingService(
+            self.db,
+            self.vault,
+            self.audit,
+            SoundStore(self.paths.meetings),
+            self.jobs.inbox,
+            limits=Limits(
+                max_minutes=settings.meeting_max_minutes,
+                max_upload_bytes=settings.meeting_max_upload_mb * 1024 * 1024,
+                audio_days=settings.meeting_audio_days,
+            ),
+            min_free_mb=settings.meeting_min_free_mb,
+        )
+        self.meetings.on_ready = self.core.meetings.wake
+        words = self.meetings.transcripts
+        words.ready = lambda: bool(self.core.models.usable(LISTEN_CARD))
+        ear = self.core.meetings.ear
+        if isinstance(ear, Listener):
+            words.free = ear.free
+        words.count = self._count_heard
+        mind = ModelMind(self.chat.registry.metered("background"))
+        self.meetings.reviews.ready = mind.ready
+        self.meetings.reviews.ask = mind
+        self.meetings.reviews.zone = lambda: self.jobs.tasks.tz
+        self.projects.on_purged = self.meetings.forget_project
+        minutes = self.meetings.minutes
+        minutes.zone = lambda: self.jobs.tasks.tz
+        minutes.brain, minutes.documents = self.brain, self.projects
+        self.meetings.post.zalo = ZaloCarrier(lambda: self.channels)
+        self.meetings.post.mail = GmailCarrier(lambda: self.google)
+
+    def _count_heard(self, model: str, tokens_in: int, tokens_out: int) -> None:
+        ledger = self.chat.registry.ledger
+        if ledger is not None:
+            ledger.record("background", LISTEN_CARD, model, tokens_in, tokens_out)
+
     def _wire_improvement(self) -> None:
         """Build "Cải tiến có kiểm chứng" (5H) and its read hooks: an applied skill version
         in one assistant's chat, the procedure of an assistant per surface, the routing

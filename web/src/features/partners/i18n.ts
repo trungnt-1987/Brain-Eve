@@ -7,6 +7,7 @@ const vi = {
   partners: {
     title: 'Trợ lý',
     phone: {
+      back: 'Danh sách trợ lý',
       flow: 'Quy trình làm việc',
       settings: 'Cài đặt trợ lý',
     },
@@ -308,6 +309,7 @@ const en: typeof vi = {
   partners: {
     title: 'Assistants',
     phone: {
+      back: 'All assistants and workflows',
       flow: 'Workflow',
       settings: 'Assistant settings',
     },

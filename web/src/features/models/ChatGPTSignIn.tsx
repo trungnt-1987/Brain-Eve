@@ -7,7 +7,7 @@
 // M12 D2-39 (as in ma_nguon-mau 0.692): a second way, "Qua trình duyệt": the owner signs in on
 // OpenAI's own page, the browser ends on localhost:1455/auth/callback?code=… (which does not
 // open), and the owner pastes that address here once; the server checks it and saves the account.
-// Not an official way in: the card says so. Written for Eve, no code copied.
+// Not yet an official way in: the card says so. Written for Eve, no code copied.
 import { Check, Copy, ExternalLink, LogIn } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';

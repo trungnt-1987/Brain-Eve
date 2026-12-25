@@ -15,6 +15,7 @@ Màn **Nhiệm vụ** có hai thẻ:
 |---|---|
 | Thêm việc nhanh | Ô **Thêm việc…** > `Enter` |
 | Sửa chi tiết | Bấm thẻ: hạn, ưu tiên, nhãn, mô tả, liên kết tới ghi chú hoặc cuộc trò chuyện |
+| Ghi người làm | Trong thẻ: **Người làm**, chọn từ danh bạ thành viên của [Cuộc họp](17-cuoc-hop.md). Việc giao từ cuộc họp có sẵn tên người làm cùng đường dẫn về cuộc họp |
 | Chuyển cột bằng bàn phím | Chọn thẻ > `Alt` + `←` / `→`; đổi thứ tự `Alt` + `↑` / `↓` |
 | Dời việc quá hạn | **Dời tất cả sang hôm nay** |
 | Giao cho Eve | Trong thẻ: **Giao cho Eve, làm ngay** hoặc **Giao cho Eve, làm đúng hạn**; lấy lại bằng **Chuyển cho tôi**. Kết quả hiện trong thẻ (**Kết quả của Eve**) và ở Thông báo |
@@ -28,7 +29,7 @@ cần ít nhất một Model đã kết nối (Cài đặt > Models AI).
 ## Thông báo
 
 Nút chuông trên thanh trên cùng (chỉ biểu tượng và số tin chưa đọc) mở hộp thông báo; **Xem tất
-cả** mở màn **Thông báo**. Bên trái chuông có chỗ cho nút **Phê duyệt** (sẽ có ở đợt sau).
+cả** mở màn **Thông báo**. Bên trái chuông là nút **Phê duyệt** (hình khiên), có số việc đang chờ; trên điện thoại cũng vậy.
 
 | Việc | Cách làm |
 |---|---|
@@ -58,7 +59,7 @@ Màn **Webhook** (Kết nối > Webhook) tạo địa chỉ để hệ thống k
 gửi sự kiện vào Eve.
 
 1. **Tạo webhook** > đặt **Tên** (ví dụ "Cảnh báo Grafana").
-2. Chọn **Cách xác thực**: **Chữ ký Eve** (nên dùng) hoặc **Chữ ký GitHub** (khi gửi từ GitHub), và
+2. Chọn **Cách xác thực**: **Chữ ký Eve** (nên dùng) hoặc **Chữ ký GitHub** (khi gửi từ GitHub) và
    **Gửi tới**: **Thông báo** hoặc **Nhiệm vụ (cột Để sau)**.
 3. Chép **Đường dẫn** và khoá vào hệ thống gửi. **Chi tiết kỹ thuật** có ví dụ ký.
 4. Khi lộ khoá: **Đổi khoá**. Tạm dừng: **Tắt**.

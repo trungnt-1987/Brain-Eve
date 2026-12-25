@@ -90,7 +90,7 @@ export const LAST: readonly Section[] = [{ id: 'account', icon: ShieldCheck }];
 
 /** The admin screens, under "Hệ thống" (G3). Models is the page of thread M10 (EVE-100). */
 export const SYSTEM: readonly Section[] = [
-  // Eve trên Windows (ADR 0027): how Eve runs on this computer.
+  // Eve trên Windows (ADR 0029): how Eve runs on this computer.
   { id: 'windows', icon: Monitor, desktop: 'only' },
   { id: 'brains', icon: Brain },
   // Mức dùng (v0.1.0, F12): tokens by period, Model, assistant and chat.

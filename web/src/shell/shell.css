@@ -66,6 +66,17 @@
 .side-nav { display: flex; flex-direction: column; gap: var(--sp-1h); min-height: 0; flex: 1; }
 .nav-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-hair); padding-bottom: var(--sp-1h); border-bottom: 1px solid var(--line); }
 .nav-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-hair); align-content: start; overflow: hidden auto; min-height: 0; flex: 1; }
+/* A low window (a phone held sideways): the groups alone have no room left, the whole menu scrolls. */
+@media (max-height: 560px) {
+  .side-nav { overflow: hidden auto; }
+  .nav-top, .nav-groups { flex: none; }
+}
+/* Lower still, the foot would leave three rows of it in sight: the whole sidebar scrolls (v0.1.31). */
+@media (max-height: 480px) {
+  .side { overflow: hidden auto; overscroll-behavior: contain; padding-block: var(--sp-1h); }
+  .side-head { padding-block: 0 var(--sp-1h); }
+  .side-nav { flex: none; overflow: visible; }
+}
 .nav-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .nav-grp-btn {
   display: flex;
@@ -454,8 +465,8 @@
 @media (max-width: 720px) {
   /* On :root, so the page's own scrolling (html) sees it too: the focus and scrollIntoView stop
      above the bar instead of behind it (security review PR10b, L1). */
-  /* 8 px lift above the phone's own bottom edge (owner 04/12: 18 px was too much; 17/12: 5 -> 8 px). */
-  :root { --bottom-bar-lift: 8px; --bottom-bar: calc(56px + var(--bottom-bar-lift) + env(safe-area-inset-bottom)); }
+  /* 70 px in all (owner 24/12): 1 px edge, 57 px of buttons, 12 px of air above the phone's own bottom edge. */
+  :root { --bottom-bar-lift: 12px; --bottom-bar: calc(58px + var(--bottom-bar-lift) + env(safe-area-inset-bottom)); }
   .bottombar {
     position: fixed;
     /* Under the top bar (20), so the bell box and the Brain list that open from it cover the
@@ -471,18 +482,20 @@
     background: var(--surface);
     box-shadow: var(--shadow-bar);
   }
-  .bb-item {
-    min-height: 56px;
+  /* Icon and name stand against the top edge, the air is under them (owner 24/12). */
+  .bottombar .bb-item {
+    height: 57px;
     display: grid;
     justify-items: center;
-    align-content: center;
-    gap: var(--sp-hair);
+    align-content: start;
+    gap: 3px;
     padding: var(--sp-1) var(--sp-hair);
     border: 0;
     background: transparent;
     color: var(--muted);
     font: inherit;
-    font-size: var(--fs-xs);
+    /* 12 px; a little less on the narrowest phone, so that five whole names fit. */
+    font-size: min(var(--fs-xs), 3.5vw);
     line-height: var(--lh-tight);
     text-align: center;
     text-decoration: none;

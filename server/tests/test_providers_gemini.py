@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -329,3 +330,16 @@ def test_gemini_plain_chat_sends_no_tools() -> None:
     assert [e.text for e in events if isinstance(e, TextDelta)] == ["Đã tạo việc và đặt nhắc hẹn."]
     assert "tools" not in sent[0]
     assert sent[0]["contents"] == [{"role": "user", "parts": [{"text": "chào"}]}]
+
+
+def test_gemini_is_held_to_the_form_of_the_answer() -> None:
+    """``answer_schema`` (v0.1.30, meetings) goes along; without it nothing changes."""
+    sent: list[dict[str, Any]] = []
+    provider = _provider([RECORDED_ANSWER, RECORDED_ANSWER], sent)
+    form = {"type": "OBJECT", "properties": {"tasks": {"type": "ARRAY"}}}
+    asked = _request(Message(Role.USER, "đọc"))
+    _run(provider, replace(asked, answer_schema=form))
+    _run(provider, asked)
+    config = sent[0]["generationConfig"]
+    assert (config["responseMimeType"], config["responseSchema"]) == ("application/json", form)
+    assert "responseSchema" not in sent[1].get("generationConfig", {})

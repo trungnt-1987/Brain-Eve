@@ -82,6 +82,11 @@ class KanbanCard(Base):
     remind_minutes: Mapped[int | None] = mapped_column(Integer, default=None)
     assignee: Mapped[str] = mapped_column(String(8), default="me")
     eve_state: Mapped[str | None] = mapped_column(String(12), default=None)
+    # The person of the member directory it was given to and the meeting it comes from
+    # (v0.1.30). No foreign keys: the card outlives both; the name stays when the person goes.
+    member_id: Mapped[str | None] = mapped_column(String(32), default=None, index=True)
+    member_name: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    meeting_id: Mapped[str | None] = mapped_column(String(32), default=None, index=True)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 

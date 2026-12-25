@@ -382,7 +382,7 @@ class Settings(BaseSettings):
         default=None,
         description="Public HTTPS base URL (Cloudflare Tunnel), e.g. https://eve.example.com.",
     )
-    #: Eve on a personal computer (ADR 0027): the address there. Google and MCP servers send the
+    #: Eve on a personal computer (ADR 0029): the address there. Google and MCP servers send the
     #: browser back to it after a sign-in; both allow this computer's own address over http.
     local_url: str | None = Field(default=None, pattern=r"^http://127\.0\.0\.1:\d{1,5}$")
     channel_polling: bool = Field(
@@ -405,9 +405,9 @@ class Settings(BaseSettings):
     zalo_personal_enabled: bool = Field(
         default=True,
         description=(
-            "Zalo personal channel (unofficial API). On since v0.1.0, as in ma_nguon-mau: the "
-            "owner still ticks 'I understand the risk' each time it is switched on. false = off "
-            "for the whole server."
+            "Zalo personal channel (not yet official API). On since v0.1.0, as in ma_nguon-mau: "
+            "the owner still ticks 'I understand the risk' each time it is switched on. "
+            "false = off for the whole server."
         ),
     )
     tunnel_dir: Path | None = Field(
@@ -587,6 +587,30 @@ class Settings(BaseSettings):
         ge=1,
         le=500,
         description="Largest file the owner may upload on the Tệp tin page.",
+    )
+
+    # -- Meetings (v0.1.30) --
+    ffmpeg_bin: str = Field(
+        default="ffmpeg", description="Program that reads recordings (in the image)."
+    )
+    meeting_max_minutes: int = Field(
+        default=180, ge=5, le=600, description="Longest meeting, recorded or uploaded."
+    )
+    meeting_max_upload_mb: int = Field(
+        default=600, ge=1, le=2000, description="Largest recording the owner may upload."
+    )
+    meeting_audio_days: int = Field(
+        default=30, ge=1, le=365, description="Days a meeting's sound is kept."
+    )
+    meeting_min_free_mb: int = Field(
+        default=300, ge=0, description="Free space the data disk must keep while recording."
+    )
+
+    meeting_listen_model: str = Field(
+        default="gemini-transcribe-1",
+        min_length=1,
+        max_length=100,
+        description="Gemini model that turns meetings into words, told apart by voice.",
     )
 
     # Second Brain and backup (M4)

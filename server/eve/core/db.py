@@ -84,7 +84,8 @@ def _sqlite_pragmas(dbapi_connection: Any, _: Any) -> None:
 def create_db_engine(url: str) -> Engine:
     """Create an engine. For SQLite, create the parent folder and enable safe pragmas."""
     parsed = make_url(url)
-    kwargs: dict[str, Any] = {"pool_pre_ping": True}
+    # An error names the statement, never its values: they are the owner's words.
+    kwargs: dict[str, Any] = {"pool_pre_ping": True, "hide_parameters": True}
     if parsed.get_backend_name() == "sqlite":
         kwargs["connect_args"] = {"check_same_thread": False}
         database = parsed.database

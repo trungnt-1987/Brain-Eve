@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """Fetch OpenAI's Codex program for the server image (v0.0.3 Đợt 5, 5C) and for the package of
-Eve for Windows (ADR 0027).
+Eve for Windows (ADR 0029).
 
 Only the pinned version, only from OpenAI's own npm package, and only when both the package and
 the program inside it match the SHA-256 written here: anything else stops the build. Only the

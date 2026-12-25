@@ -105,6 +105,22 @@ const vi = {
       photo: "Ảnh",
       openPhoto: "Mở ảnh lớn",
       photoFailed: "Không tải được ảnh",
+      media: {
+        video: "Video",
+        audio: "Tin thoại",
+        expired: {
+          image: "Ảnh đã xoá sau 24 giờ",
+          video: "Video đã xoá sau 24 giờ",
+          audio: "Tin thoại đã xoá sau 24 giờ",
+          file: "Tệp đã xoá sau 24 giờ",
+        },
+        failed: {
+          image: "Không tải được ảnh",
+          video: "Không mở được video",
+          audio: "Không mở được tin thoại",
+          file: "Không tải được tệp",
+        },
+      },
       file: "Tệp đính kèm",
       download: "Tải về",
       downloadFile: "Tải về {{name}}",
@@ -147,7 +163,7 @@ const vi = {
         export: "Xuất JSON",
         erase: "Xoá mọi dữ liệu của khách",
         eraseConfirm:
-          "Xoá hồ sơ, chat riêng và tin trong nhóm của khách này khỏi Eve? Không hoàn tác được.",
+          "Xoá hồ sơ, chat riêng, tin trong nhóm, ảnh cùng nội dung đã đọc và ghi chép bot lưu cho khách này khỏi Eve? Không hoàn tác được.",
         pinMessage: "Ghim tin",
         unpinMessage: "Bỏ ghim tin",
       },
@@ -656,6 +672,22 @@ const en = {
       photo: "Picture",
       openPhoto: "Open the picture",
       photoFailed: "The picture could not be loaded",
+      media: {
+        video: "Video",
+        audio: "Voice message",
+        expired: {
+          image: "Picture deleted after 24 hours",
+          video: "Video deleted after 24 hours",
+          audio: "Voice message deleted after 24 hours",
+          file: "File deleted after 24 hours",
+        },
+        failed: {
+          image: "The picture could not be loaded",
+          video: "The video could not be opened",
+          audio: "The voice message could not be opened",
+          file: "The file could not be loaded",
+        },
+      },
       file: "Attachment",
       download: "Download",
       downloadFile: "Download {{name}}",
@@ -698,7 +730,7 @@ const en = {
         export: "Export JSON",
         erase: "Erase the customer's data",
         eraseConfirm:
-          "Erase this customer's profile, private chat and group messages from Eve? This cannot be undone.",
+          "Erase this customer's profile, private chat, group messages, pictures with what was read from them, and the bot's notes for them from Eve? This cannot be undone.",
         pinMessage: "Pin message",
         unpinMessage: "Unpin message",
       },

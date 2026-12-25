@@ -153,7 +153,7 @@ i18n.addResourceBundle('en', 'translation', en, true, false);
 // Two-way sync with GitHub (v0.0.3 Đợt 2, 2E).
 const ghVi = {
   title: 'Đồng bộ với GitHub (2 chiều)',
-  help: 'Đồng bộ ghi chú của mọi bộ não với một repository GitHub riêng tư, theo cả hai chiều: đẩy thay đổi của máy này lên và kéo thay đổi của máy khác về. Dùng để có bản sao ngoài máy chủ và để nhiều máy (máy nhà, VPS) dùng chung dữ liệu. Chỉ tệp chữ được đồng bộ; ảnh tuỳ chọn, video, âm thanh, PDF thì không. Bộ não mở từ thư mục có sẵn trên máy chủ không được đồng bộ.',
+  help: 'Đồng bộ ghi chú của mọi bộ não với một repository GitHub riêng tư, theo cả hai chiều: đẩy thay đổi của máy này lên và kéo thay đổi của máy khác về. Dùng để có bản sao ngoài máy chủ và để nhiều máy (máy nhà, VPS) dùng chung dữ liệu. Chỉ tệp chữ được đồng bộ; ảnh tuỳ chọn, video, âm thanh, PDF thì không. Dữ liệu hội thoại không bao giờ lên GitHub. Bộ não mở từ thư mục có sẵn trên máy chủ không được đồng bộ.',
   loading: 'Đang tải…',
   loadFailed: 'Không tải được trạng thái đồng bộ GitHub.',
   failed: 'Không thực hiện được. Vui lòng thử lại sau.',
@@ -206,7 +206,7 @@ const ghVi = {
 
 const ghEn: typeof ghVi = {
   title: 'Sync with GitHub (two-way)',
-  help: 'Syncs every Brain’s notes with one private GitHub repository, both ways: changes on this machine go up and changes from other machines come down. It gives a copy off the server and lets several machines (home server, VPS) share the data. Only text files are synced; images are optional; video, audio and PDF never. A Brain opened from an existing server folder is not synced.',
+  help: 'Syncs every Brain’s notes with one private GitHub repository, both ways: changes on this machine go up and changes from other machines come down. It gives a copy off the server and lets several machines (home server, VPS) share the data. Only text files are synced; images are optional; video, audio and PDF never. Conversation data never goes to GitHub. A Brain opened from an existing server folder is not synced.',
   loading: 'Loading…',
   loadFailed: 'Could not load the GitHub sync status.',
   failed: 'That did not work. Please try again later.',

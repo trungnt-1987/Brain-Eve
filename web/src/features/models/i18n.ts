@@ -156,7 +156,7 @@ const vi = {
       pasteHelp: 'Token tạo bằng lệnh claude setup-token, dùng được 1 năm. Không dán token vào khung chat.',
     },
     chatgpt: {
-      warn: 'Cách đăng nhập này KHÔNG CHÍNH THỨC, OpenAI có thể đổi hoặc chặn bất cứ lúc nào và có thể khoá tài khoản dùng sai điều khoản.',
+      warn: 'Cách đăng nhập này CHƯA CHÍNH THỨC, OpenAI có thể đổi hoặc chặn bất cứ lúc nào và có thể khoá tài khoản dùng sai điều khoản.',
       start: 'Đăng nhập ChatGPT',
       again: 'Đăng nhập lại',
       starting: 'Đang xin mã đăng nhập…',
@@ -446,7 +446,7 @@ const en = {
       pasteHelp: 'A token made with claude setup-token, valid for 1 year. Never paste a token into the chat.',
     },
     chatgpt: {
-      warn: 'This sign-in is NOT OFFICIAL; OpenAI may change or block it at any time and may lock an account used against its terms.',
+      warn: 'This sign-in is NOT YET OFFICIAL; OpenAI may change or block it at any time and may lock an account used against its terms.',
       start: 'Sign in to ChatGPT',
       again: 'Sign in again',
       starting: 'Asking for a sign-in code…',

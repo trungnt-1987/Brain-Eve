@@ -7,7 +7,8 @@ The rule the owner chose (23/12):
 
 * a chat inside a project (Eve's or an assistant's) sees the common notes and the folder of its
   own project, nothing of the other projects;
-* a chat outside every project may read all projects;
+* a chat outside every project may read all projects, except those in the trash: their notes come
+  back with the project (v0.1.31, QA2-09);
 * background work follows the place it was given from: a job its project, a Team the chat that
   handed it the work; loops and workflow runs belong to the whole Brain;
 * a customer chatbot sees no project at all.
@@ -48,6 +49,9 @@ class ProjectView:
     everything: bool = False
     #: The project itself, for rows that carry a project id (goals, check-backs, Team jobs).
     project_id: str | None = None
+    #: Folders of the projects in the trash (casefolded): not even a chat that reads every
+    #: project reads them.
+    trashed: frozenset[str] = frozenset()
 
     def shares(self, project_id: str | None) -> bool:
         """Whether a row made for ``project_id`` (None: outside every project) is this call's
@@ -59,19 +63,23 @@ class ProjectView:
 
     def hides(self, path: str) -> bool:
         """Whether the vault-relative ``path`` (a note, a file or a folder) must stay unseen."""
-        if self.everything:
+        if self.everything and not self.trashed:
             return False
         parts = [p for p in path.replace("\\", "/").split("/") if p not in ("", ".")]
         # Compared without case: a disk that ignores case would open "Projects/x" too.
         low = [p.casefold() for p in parts]
+        in_project = len(parts) > 1 and low[0] == PROJECTS_DIR
+        if self.everything:
+            return in_project and low[1] in self.trashed
         if is_log(path):
             return True
-        if len(parts) < 2 or low[0] != PROJECTS_DIR:
+        if not in_project:
             return False
         return self.folder is None or parts[1] != self.folder
 
 
-#: Every project: a chat outside projects, work of the whole Brain.
+#: Every project, whatever the trash holds: for the owner's own screens. What a chat outside
+#: projects and work of the whole Brain may see is :meth:`ProjectScope.every_project`.
 ALL_PROJECTS = ProjectView(everything=True)
 #: No project: a customer chatbot, or a caller that cannot be placed.
 NO_PROJECT = ProjectView()
@@ -97,7 +105,7 @@ class ProjectScope:
         if actor.startswith("chatbot:"):
             return NO_PROJECT
         if actor.startswith("team:") and not ctx.scope_ref:
-            return ALL_PROJECTS  # work the owner gave on the Team's own page
+            return self.every_project()  # work the owner gave on the Team's own page
         return self.of(ref)
 
     def of(self, ref: str) -> ProjectView:
@@ -105,24 +113,34 @@ class ProjectScope:
         if ref.startswith("chatbot"):
             return NO_PROJECT
         if ref.startswith(WHOLE_BRAIN):
-            return ALL_PROJECTS
+            return self.every_project()
         with self._db.session() as session:
             found, project = self._project_of(session, ref)
             if not found:
                 return NO_PROJECT
             if project is None:
-                return ALL_PROJECTS
+                return self._every_project(session)
             folder = session.scalar(select(Project.folder).where(Project.id == project))
         return ProjectView(folder=folder, project_id=project) if folder else NO_PROJECT
 
     def of_project(self, project_id: str | None) -> ProjectView:
         """The view of work that keeps its project: a goal, a check-back."""
-        return ALL_PROJECTS if project_id is None else self.of(project_ref(project_id))
+        return self.every_project() if project_id is None else self.of(project_ref(project_id))
 
     def of_work(self, origin: Mapping[str, Any] | None) -> ProjectView:
         """The view of a Team job, by the ``origin`` the job keeps."""
         ref = work_ref(origin)
-        return ALL_PROJECTS if ref is None else self.of(ref)
+        return self.every_project() if ref is None else self.of(ref)
+
+    def every_project(self) -> ProjectView:
+        """The view of a chat outside projects: every project that is not in the trash."""
+        with self._db.session() as session:
+            return self._every_project(session)
+
+    @staticmethod
+    def _every_project(session: Any) -> ProjectView:
+        gone = session.scalars(select(Project.folder).where(Project.deleted_at.is_not(None)))
+        return ProjectView(everything=True, trashed=frozenset(f.casefold() for f in gone))
 
     @staticmethod
     def _project_of(session: Any, ref: str) -> tuple[bool, str | None]:

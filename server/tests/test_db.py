@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import OperationalError
 
 from eve.core import migrate
 from eve.core.config import Settings
@@ -90,3 +91,11 @@ def test_sqlite_folder_is_private(tmp_path: Path) -> None:
     database.dispose()
     if os.name == "posix":
         assert oct((tmp_path / "fresh").stat().st_mode & 0o777) == "0o700"
+
+
+def test_an_error_never_shows_the_values(tmp_path: Path) -> None:
+    db = Database(f"sqlite:///{tmp_path / 'x.db'}")
+    with pytest.raises(OperationalError) as failed, db.session() as session:
+        session.execute(text("INSERT INTO nowhere VALUES (:said)"), {"said": "lời riêng"})
+    assert "lời riêng" not in str(failed.value)
+    db.dispose()

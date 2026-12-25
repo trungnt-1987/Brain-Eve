@@ -4,7 +4,7 @@
 
 The card signs in with the owner's ChatGPT account (see :mod:`eve.providers.chatgpt_auth`) and
 answers through ``chatgpt.com/backend-api/codex/responses``, a Responses-style stream, as
-ma_nguon-mau does. **Not an official API**: OpenAI may change or close it at any time, and the
+ma_nguon-mau does. **Not yet an official API**: OpenAI may change or close it at any time, and the
 plan's own limits apply.
 
 Since v0.0.3 Đợt 5 (5C), as in ma_nguon-mau, the owner's work (chats, assistants, teams,

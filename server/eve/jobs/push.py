@@ -195,7 +195,7 @@ class PushService:
         self.allowed_hosts = allowed_hosts
         self.timeout = timeout
         self._key: ec.EllipticCurvePrivateKey | None = None
-        #: Also shows each notice on this computer (Eve for Windows, ADR 0027).
+        #: Also shows each notice on this computer (Eve for Windows, ADR 0029).
         self.on_this_computer: Callable[[PushMessage], None] | None = None
         self.client_factory: Callable[[], httpx.AsyncClient] = lambda: httpx.AsyncClient(
             timeout=self.timeout, follow_redirects=False

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Glue between the Zalo client (zca-js) and Eve. Safeguards for an unofficial API (risk R02):
+// Glue between the Zalo client (zca-js) and Eve. Safeguards for an API that is not yet official (risk R02):
 // - only private 1:1 messages from other people go to Eve's chat channel;
 // - the channel can reply only to accounts that wrote to us in the last 24 hours;
 // - Eve's Zalo tools (owner confirms each send in Eve) can message, react and send files to any

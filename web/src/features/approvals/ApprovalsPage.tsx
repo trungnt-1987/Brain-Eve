@@ -142,7 +142,7 @@ function Item({ item, onDone }: { item: Approval; onDone: () => void }) {
 }
 
 /** The items of one tab. The bell of the phone layout shows the waiting ones too (v0.1.29). */
-export function ApprovalsList({ tab, liveVersion = 0 }: { tab: Tab; liveVersion?: number }) {
+function ApprovalsList({ tab, liveVersion = 0 }: { tab: Tab; liveVersion?: number }) {
   const { t } = useTranslation();
   const [items, setItems] = useState<Approval[] | null>(null);
   const [failed, setFailed] = useState(false);

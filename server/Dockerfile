@@ -67,9 +67,11 @@ ENV PATH=/opt/eve/bin:$PATH \
     EVE_BACKUP_DIR=/var/lib/eve/backups \
     EVE_HOST=0.0.0.0 \
     EVE_PORT=8000
-# git: vault history (BRN-02). rclone: encrypted off-site backup (EVE-035).
+# git: vault history (BRN-02). rclone: encrypted off-site backup (EVE-035). ffmpeg: reads the
+# recordings of meetings (v0.1.30), in a limited process of its own; see THIRD_PARTY_NOTICES.md.
+# fonts-liberation: the letters of the minutes as PDF, with every Vietnamese sign.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git rclone ca-certificates \
+ && apt-get install -y --no-install-recommends git rclone ffmpeg fonts-liberation ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 # zalo-link (v0.1.0): a new Docker volume mounted there takes this owner and mode 750; the Zalo
 # sidecar reads link.json through group 10001, nobody else.

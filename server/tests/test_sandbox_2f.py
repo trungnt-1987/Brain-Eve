@@ -38,7 +38,7 @@ from eve.skills.store import SkillStore, read_import
 from eve.state import AppState
 from tests.conftest import login
 
-#: Scripts of others are not run on Windows in this version (W3, ADR 0027).
+#: Scripts of others are not run on Windows in this version (W3, ADR 0029).
 LINUX = pytest.mark.skipif(os.name != "posix", reason="the sandbox is a Linux container")
 
 AGENT = Path(__file__).resolve().parents[2] / "sandbox" / "agent.py"

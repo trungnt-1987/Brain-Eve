@@ -14,6 +14,8 @@ test('language: Vietnamese by default, English on request, choice survives reloa
   await expectAccessibleBasics(page);
 
   // The language is a VI/EN button at the foot of the sidebar (M12).
+  // The account keeps the choice; a reload that cuts the request off would test nothing.
+  const kept = page.waitForResponse((r) => r.url().endsWith('/api/auth/display') && r.request().method() === 'PATCH' && r.ok());
   await page.getByRole('button', { name: /^Ngôn ngữ: Tiếng Việt/ }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), /i })).toBeVisible();
@@ -21,6 +23,7 @@ test('language: Vietnamese by default, English on request, choice survives reloa
     page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Chat', exact: true }),
   ).toBeVisible();
 
+  await kept;
   await page.reload();
   await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), /i })).toBeVisible();
   await expectAccessibleBasics(page);

@@ -46,7 +46,7 @@ thể cho kết quả "Tốt hơn" nữa: thêm ví dụ mới (họ `family` m�
 ## Cải tiến có kiểm chứng
 
 Nút **Cải tiến có kiểm chứng** (huy hiệu có dấu tích) có trên kỹ năng của bộ não. Khác **Cải tiến**
-ở trên: bạn tự viết ca kiểm tra, tự chọn bản, và bản sửa chỉ dùng cho **một Trợ lý** (tệp kỹ năng
+ở trên: bạn tự viết ca kiểm tra, tự chọn bản; bản sửa chỉ dùng cho **một Trợ lý** (tệp kỹ năng
 không đổi). Eve chỉ gọi Model khi bạn bấm **Eve viết giúp**. Máy chủ không chạy thử tự động: áp
 dụng một bản sửa là **áp dụng thử thủ công** (chưa chứng minh tốt hơn), bạn dùng thử trong trò
 chuyện riêng của Trợ lý rồi tự đánh giá.

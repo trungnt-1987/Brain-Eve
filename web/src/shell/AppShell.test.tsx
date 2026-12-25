@@ -244,6 +244,7 @@ describe('AppShell', () => {
       'Tệp tin',
       'Dự án',
       'Nhiệm vụ',
+      'Cuộc họp',
       'Việc định kỳ',
       'Trợ lý',
       'Team',
@@ -626,7 +627,7 @@ describe('AppShell', () => {
       const more = () => bar().getByRole('button', { name: 'Thêm, mở toàn bộ menu' });
       const sheet = () => screen.findByRole('dialog', { name: 'Menu' });
 
-      it('has no sidebar: one top bar with the screen, the Brain, the bell and "⋯"', async () => {
+      it('has no sidebar: one top bar with the screen, the Brain, "Phê duyệt", the bell and "⋯"', async () => {
         const { container } = renderShell('/tasks');
         expect(document.documentElement).toHaveClass('phone-ui');
         expect(container.querySelector('.side')).toBeNull();
@@ -634,9 +635,11 @@ describe('AppShell', () => {
         expect(banner.getByRole('heading', { level: 1, name: 'Nhiệm vụ' })).toBeInTheDocument();
         expect(banner.getByRole('button', { name: /Bộ não đang dùng: Brain chính/ })).toBeInTheDocument();
         expect(await banner.findByRole('button', { name: /^Thông báo/ })).toBeInTheDocument();
-        // Light/dark and the lock moved into the menu; "Phê duyệt" lives in the bell and in the menu.
+        // "Phê duyệt" stands right before the bell, as on a computer (v0.1.31).
+        const approvals = banner.getByRole('button', { name: /^Phê duyệt/ });
+        expect(container.querySelector('.pb-bell .ap-button + .nt-bell')?.previousElementSibling).toBe(approvals);
+        // Light/dark and the lock moved into the menu.
         expect(banner.queryByRole('button', { name: 'Khoá màn hình' })).toBeNull();
-        expect(banner.queryByRole('button', { name: /^Phê duyệt/ })).toBeNull();
         expect(banner.queryByRole('button', { name: /chế độ/ })).toBeNull();
       });
 

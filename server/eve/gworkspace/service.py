@@ -68,11 +68,14 @@ CALLBACK_PATH = "/api/google/oauth-callback"
 AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105  # nosec B105 - an address
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
 PREFIX = "google"
 MAX_ACCOUNTS = 5
 GRANT_TTL = 600.0
 MAX_GRANTS = 5
 HTTP_TIMEOUT = 20.0
+#: A mail carries a file.
+MAIL_TIMEOUT = 60.0
 #: Tool lists are read again this often, and sooner after a failure.
 REFRESH_SECONDS = 12 * 3600.0
 RETRY_SECONDS = 300.0
@@ -520,6 +523,49 @@ class GoogleWorkspace:
             ]
         )
         self._audit.record("google.token", "failure", target=email)
+
+    # -- mail with a file (v0.1.30) -----------------------------------------------------------
+
+    def mail_accounts(self) -> list[str]:
+        """Accounts that may send: signed in, Gmail switched on."""
+        return [a.email for a in self._load().accounts if "gmail" in a.services and not a.expired]
+
+    async def send_mail(self, email: str, raw: str) -> str:
+        """Send one finished mail (base64url) the owner approved in Eve. The Gmail API instead
+        of Google's MCP server: that one asks for its own approval of every mail.
+
+        "sent", or why not: ``refused`` (this mail), ``mail_api`` (the Gmail API is off in the
+        owner's Google Cloud project or the right was not given), ``busy``, ``mail_off`` (Google
+        cannot be reached), ``no_answer`` (nobody knows whether it was sent). Raises
+        ``ToolError`` when the sign-in is not valid any more."""
+        token = await self._access_token(email)
+        for last in (False, True):
+            try:
+                async with httpx.AsyncClient(
+                    transport=self._transport, timeout=MAIL_TIMEOUT, follow_redirects=False
+                ) as client:
+                    response = await client.post(
+                        SEND_URL, json={"raw": raw}, headers={"Authorization": f"Bearer {token}"}
+                    )
+            except (httpx.ConnectError, httpx.ConnectTimeout):  # nothing left the server
+                return "mail_off"
+            except httpx.HTTPError as exc:
+                logger.warning("gmail: no answer (%s)", type(exc).__name__)
+                return "no_answer"
+            if response.status_code != 401:
+                break
+            if last:
+                raise ToolError(_REFUSED.format(email=email))
+            token = await self._access_token(email, rejected=token)
+        code = response.status_code
+        if code < 300:
+            return "sent"
+        logger.warning("gmail: the mail was refused (%s)", code)
+        if code == 429 or (code == 403 and b"imitExceeded" in response.content):
+            return "busy"
+        if code in (403, 404):
+            return "mail_api"
+        return "no_answer" if code >= 500 else "refused"
 
     # -- tools -------------------------------------------------------------------------------
 

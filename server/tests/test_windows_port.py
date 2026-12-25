@@ -97,6 +97,36 @@ def test_limit_self(code: str) -> None:
     assert done.stdout.split() == ["in"]
 
 
+def limited(code: str) -> list[str]:
+    return [sys.executable, "-B", "-m", "eve.meetings.limited", sys.executable, "-c", code]
+
+
+def test_a_limited_program_keeps_its_streams_and_its_answer() -> None:
+    code = "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read()[::-1]); sys.exit(7)"
+    done = subprocess.run(limited(code), input=b"\r\nabc", capture_output=True, check=False)  # noqa: S603
+    assert (done.stdout, done.returncode) == (b"cba\n\r", 7)
+
+
+def test_a_limited_program_ends_with_the_one_that_was_started(tmp_path: Path) -> None:
+    mark = tmp_path / "beat"
+    beat = f"import time\nwhile True:\n open({str(mark)!r},'a').write('x')\n time.sleep(0.05)"
+    # On Linux it may not write a file: there it is the very process that is ended.
+    if not hostos.WINDOWS:
+        beat = beat.replace("open(", "print(").replace(",'a').write('x')", ")")
+    proc = subprocess.Popen(limited(beat), stdout=subprocess.PIPE)  # noqa: S603
+    until = time.monotonic() + 20
+    while hostos.WINDOWS and not mark.exists() and time.monotonic() < until:
+        time.sleep(0.05)
+    proc.kill()
+    proc.wait(10)
+    assert proc.stdout is not None
+    proc.stdout.read()  # returns only when nobody holds the other end any more
+    if hostos.WINDOWS:
+        size = mark.stat().st_size
+        time.sleep(0.5)
+        assert mark.stat().st_size == size
+
+
 def test_web_files(tmp_path: Path) -> None:
     web = tmp_path / "web"
     (web / "assets").mkdir(parents=True)

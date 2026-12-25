@@ -1,12 +1,12 @@
 # 00. Mục lục, cách dùng bộ tài liệu và bảng đối chiếu tên menu
 
-Bộ tài liệu hỗ trợ người dùng Eve (Eve Brain). Phiên bản áp dụng: v0.1.29. Ngôn ngữ chính: tiếng Việt; có bảng đối chiếu tên menu tiếng Việt và tiếng Anh. Từ khoá: Eve, Eve Brain, mục lục, tên menu, English menu, giao diện tiếng Anh, version, phiên bản.
+Bộ tài liệu hỗ trợ người dùng Eve (Eve Brain). Phiên bản áp dụng: v0.1.32. Ngôn ngữ chính: tiếng Việt; có bảng đối chiếu tên menu tiếng Việt và tiếng Anh. Từ khoá: Eve, Eve Brain, mục lục, tên menu, English menu, giao diện tiếng Anh, version, phiên bản.
 
 ## Cách tổ chức bộ tài liệu
 
 ### Bộ tài liệu này gồm những file nào?
 Từ khoá: mục lục, danh sách file, tài liệu Eve, tìm thông tin.
-Bộ tài liệu có các file đánh số: 00 mục lục và bảng đối chiếu; 01 giới thiệu và định vị; 02 chuẩn bị trước khi cài; 03 cài đặt; 04 cập nhật và quay lại bản cũ; 05 truy cập từ xa, HTTPS, điện thoại; 06 Models; 07 Trò chuyện cùng Eve; 08 Second Brain, Tệp tin, Dự án, Bộ não; 09 Nhiệm vụ, nhắc hẹn, Việc định kỳ, Thông báo, Webhook; 10 Tự học; 11 Kỹ năng, Công cụ, MCP; 12 Trợ lý, Quy trình, Auto; 13 Team; 14 Chatbot trả lời khách; 15 Kênh nhắn tin; 16 Sao lưu và khôi phục; 17 Bảo mật và quyền riêng tư; 18 Tư vấn chọn phương án; 19 Lỗi thường gặp; 20 Giới hạn, sắp có, lịch sử bản; 21 Phụ lục quản trị; 22 Quy tắc trả lời; 23 Kết nối Google Workspace; 24 Kết nối Meta (Fanpage Facebook, Instagram, Threads).
+Bộ tài liệu có các file đánh số: 00 mục lục và bảng đối chiếu; 01 giới thiệu và định vị; 02 chuẩn bị trước khi cài; 03 cài đặt; 04 cập nhật và quay lại bản cũ; 05 truy cập từ xa, HTTPS, điện thoại; 06 Models; 07 Trò chuyện cùng Eve; 08 Second Brain, Tệp tin, Dự án, Bộ não; 09 Nhiệm vụ, nhắc hẹn, Việc định kỳ, Thông báo, Webhook; 10 Tự học; 11 Kỹ năng, Công cụ, MCP; 12 Trợ lý, Quy trình, Auto; 13 Team; 14 Chatbot trả lời khách; 15 Kênh nhắn tin; 16 Sao lưu và khôi phục; 17 Bảo mật và quyền riêng tư; 18 Tư vấn chọn phương án; 19 Lỗi thường gặp; 20 Giới hạn, sắp có, lịch sử bản; 21 Phụ lục quản trị; 22 Quy tắc trả lời; 23 Kết nối Google Workspace; 24 Kết nối Meta (Fanpage Facebook, Instagram, Threads); 25 Cuộc họp: ghi âm, lời họp, giao việc, biên bản.
 
 ### Mỗi mục trong tài liệu được viết theo dạng nào?
 Từ khoá: câu hỏi mẫu, trả lời mẫu, cấu trúc.
@@ -21,7 +21,7 @@ Tài liệu viết cho bản Eve ghi ở dòng "Phiên bản áp dụng" đầu 
 ### Tên các mục ở thanh bên bằng tiếng Việt và tiếng Anh là gì?
 Từ khoá: sidebar, menu, thanh bên, English, tên menu, nhóm menu, Overview, Chat, Tasks, Notifications, Eve Store.
 Giao diện Eve có tiếng Việt và English (nút VI/EN ở chân thanh bên). Đối chiếu (Việt = English), theo đúng thứ tự trên thanh bên. Bốn mục đứng riêng ở trên cùng: Tổng quan = Overview; Trò chuyện = Chat; Second Brain = Second Brain; Tệp tin = Files.
-Nhóm "Công việc" = Work gồm Dự án = Projects, Nhiệm vụ = Tasks, Việc định kỳ = Recurring work. Nhóm "Trợ lý AI" = AI assistants gồm Trợ lý = Assistants, Team = Teams, Chatbot = Chatbot, Kỹ năng = Skills, Tự học = Self-learning. Nhóm "Kết nối" = Connections gồm Kết nối MCP = MCP connections, Kênh nhắn tin = Messaging channels, Webhook = Webhooks, Eve Store = Eve Store.
+Nhóm "Công việc" = Work gồm Dự án = Projects, Nhiệm vụ = Tasks, Cuộc họp = Meetings, Việc định kỳ = Recurring work. Nhóm "Trợ lý AI" = AI assistants gồm Trợ lý = Assistants, Team = Teams, Chatbot = Chatbot, Kỹ năng = Skills, Tự học = Self-learning. Nhóm "Kết nối" = Connections gồm Kết nối MCP = MCP connections, Kênh nhắn tin = Messaging channels, Webhook = Webhooks, Eve Store = Eve Store.
 Ngoài các nhóm: Thông báo = Notifications (nút chuông), Phê duyệt = Approvals (nút hình khiên), Cài đặt hệ thống = System settings (cuối thanh bên).
 
 ### Tên các mục trong Cài đặt bằng tiếng Việt và tiếng Anh là gì?

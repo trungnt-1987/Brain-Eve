@@ -40,6 +40,10 @@ jobs:
           cache: pip
           cache-dependency-path: server/pyproject.toml
       - run: pip install -e "./server[dev]" pytest-timeout==2.4.0
+      - name: The ffmpeg of the package, for sound and video
+        run: |
+          python -c "import runpy, pathlib; runpy.run_path('desktop/windows/thanh-phan.py')['ffmpeg'](pathlib.Path(r'$env:RUNNER_TEMP'))"
+          "$env:RUNNER_TEMP/ffmpeg" >> $env:GITHUB_PATH
       - name: Run this shard
         working-directory: server
         env:

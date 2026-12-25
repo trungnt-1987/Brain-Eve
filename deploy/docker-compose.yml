@@ -178,7 +178,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  # Zalo personal sidecar (EVE-051): unofficial Zalo client, account may be locked (R02).
+  # Zalo personal sidecar (EVE-051): not yet official Zalo client, account may be locked (R02).
   # Always started since v0.1.0, as in ma_nguon-mau (nothing to install): it idles, never
   # contacting Zalo, until the owner switches Zalo cá nhân on in Eve
   # and scans the QR code. Eve then links it through the eve-zalo-link volume. Optional

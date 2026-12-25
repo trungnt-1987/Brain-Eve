@@ -227,7 +227,8 @@ def limit_self(memory_bytes: int, cpu_seconds: int) -> None:
     """Cap this process's own memory and CPU time on Windows. Does nothing on Linux.
 
     The process joins a new job object that nothing else can open. The limits stay for as long
-    as it lives; a process over the CPU time is ended by Windows.
+    as it lives; a process over the CPU time is ended by Windows. What it starts lives under the
+    same limits and ends with it.
     """
     if sys.platform != "win32":
         return
@@ -257,9 +258,9 @@ def limit_self(memory_bytes: int, cpu_seconds: int) -> None:
             ("peak_job_memory", ctypes.c_size_t),
         ]
 
-    process_time, process_memory, extended_info = 0x2, 0x100, 9
+    process_time, process_memory, with_me, extended_info = 0x2, 0x100, 0x2000, 9
     limits = Extended()
-    limits.basic.flags = process_time | process_memory
+    limits.basic.flags = process_time | process_memory | with_me
     limits.basic.process_time = cpu_seconds * 10_000_000
     limits.process_memory = memory_bytes
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -282,6 +283,17 @@ def limit_self(memory_bytes: int, cpu_seconds: int) -> None:
         or not kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess())
     ):
         raise ctypes.WinError(ctypes.get_last_error())
+
+
+def bare_env() -> dict[str, str]:
+    """For a program that opens a stranger's file: nothing of Eve's own environment."""
+    return {"PATH": default_path(), "LC_ALL": "C.UTF-8", **system_env()}
+
+
+def bare_folder() -> str:
+    """A folder to start such a program in. On Windows ``/`` is the top of a disk where other
+    accounts may put files, and programs look for their libraries where they are started."""
+    return os.environ.get("SYSTEMROOT", r"C:\Windows") if WINDOWS else "/"
 
 
 def default_path() -> str:

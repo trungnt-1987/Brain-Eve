@@ -1,6 +1,6 @@
 # 05. Truy cập từ xa, HTTPS, điện thoại và ứng dụng PWA
 
-Cách mở Eve từ máy khác hoặc từ ngoài nhà: dùng trong mạng LAN, đường hầm SSH, Truy cập từ xa (Cloudflare Tunnel) bật ngay trên giao diện, tên miền riêng và dùng Eve trên điện thoại như một ứng dụng. Phiên bản áp dụng: v0.1.29. Từ khoá: truy cập từ xa, remote access, HTTPS, Cloudflare Tunnel, trycloudflare, tên miền, điện thoại, PWA, cài ứng dụng, micro, thông báo đẩy, LAN, SSH tunnel.
+Cách mở Eve từ máy khác hoặc từ ngoài nhà: dùng trong mạng LAN, đường hầm SSH, Truy cập từ xa (Cloudflare Tunnel) bật ngay trên giao diện, tên miền riêng và dùng Eve trên điện thoại như một ứng dụng. Phiên bản áp dụng: v0.1.32. Từ khoá: truy cập từ xa, remote access, HTTPS, Cloudflare Tunnel, trycloudflare, tên miền, điện thoại, PWA, cài ứng dụng, micro, thông báo đẩy, LAN, SSH tunnel.
 
 ## Chọn cách truy cập
 
@@ -60,10 +60,12 @@ Mở địa chỉ HTTPS của Eve trong Chrome (Android) hoặc Safari (iPhone),
 ### Giao diện trên điện thoại bố trí thế nào, các nút nằm ở đâu?
 Từ khoá: giao diện điện thoại, giao diện mobile, nút ba chấm, dấu ba chấm, menu Thêm, giữ tin nhắn, không thấy nút, tìm nút ở đâu, phần giải thích.
 Có từ v0.1.29, chỉ áp dụng cho màn hình hẹp như điện thoại; máy tính và máy tính bảng giữ nguyên.
-- Thanh trên: tên màn hình, dòng nhỏ bên dưới là tên Bộ não đang mở (chạm để đổi Bộ não). Bên phải là biểu tượng tìm kiếm, dấu cộng (tạo mới), chuông và dấu ba chấm "⋯". Màn hình con có mũi tên quay lại ở bên trái.
+- Thanh trên: tên màn hình, dòng nhỏ bên dưới là tên Bộ não đang mở (chạm để đổi Bộ não). Bên phải là biểu tượng tìm kiếm, dấu cộng (tạo mới), nút Phê duyệt (hình khiên, từ v0.1.31), chuông, dấu ba chấm "⋯". Màn hình con có mũi tên quay lại ở bên trái.
 - Dấu ba chấm "⋯" ở thanh trên chứa các thao tác ít dùng của màn hình và dòng "Giải thích trang này" (phần chữ giải thích trước đây nằm ngay trên trang).
 - Dấu ba chấm ở cuối một dòng chứa các thao tác của dòng đó; thao tác xoá luôn nằm cuối, màu đỏ. Với tin nhắn và cuộc chat có thể chạm giữ để mở cùng menu.
-- Chuông mở bảng có hai thẻ: Thông báo và Phê duyệt.
+- Chuông mở bảng Thông báo; nút hình khiên bên cạnh mở bảng Phê duyệt. Mỗi nút có số riêng.
+- Trang Trợ lý mở ra danh sách đầy đủ (tìm, lọc, Tạo trợ lý, Nhập); chạm một dòng để vào chat, mũi tên quay lại để về danh sách.
+- Trang có nhiều thẻ, ví dụ Team, chia thẻ thành từng trang. Ba mũi tên nhấp nháy ở mép phải báo còn thẻ phía sau: vuốt sang trái hoặc chạm mũi tên.
 - Thanh dưới: Thêm, Dự án, Nhiệm vụ, Trò chuyện, Tổng quan. Thêm mở menu gồm mọi màn hình còn lại; hàng cuối có nút sáng hoặc tối, ngôn ngữ, Khoá và Cài đặt hệ thống.
 - Trong cuộc chat với khách (Chatbot > Hội thoại) thanh dưới ẩn đi để nhường chỗ; chạm mũi tên quay lại để hiện lại.
 

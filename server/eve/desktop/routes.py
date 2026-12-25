@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``/api/desktop``: Eve for Windows only (ADR 0027); 404 everywhere else.
+"""``/api/desktop``: Eve for Windows only (ADR 0029); 404 everywhere else.
 
 ``/shell/*`` is for the window program: its key, and a Host of this machine, so nothing that
 comes in through Remote access reaches it. The rest is for the page in the window: the session

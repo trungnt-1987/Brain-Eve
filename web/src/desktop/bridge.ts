@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// Eve for Windows (ADR 0027): this page runs in Eve's own window, not in a browser.
+// Eve for Windows (ADR 0029): this page runs in Eve's own window, not in a browser.
 // The page may say a few words to the window (minimize, close ...) by opening an
 // ``eve-window:`` address; it has no other way in. The window tells the page what happened
 // with an ``eve-desktop`` event, and only after the page said it is ready.

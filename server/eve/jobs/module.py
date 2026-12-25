@@ -487,6 +487,9 @@ def notice_url(item: InboxView) -> str:
     # A team finished, waits for a decision or needs the owner (v0.0.3 A4).
     if kind == "team" and ident:
         return f"/teams?team={quote(ident, safe='')}"
+    # A recording was read, or could not be (v0.1.30).
+    if kind == "meeting" and ident:
+        return f"/meetings/{quote(ident, safe='')}"
     if kind == "proposal" and ident:
         return f"/learning?proposal={quote(ident, safe='')}"
     if kind == "learning" and ident == "memories":

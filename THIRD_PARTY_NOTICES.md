@@ -71,8 +71,27 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   The voice `vi_VN-vais1000-medium` (rhasspy/piper-voices, MIT) is trained on
   the VAIS-1000 corpus (CC BY 4.0); attribution in
   `licenses/piper-voice-vais1000.txt` and `/usr/local/share/doc/piper/VOICE`.
+- Server image (v0.1.30): **FFmpeg** (LGPL-2.1-or-later, with GPL-2.0-or-later
+  parts as Debian builds it) reads the recordings of meetings. It is the
+  unmodified Debian package `ffmpeg`, installed with `apt-get` at image build
+  time together with the libraries it depends on; Eve runs it as a separate
+  program over pipes and does not import or link it, and nothing of it is in
+  this repository. Its copyright file is in the image at
+  `/usr/share/doc/ffmpeg/copyright`; the corresponding source is the Debian
+  source package `ffmpeg` (https://packages.debian.org/source/bookworm/ffmpeg,
+  snapshots at https://snapshot.debian.org/package/ffmpeg/).
+- Minutes of a meeting (v0.1.30): `python-docx` (MIT) writes the Word file; it
+  brings `lxml` (BSD-3-Clause; its wheels bundle libxml2 and libxslt, MIT).
+  `reportlab` (BSD-3-Clause) writes the PDF; it brings `charset-normalizer`
+  (MIT). Runtime dependencies installed from PyPI, used unmodified, and only to
+  write files, never to read one. No code is copied.
+- Server image (v0.1.30): **Liberation Serif** (OFL-1.1, by Red Hat and Google)
+  is the font of the PDF minutes, which carry the letters they use. It is the
+  unmodified Debian package `fonts-liberation`, installed with `apt-get` at
+  image build time; nothing of it is in this repository. Its copyright file is
+  in the image at `/usr/share/doc/fonts-liberation/copyright`.
 - Not copied into the repository, installed from npm at image build time:
-  the Zalo personal sidecar depends on `zca-js` 2.3.0 (MIT, unofficial Zalo
+  the Zalo personal sidecar depends on `zca-js` 2.3.0 (MIT, not yet official Zalo
   client) and its dependencies (MIT, ISC, BSD-3-Clause, MIT AND Zlib,
   WTFPL OR MIT). CI checks their licenses; the sidecar image keeps each
   package's own license file under `node_modules/`.
@@ -82,7 +101,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   build them locally from this repository (owner decision D2, 2026-11-20). If
   images are published later, the matching source offer must be published with
   them (see the M8 license review).
-- Package of Eve for Windows (ADR 0027): `desktop/windows/thanh-phan.py` downloads the
+- Package of Eve for Windows (ADR 0029): `desktop/windows/thanh-phan.py` downloads the
   programs below when the package is built, checks each against a pinned SHA-256 and
   puts it beside Eve, unmodified. None of them is in this repository and Eve runs each
   as a separate program. **Git for Windows** (MinGit 2.56.1.2, GPL-2.0-only, with parts
@@ -90,7 +109,12 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   source: https://github.com/git-for-windows/git/tree/v2.56.1.windows.2 and
   https://github.com/git-for-windows/build-extra), **Node.js** 24.24.0 (MIT and the licenses in
   `licenses/node-LICENSE.txt`) for the Zalo personal helper, **rclone** 1.76.1 (MIT) for
-  cloud backups, **cloudflared** 2026.12.2 (Apache-2.0) for Remote access, and Codex, Piper
+  cloud backups, **cloudflared** 2026.12.2 (Apache-2.0) for Remote access, **FFmpeg** 9.1
+  (LGPL-2.1-or-later; the build `n9.1-7-gb19b76de55-win64-lgpl` of
+  https://github.com/BtbN/FFmpeg-Builds, tag `autobuild-2026-11-30-12-45`, whose scripts name the
+  source of every library in it; FFmpeg itself:
+  https://github.com/FFmpeg/FFmpeg/commit/b19b76de55) as a separate program that reads
+  recordings and customers' videos, and Codex, Piper
   and the voice exactly as in the server image. Their license texts are in `licenses/`,
   which is part of the package. **Claude Code** (Anthropic PBC, all rights reserved,
   used under Anthropic's Commercial Terms) is **not** part of this package or of the setup:
@@ -139,7 +163,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
 - ChatGPT sign-in (M12 D2-11): Eve One uses the public OAuth client id of
   OpenAI's Codex CLI and OpenAI's device-code endpoints, the way the reference
   project (#1) does. Only these identifiers and the published protocol are used;
-  no code is copied. The Models page states that this way in is unofficial.
+  no code is copied. The Models page states that this way in is not yet official.
 - BSD-3-Clause (#4): binary redistribution must reproduce the copyright
   notice, the conditions and the disclaimer, so the full text ships with the
   built web assets. The highlight.js name is not used to endorse Eve One.

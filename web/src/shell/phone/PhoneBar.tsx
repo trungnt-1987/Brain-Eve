@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The top bar of the phone layout (v0.1.29): one 48 px row with the screen's name, the open Brain
-// under it (tap to switch), then at most four icons: what the screen offers, the bell and "⋯".
-// A screen fills it with <PhoneHead>; one that says nothing gets its name, the bell and "⋯" with the
+// under it (tap to switch), then a few icons: what the screen offers, "Phê duyệt", the bell and "⋯".
+// A screen fills it with <PhoneHead>; one that says nothing gets its name, those two and "⋯" with the
 // explanation of the page. Of several heads on screen the one shown last wins (a chat opened from a
 // list). Explanations that computers show as text on the page wait in "⋯ > Giải thích trang này".
 import { ChevronDown, ChevronLeft, Ellipsis, Info, type LucideIcon, Search, X } from 'lucide-react';
@@ -99,7 +99,7 @@ export function PhoneBarProvider({ title, help, children }: { title: string; hel
 }
 
 const BellPlace = createContext<ReactNode>(null);
-/** The bell keeps its state while screens change, so the shell hands it in here. */
+/** "Phê duyệt" and the bell keep their state while screens change, so the shell hands them in here. */
 export const PhoneBell = BellPlace.Provider;
 
 function PhoneBarParts({
@@ -153,7 +153,7 @@ export interface PhoneHeadProps {
   /** Rows of "⋯". The explanation of the page is added under them. */
   menu?: readonly SheetEntry[];
   menuTitle?: string;
-  /** Leave the bell out: a chat or a note that needs the room. */
+  /** Leave "Phê duyệt" and the bell out: a chat or a note that needs the room. */
   bell?: boolean;
   /** The whole screen: no bottom bar (a chat with a customer). */
   full?: boolean;
@@ -322,7 +322,7 @@ interface BarButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   main?: boolean;
 }
 
-/** One icon of the top bar: 40 by 44 px. */
+/** One icon of the top bar: 44 by 44 px. */
 export const BarButton = forwardRef<HTMLButtonElement, BarButtonProps>(function BarButton(
   { icon: Icon, label, main = false, className, ...rest },
   ref,

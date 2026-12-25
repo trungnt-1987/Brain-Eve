@@ -103,7 +103,7 @@ class SessionResponse(BaseModel):
     welcome: bool = False
     #: The installer made the password: suggest changing it.
     generated_password: bool = False
-    #: The window of Eve for Windows (ADR 0027).
+    #: The window of Eve for Windows (ADR 0029).
     desktop: bool = False
     #: No password and no PIN yet: confirmation boxes only show their button.
     no_secret: bool = False
@@ -198,7 +198,8 @@ def background_session(request: Request, state: StateDep) -> SessionInfo:
 
 
 def any_session(request: Request, state: StateDep) -> SessionInfo:
-    """A valid session that may be locked: only for session, lock, unlock and logout."""
+    """A valid session that may be locked: only for session, lock, unlock and logout, and for the
+    sound of a recording that was already running when the screen locked (v0.1.30)."""
     return _session(request, state, allow_locked=True, touch=False)
 
 

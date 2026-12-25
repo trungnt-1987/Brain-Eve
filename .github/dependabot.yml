@@ -125,7 +125,7 @@ updates:
       e2e-tools:
         patterns: ["*"]
 
-  # Eve for Windows: the locked Python packages that travel in its package (ADR 0027).
+  # Eve for Windows: the locked Python packages that travel in its package (ADR 0029).
   - package-ecosystem: pip
     cooldown:
       default-days: 7

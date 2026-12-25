@@ -146,6 +146,10 @@ class ProviderRequest:
     #: Thinking level chosen under the chat box (one of :data:`EFFORT_LEVELS`), or None for
     #: the provider's own default. Providers that cannot set it ignore it.
     effort: str | None = None
+    #: The form of a JSON answer (Gemini's ``responseSchema``), for work whose answer Eve reads
+    #: herself. Gemini keeps to it; the others only have the words of the prompt, so the answer
+    #: is checked either way.
+    answer_schema: dict[str, Any] | None = field(default=None, compare=False, repr=False)
     #: For a provider that runs its own tool loop (:attr:`Provider.runs_tools`, Claude Code,
     #: v0.0.3 B2): Eve's tool pipeline, called for each tool the model uses. It returns the
     #: text the model sees and the outcome status. None: the provider offers no tools.

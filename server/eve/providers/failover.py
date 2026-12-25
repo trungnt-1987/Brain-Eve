@@ -204,11 +204,20 @@ class RestBook:
         self._lock = threading.Lock()
         self._rests: dict[tuple[str, str, str], Rest] = {}
 
-    def rest(self, provider: str, account: str, model: str, seconds: float, kind: str) -> None:
-        """Rest one link for ``seconds``. A longer rest already set is kept."""
+    def rest(
+        self,
+        provider: str,
+        account: str,
+        model: str,
+        seconds: float,
+        kind: str,
+        *,
+        most: float = REST_MAX_S,
+    ) -> None:
+        """Rest one link for ``seconds``, at most ``most``. A longer rest already set is kept."""
         if seconds <= 0:
             return
-        until = self._clock() + min(seconds, REST_MAX_S)
+        until = self._clock() + min(seconds, most)
         key = (provider, account, model)
         with self._lock:
             old = self._rests.get(key)

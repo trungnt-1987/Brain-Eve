@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Eve for Windows (ADR 0027): the window's key, tickets, the account without a password, the
+"""Eve for Windows (ADR 0029): the window's key, tickets, the account without a password, the
 lock, the settings page and the start command. Runs on Linux too: nothing here is Windows only."""
 
 from __future__ import annotations

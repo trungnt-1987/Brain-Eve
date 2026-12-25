@@ -119,6 +119,7 @@ button > svg, a.btn-sm > svg, a.btn-lg > svg, :is(a, label).secondary > svg { wi
   gap: var(--sp-2);
   height: var(--ctl-sm);
   min-height: 0;
+  max-width: 100%;
   padding: 0 var(--sp-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-full);

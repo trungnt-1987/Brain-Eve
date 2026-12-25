@@ -178,14 +178,17 @@ Thang z-index (sửa UI-030): `--z-sticky` 10 · `--z-drawer` 40 · `--z-dropdow
 
 Breakpoint: chỉ dùng 3 mốc 480 / 820 / 1.200 px (hiện có 12 mốc). Màn Tổng quan: 4 thẻ KPI kiểu Bento (bo 12 px, số liệu 20 px) trên lưới 12 cột. Từ 1.199 px trở xuống còn 2 cột.
 
-### 8.1. Bố cục điện thoại (v0.1.29, khung ≤ 720 px)
+### 8.1. Bố cục điện thoại (v0.1.29, sửa v0.1.31, khung ≤ 720 px)
 
 Mã ở `web/src/shell/phone/` (thanh trên, menu "Thêm"), `web/src/ui/phoneKit.tsx` (hàng, tab, chip, ô, công tắc) và `web/src/ui/Sheet.tsx` (bảng trượt từ dưới lên). Mỗi màn hình tự rẽ nhánh bằng `usePhone()`.
 
 | Thành phần | Quy cách |
 |---|---|
-| Thanh trên | Cao 48 px: tên màn hình, tên Bộ não; tối đa 4 biểu tượng 40 × 44 px (tìm, dấu cộng, chuông, "⋯"). Màn hình con có mũi tên quay lại |
-| Thanh dưới | 48 px cộng 8 px lề; ẩn trong cuộc chat với khách |
+| Thanh trên | Cao 48 px: tên màn hình, tên Bộ não; tối đa 5 biểu tượng 44 × 44 px (tìm, dấu cộng, Phê duyệt, chuông, "⋯"), hẹp nhất 36 px ở khung 320 px. Màn hình con có mũi tên quay lại |
+| Thanh dưới | 70 px: viền 1, nút 57, đệm đáy 12 (cộng vùng an toàn của máy). Nội dung nút sát mép trên 4 px, biểu tượng 22 px, chữ 12 px; ẩn trong cuộc chat với khách |
+| Menu "Thêm" | Ô cao 74 px, biểu tượng 28 px, chữ 13 px, cách 6 px. Hàng tài khoản 70 px, nút 46 × 52 px, biểu tượng 26 px, đệm phải 16 px, ảnh đại diện 36 px |
+| Tab | Đủ chỗ thì một hàng. Thiếu chỗ thì chia trang (`ui/tabPages.ts`): mỗi trang chỉ có tab hiện đủ chữ, không tab nào ở cả hai trang, 44 px bên phải dành cho ba mũi tên sáng lần lượt (đứng yên khi máy đặt giảm chuyển động). Tab đang chọn luôn nằm trong trang đang thấy |
+| Trợ lý | Mở ra danh sách đầy đủ; chạm một dòng mới vào chat |
 | Nút, chip, ô nhập | Vẽ 32, 28 và 36 px; vùng bấm của nút và chip vẫn cao 44 px nhờ `::after`. Ô nhập dùng chữ 16 px để iPhone không tự phóng to |
 | Hàng | 44 px (một dòng), 52 px (hai dòng), 58 px (có ảnh đại diện), chạy sát hai mép |
 | Thao tác | Một thao tác chính trên thanh trên, phần còn lại trong "⋯". Mục xoá đứng cuối, màu đỏ, có vạch ngăn |
@@ -204,7 +207,7 @@ Mã ở `web/src/shell/phone/` (thanh trên, menu "Thêm"), `web/src/ui/phoneKit
 | Phần | Mục |
 |---|---|
 | Nhóm trên cùng (không tiêu đề) | Tổng quan · Trò chuyện · Second Brain · Tệp tin |
-| Công việc | Dự án · Nhiệm vụ · Việc định kỳ |
+| Công việc | Dự án · Nhiệm vụ · Cuộc họp (v0.1.30) · Việc định kỳ |
 | Trợ lý AI | Trợ lý · Team · Chatbot · Kỹ năng · Tự học |
 | Kết nối | Kết nối MCP · Kênh nhắn tin · Webhook |
 | Chân thanh bên | Cài đặt · Tài khoản (menu: Hồ sơ, Khoá màn hình trên điện thoại, Đăng xuất) |

@@ -47,11 +47,10 @@ from sqlalchemy import select
 from eve.backup.archive import copy_sqlite
 from eve.brains import bundle, dbcheck, sealed
 from eve.brains.layout import brain_paths, new_brain_id
-from eve.brains.manager import DiskFullError
 from eve.brains.registry import BrainInfo, BrainLimitError
 from eve.core import hostos, migrate
 from eve.core.config import Settings
-from eve.core.errors import ConflictError, EveError, NotFoundError
+from eve.core.errors import ConflictError, DiskFullError, EveError, NotFoundError
 from eve.jobs.service import RUN_ERROR_CHARS, RUN_OUTPUT_CHARS
 from eve.security.vault import init_master_key
 
@@ -650,6 +649,28 @@ _STRIP_SQL = (
 )
 
 
+#: Meetings: the addresses of the members and the keys of the sound are under the Brain's key,
+#: the sound itself never travels. What waited (hearing, reading, sending) goes on only when
+#: the owner asks: an imported Brain sends nothing to a Model or to anybody by itself.
+_MEETINGS_SQL = (
+    "UPDATE meeting_members SET contact_enc = NULL",
+    "UPDATE meeting_deliveries SET state = 'failed', error = 'stopped'"
+    " WHERE state IN ('waiting', 'sending')",
+    "DELETE FROM meeting_chunks WHERE state != 'failed'",
+    "DELETE FROM meeting_parts",
+    "DELETE FROM meeting_takes",
+    "UPDATE meetings SET status = 'failed', error = 'expired'"
+    " WHERE status IN ('recording', 'uploading', 'processing', 'failed')",
+    "UPDATE meetings SET words_error = 'sound_gone', status = CASE"
+    " WHEN id NOT IN (SELECT meeting_id FROM meeting_lines) THEN 'saved'"
+    " WHEN id IN (SELECT meeting_id FROM meeting_voices WHERE state = '') THEN 'voices'"
+    " ELSE 'text' END WHERE status = 'listening'",
+    "UPDATE meetings SET status = 'text', review_error = NULL WHERE status = 'reading'",
+    "UPDATE meetings SET audio_key_enc = NULL, audio_delete_at = NULL, audio_bytes = 0,"
+    " keep_audio = 0, wait_until = NULL, wait_reason = NULL",
+)
+
+
 def _reset_channels(con: sqlite3.Connection) -> None:
     """Channels forget who they are paired with and get new webhook paths: a file must not
     carry, nor choose, who may talk to Eve as the owner (security review L4)."""
@@ -672,7 +693,7 @@ def _strip_secrets(path: Path) -> None:
     """
     con = sqlite3.connect(path)
     try:
-        for sql in _STRIP_SQL:
+        for sql in (*_STRIP_SQL, *_MEETINGS_SQL):
             con.execute(sql)
         _reset_channels(con)
         con.commit()
@@ -722,6 +743,11 @@ _SCREENS: dict[str, tuple[str, str, str]] = {
         "Kênh nhắn tin",
         "/connections/channels",
     ),
+    "meeting_members": (
+        "Email và Zalo của thành viên cuộc họp (nhập lại)",
+        "Cuộc họp, tab Thành viên",
+        "/meetings?tab=members",
+    ),
     "tool_settings": ("Cài đặt riêng của công cụ (về mặc định)", "Công cụ", "/settings/tools"),
 }
 
@@ -754,10 +780,13 @@ def _prepare_database(path: Path, work: Path) -> dict[str, int]:
             con.execute(f"UPDATE {table} SET {column} = 0")  # noqa: S608  # nosec B608  # fixed names
         (tools,) = con.execute("SELECT COUNT(*) FROM tool_settings").fetchone()
         counts["tool_settings"] = int(tools)
+        (people,) = con.execute("SELECT COUNT(*) FROM meeting_members").fetchone()
+        counts["meeting_members"] = int(people)
         con.execute("UPDATE scheduled_jobs SET next_run_at = NULL")
         _reset_channels(con)
         cleanup = (
             *_STRIP_SQL,
+            *_MEETINGS_SQL,
             "DELETE FROM tool_settings",
             # Learning (M9 PR8b security review): a file does not choose how sure Eve must
             # be or how often it writes to the vault. The pause switch is kept, and any

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Claude Code comes from its maker, not with the setup of Eve for Windows (ADR 0027, point 8).
+"""Claude Code comes from its maker, not with the setup of Eve for Windows (ADR 0029, point 8).
 
 It is not open source, so the package has only the name, size and SHA-256 of the file Anthropic
 publishes with ``claude-agent-sdk`` on PyPI (``claude-code.json``, written when the package is

@@ -665,7 +665,7 @@ class ChannelService:
         self, nickname: str, *, accept_risk: bool, actor: str | None
     ) -> dict[str, object]:
         """A new account and its QR login. The owner ticks "I understand the risk" every time,
-        as in ma_nguon-mau (unofficial API: the account can be locked)."""
+        as in ma_nguon-mau (not yet official API: the account can be locked)."""
         if not accept_risk:
             raise ChannelError('Zalo cá nhân: tick "I understand the risk" first')
         adapter = self.zalo()

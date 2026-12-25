@@ -30,6 +30,7 @@ from urllib.parse import quote
 
 from sqlalchemy import delete, func, or_, select
 
+from eve.chatbots.media import KEEP_SECONDS, MediaRecord, MediaStore, SeenNotes
 from eve.chatbots.models import (
     ChatbotAccount,
     ChatbotAgentNote,
@@ -156,16 +157,54 @@ def _ids(values: Iterable[Any]) -> list[int]:
 
 
 #: The line Eve keeps for a picture or a file that has no words: "[photo] https://...".
-_MEDIA_LINE = re.compile(r"^\[(?:photo|image|gif|file)\](?: https://\S+)?$")
+_MEDIA_LINE = re.compile(r"^\[(?:photo|image|gif|file|video|voice)\](?: https://\S+)?$")
 _PHOTO_LINE = re.compile(r"^\[(?:photo|gif)\] https://\S+$")
 #: Channels whose pictures and files Eve can fetch again from the channel itself (v0.1.25).
 MEDIA_CHANNELS = frozenset({"zalo_personal"})
+#: Chats that are public comment threads: their pictures are not kept.
+COMMENT_CHATS = ("cmt:", "igc:")
 
 
 def strip_hidden(text: str) -> str:
     """Drop invisible and direction-changing characters (Unicode Cc, Cf, Zl, Zp): a file name
     such as "cv<RLO>fdp.exe" would otherwise read as "cvexe.pdf" on screen."""
     return "".join(c for c in text if unicodedata.category(c) not in {"Cc", "Cf", "Zl", "Zp"})
+
+
+#: How each kind of message shows on the screen (v0.1.32).
+SCREEN_SHAPES = {"image": "image", "photo": "image", "video": "video", "voice": "audio"}
+
+
+def kept_media(
+    record: MediaRecord | None,
+    kind: str,
+    text: str,
+    chat_row_id: int,
+    row_id: int,
+) -> list[dict[str, Any]] | None:
+    """What the screen shows for a customer's pictures, videos and voice messages Eve keeps for
+    24 hours. ``state``: ready, pending, failed, or expired (the file is deleted). None: this
+    kind of message has nothing to show."""
+    shape = SCREEN_SHAPES.get(kind)
+    if shape is None:
+        return None
+    line = text.strip()
+    caption = "" if _MEDIA_LINE.match(line) else line
+    base = f"/api/chatbot-inbox/{chat_row_id}/media/{row_id}"
+    if record is None or not record.files:
+        return [{"kind": shape, "src": "", "name": "", "caption": caption, "state": "expired"}]
+    out = []
+    for index, file in enumerate(record.files):
+        out.append(
+            {
+                "kind": "audio" if file.shape == "voice" else file.shape,
+                "src": f"{base}?n={index}" if file.state != "failed" else "",
+                "name": "",
+                "caption": caption if index == len(record.files) - 1 else "",
+                "state": file.state,
+            }
+        )
+    return out
 
 
 def media_of(
@@ -205,6 +244,9 @@ class Inbox:
         self.paused: Callable[[], bool] = paused or (lambda: False)
         #: Called with (account_id, chat_id) after a conversation is deleted (the judge forgets).
         self.deleted: list[Callable[[str, str], None]] = []
+        #: What customers sent, kept 24 hours (v0.1.32); set by the Chatbot page.
+        self.files: MediaStore | None = None
+        self.notes: SeenNotes | None = None
 
     # ------------------------------------------------------------------ helpers
     def _context(self) -> tuple[dict[str, BotView], dict[str, AccountView], dict[str, bool]]:
@@ -535,7 +577,7 @@ class Inbox:
                     ),
                     "text": texts[r.id],
                     "kind": r.kind,
-                    "media": media_of(r.kind, texts[r.id], r.msg_id, channel, chat_row_id, r.id),
+                    **self._shown(r, texts[r.id], channel, chat_row_id),
                     "error": r.error,
                     "skip_reason": r.skip_reason,
                     "pinned": r.pinned,
@@ -543,6 +585,30 @@ class Inbox:
                 }
                 for r in reversed(rows)
             ]
+
+    def _shown(
+        self, row: ChatbotMessage, text: str, channel: str, chat_row_id: int
+    ) -> dict[str, Any]:
+        """``media`` (the first file) and ``more`` (the others of an album) of a message. What
+        Eve keeps comes first; an older picture on Zalo is still read from Zalo."""
+        far = media_of(row.kind, text, row.msg_id, channel, chat_row_id, row.id)
+        if (
+            self.files is None
+            or row.direction != "in"
+            or not row.msg_id
+            or row.kind not in SCREEN_SHAPES
+            or row.chat_id.startswith(COMMENT_CHATS)
+        ):
+            return {"media": far, "more": []}
+        record = self.files.load(row.account_id, row.chat_id, row.msg_id)
+        ready = record is not None and any(f.state != "failed" for f in record.files)
+        if far is not None and not ready:
+            return {"media": far, "more": []}
+        kept = kept_media(record, row.kind, text, chat_row_id, row.id) or []
+        if record is None and utcnow() - row.at < timedelta(seconds=KEEP_SECONDS):
+            # Never fetched (a blocked chat), or removed early to make room: not "24 hours".
+            kept = [{**k, "state": "failed"} for k in kept]
+        return {"media": kept[0] if kept else far, "more": kept[1:]}
 
     def message(self, chat_row_id: int, message_row_id: int) -> dict[str, Any]:
         for m in self.messages(chat_row_id, before=message_row_id + 1, limit=1):
@@ -563,9 +629,16 @@ class Inbox:
             kind, msg_id, text = str(row.kind), str(row.msg_id), self.store._dec(row.text_enc)
         account = self.store.account(account_id)
         media = media_of(kind, text, msg_id, account.channel, chat_row_id, message_row_id)
-        if media is None:
+        kept = kind in SCREEN_SHAPES and self.files is not None
+        if media is None and not kept:
             raise NotFoundError("this message has no picture or file to show")
-        return {"account": account, "chat_id": chat_id, "msg_id": msg_id, "media": media}
+        return {
+            "account": account,
+            "chat_id": chat_id,
+            "msg_id": msg_id,
+            "media": media,
+            "kept": kept,
+        }
 
     # ------------------------------------------------------------------ small changes
     def mark_read(self, chat_row_id: int, read: bool = True) -> None:
@@ -1063,7 +1136,26 @@ class Inbox:
     def export_rows(self, chat_row_id: int) -> dict[str, Any]:
         """A conversation as JSON-ready data (owner's download)."""
         detail = self.detail(chat_row_id)
-        detail["messages"] = self.messages(chat_row_id, limit=MESSAGES_MAX)
+        messages = self.messages(chat_row_id, limit=MESSAGES_MAX)
+        detail["messages"] = messages
+        if self.notes is not None:
+            # What the bot read in the pictures, videos and voice messages is their data too.
+            with self._db.session() as session:
+                chat = self._chat_row(session, chat_row_id)
+                account_id, chat_id = chat.account_id, chat.chat_id
+                ids = {
+                    r.id: r.msg_id
+                    for r in session.scalars(
+                        select(ChatbotMessage).where(
+                            ChatbotMessage.id.in_([m["id"] for m in messages]),
+                            ChatbotMessage.kind.in_(sorted(SCREEN_SHAPES)),
+                        )
+                    )
+                }
+            seen = self.notes.read(account_id, chat_id, ids.values())
+            for m in messages:
+                if ids.get(m["id"], "") in seen:
+                    m["media_text"] = seen[ids[m["id"]]]
         out: dict[str, Any] = json.loads(json.dumps(detail, default=str))
         return out
 

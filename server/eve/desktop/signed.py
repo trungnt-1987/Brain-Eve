@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Reads what the owner of Eve signed for Windows (ADR 0027, point 9).
+"""Reads what the owner of Eve signed for Windows (ADR 0029, point 9).
 
 The installer carries no certificate of Windows' own kind, so Windows cannot say who made it.
 Eve therefore trusts one thing only: an annotated git tag ``windows-vX.Y.Z``, signed with the

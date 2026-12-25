@@ -2,7 +2,7 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 # Piper, the voice that reads answers aloud inside the server (v0.0.3 Đợt 5, 5E), in its own
 # environment (/opt/piper), apart from Eve's own packages. Every package is pinned with the
-# SHA-256 of its wheels for Python 3.12 on Linux amd64 and arm64 and on Windows x64 (ADR 0027):
+# SHA-256 of its wheels for Python 3.12 on Linux amd64 and arm64 and on Windows x64 (ADR 0029):
 # pip refuses anything else.
 piper-tts==1.9.0 \
     --hash=sha256:58f34a4fb6e95f9a114edde28c3bce238e241e867ccebae0ac56f760f2e6d0f8 \

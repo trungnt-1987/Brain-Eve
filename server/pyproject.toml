@@ -45,6 +45,10 @@ dependencies = [
   # process. MIT-CMU (HPND); its wheels bundle libjpeg-turbo, libpng, libwebp, zlib and others
   # under permissive licences.
   "pillow>=13,<14",
+  # Minutes of a meeting as Word and PDF files (v0.1.30): only written, never read. python-docx is
+  # MIT and brings lxml (BSD-3-Clause); reportlab is BSD-3-Clause and brings charset-normalizer (MIT).
+  "python-docx>=1.2,<2",
+  "reportlab>=5.2,<6",
   # Claude Code provider (EVE-018): signs in with a Claude Pro/Max account and runs the Claude Code
   # runtime that ships with the SDK (about 430 MB with SDK 0.2.190). Always installed, as in the
   # reference project (owner 10/12/2026); before v0.1.0 it was the opt-in extra below.
@@ -64,6 +68,7 @@ dev = [
   "pip-licenses>=5.0",
   "types-PyYAML>=6.0",
   "types-defusedxml>=0.7",
+  "types-reportlab>=5.1",
 ]
 
 [project.scripts]

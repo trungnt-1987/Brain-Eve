@@ -1320,7 +1320,7 @@ class ModelsService:
         return next(a for a in self.account_views(provider) if a.id == account)
 
     async def login_window_start(self, provider: str, *, actor: str | None = None) -> str:
-        """Eve for Windows: Claude Code signs in in its own window (ADR 0027)."""
+        """Eve for Windows: Claude Code signs in in its own window (ADR 0029)."""
         self._plan_card(provider)
         run = await asyncio.to_thread(self.login.start_window)
         self._record("models.login_start", actor, provider, account="new")

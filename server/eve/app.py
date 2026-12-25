@@ -47,6 +47,8 @@ from eve.learning.routes import router as learning_router
 from eve.loops.routes import router as loops_router
 from eve.mcp.routes import router as mcp_router
 from eve.media.routes import router as images_router
+from eve.meetings.routes import members_router, terms_router
+from eve.meetings.routes import router as meetings_router
 from eve.meta.routes import router as meta_router
 from eve.models_api.routes import router as models_router
 from eve.projects.routes import router as projects_router
@@ -110,7 +112,9 @@ def create_fastapi(core: CoreState) -> FastAPI:
         daily = asyncio.create_task(core.backup_loop(), name="eve-backup-schedule")
         # Remote access (v0.1.0): webhooks follow the tunnel's address when it changes.
         remote = asyncio.create_task(core.remote_loop(), name="eve-remote-access")
-        tasks = [sweeper, announcer, picks, local, tokens, digest, github, daily, remote]
+        # Meetings (v0.1.30): converts recordings, removes sound older than 30 days.
+        meetings = asyncio.create_task(core.meetings.loop(), name="eve-meetings")
+        tasks = [sweeper, announcer, picks, local, tokens, digest, github, daily, remote, meetings]
         if core.helpers is not None:  # Eve for Windows: no containers to do this
             tasks.append(asyncio.create_task(core.helpers.run(), name="eve-helpers"))
         if core.desktop is not None and core.desktop.claude is not None:
@@ -118,6 +122,7 @@ def create_fastapi(core: CoreState) -> FastAPI:
         if core.desktop is not None and core.desktop.updates is not None:
             tasks.append(asyncio.create_task(core.desktop.updates.run(), name="eve-windows-update"))
         yield
+        core.meetings.stop()
         for task in tasks:
             task.cancel()
         for task in tasks:
@@ -182,6 +187,9 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(resonance_router)
     app.include_router(channels_router)
     app.include_router(projects_router)
+    app.include_router(meetings_router)
+    app.include_router(members_router)
+    app.include_router(terms_router)
     app.include_router(secrets_router)
     app.include_router(skills_router)
     app.include_router(agents_router)

@@ -5,6 +5,79 @@
 
 ## [Unreleased]
 
+## [0.1.32] - 2026-12-25
+
+Chatbot xem được ảnh, video ngắn và nghe được tin thoại khách gửi. Dữ liệu hội thoại không còn lên GitHub. Không đổi cơ sở dữ liệu. Chi tiết ở [docs/release/v0.1.32.md](docs/release/v0.1.32.md).
+
+### Thêm
+
+- **Chatbot xem ảnh** khách gửi trên Zalo cá nhân, Telegram, Messenger: đọc chữ, mã lỗi, giá trong ảnh, tìm tài liệu phù hợp rồi trả lời. Khách hỏi tiếp thì bot còn nhớ ảnh vừa gửi.
+- **Chatbot xem video** tới 3 phút (hình và lời nói), **nghe tin thoại** tới 10 phút.
+- **Trong nhóm**, bot chỉ xem ảnh của chính người gọi bot, gửi trong 3 phút trước câu hỏi.
+- **Hội thoại** hiện ảnh, phát video, phát tin thoại của cả ba kênh ngay trong khung chat.
+- Tệp khách gửi tự xoá sau 24 giờ. Nội dung đọc được lưu thành chữ trong Second Brain, chỉ dùng cho đúng cuộc chat đó. Xoá dữ liệu khách thì xoá cả hai.
+- **Xuất dữ liệu khách** có thêm nội dung đọc được từ ảnh, video, tin thoại của họ.
+
+### Bảo mật
+
+- **Dữ liệu hội thoại không bao giờ lên GitHub.** Các bản trước có đồng bộ nhật ký trò chuyện, ghi chép của chatbot, câu và bài học của bot, tệp tải từ Zalo lên repository riêng tư. Lần đồng bộ đầu sau khi cập nhật sẽ gỡ các tệp này; lịch sử commit cũ trên GitHub chỉ mất khi xoá repository ([hướng dẫn](docs/huong-dan/13-sao-luu.md)).
+
+### Sửa lỗi
+
+- **Xoá dữ liệu khách** xoá cả ghi chép bot đã lưu từ tin của khách đó. Trước đây các ghi chép này còn lại.
+- **Lưu câu trả lời cho bot học:** câu hỏi chỉ có ảnh không còn được lưu, địa chỉ ảnh của khách không còn lọt vào tài liệu của bot.
+- Chưa có Model nào dùng được thì khách nhận lời xin lỗi thay vì không có trả lời.
+- Ảnh, video Zalo vừa gửi chưa tải được ngay (Zalo trả lời "đang chuẩn bị") thì Eve chờ rồi tải lại.
+
+## [0.1.31] - 2026-12-24
+
+Bản chỉnh giao diện trên điện thoại theo góp ý khi dùng thật, đổi cách ghi "chưa chính thức", sửa các lỗi mức Low còn lại của v0.1.30. Không đổi cơ sở dữ liệu. Chi tiết ở [docs/release/v0.1.31.md](docs/release/v0.1.31.md).
+
+### Thay đổi
+
+- **Điện thoại, thanh dưới** cao 70 px, nút và biểu tượng lớn hơn, nội dung nút sát mép trên.
+- **Điện thoại, nút Phê duyệt** nằm ở thanh trên cạnh chuông, có số việc đang chờ. Bảng chuông chỉ còn Thông báo, số trên chuông chỉ đếm thông báo.
+- **Điện thoại, menu "Thêm":** ô, biểu tượng, chữ lớn hơn; hàng tài khoản cao 70 px, bốn nút bên phải lớn hơn, nút Cài đặt không còn sát mép.
+- **Điện thoại, Trợ lý** mở ra danh sách đầy đủ có tìm, lọc, Tạo trợ lý, Nhập (.zip); chạm một dòng mới vào chat.
+- **Điện thoại, trang nhiều tab** (ví dụ Team) chia tab thành từng trang. Ba mũi tên sáng lần lượt báo còn tab phía sau, chạm vào cũng chuyển trang; máy đặt giảm chuyển động thì mũi tên đứng yên.
+- Các ghi chú, cảnh báo về Zalo, ChatGPT, WhatsApp, Microsoft, Meta trong Eve và tài liệu ghi **"chưa chính thức"** thay cho cách ghi cũ (tiếng Anh: "not yet official").
+
+### Sửa lỗi
+
+- Nút ở góc trên trong khung điện thoại rộng 44 px, dễ chạm hơn. Menu bên cuộn được khi màn hình thấp (điện thoại để ngang).
+- **Dự án trong Thùng rác:** hội thoại ngoài dự án, việc theo lịch, Team không còn đọc được ghi chú của dự án đó. Khôi phục dự án thì đọc lại được.
+- **Cuộc họp, hạn của việc:** hiểu thêm "mai em gửi", "nộp 28 tháng này", "ngày mười tháng sau", "thứ sáu, không được trễ nữa". Câu còn ngờ như "thứ sáu khó kịp", "thứ sáu, chưa chắc", "không ai rảnh ngày mai" thì để trống thay vì điền ngày.
+- **Cuộc họp:** emoji ghép trong tên người, vai trò, tên cuộc họp giữ nguyên hình. Tên dài không có dấu cách xuống dòng trong ô Người làm.
+
+## [0.1.30] - 2026-12-24
+
+### Thêm
+
+- **Cuộc họp:** ghi âm ngay trong Eve hoặc tải tệp có sẵn, lưu vào Họp chung hoặc một dự án. Gửi từng đoạn trong lúc họp nên mất mạng, đóng trang hay khoá màn hình không làm mất phần đã ghi. Đánh dấu Quan trọng, Quyết định, Việc cần làm; nghe lại từ đoạn đã đánh dấu.
+- **Lời họp:** Eve chuyển ghi âm thành văn bản bằng Gemini, tách từng người nói, tự nghe lại khoảng trống. Bấm vào giờ để nghe lại đúng câu; sửa hoặc sao chép từng câu. Hết lượt miễn phí trong ngày thì cuộc họp xếp hàng chờ, khởi động lại máy chủ thì làm tiếp.
+- **Xác nhận người nói:** nghe thử từng giọng rồi chọn tên. Eve gợi ý khi có căn cứ, không tự điền.
+- **Tóm tắt, quyết định, việc cần làm:** Eve đọc lời họp rồi viết bản nháp, mỗi mục dẫn về câu nói làm căn cứ. Sửa, chọn người, chọn hạn rồi bấm **Duyệt, giao việc**; mỗi việc thành một thẻ trong Nhiệm vụ. Không có việc nào được giao trước khi duyệt.
+- **Biên bản:** hai mẫu Doanh nghiệp, Hành chính; xem trước ngay trên trang, tải Word, PDF hoặc lưu thành ghi chú trong Second Brain. Thẻ việc đổi sau khi duyệt thì trang báo, nút **Lấy theo Nhiệm vụ** cập nhật biên bản theo thẻ.
+- **Gửi biên bản** qua Zalo, Email hoặc cả hai, có xem trước, xác nhận, kết quả từng người cùng nút gửi lại. Người thiếu một kênh thì nhận qua kênh còn lại.
+- **Ghi âm chưa gửi không mất:** cuộc họp bị kết thúc hoặc xoá từ máy khác thì máy đã ghi vẫn tải về được phần còn lại, danh sách cuộc họp báo khi còn phần như vậy.
+- **Chữ chưa lưu** trong trang Cuộc họp còn nguyên khi chuyển trang rồi quay lại.
+- **Người làm** trên thẻ của Nhiệm vụ, chọn từ danh bạ thành viên; thẻ giao từ cuộc họp có đường dẫn về cuộc họp.
+- **Từ điển** tên riêng, dùng chung hoặc theo dự án, để Eve nghe đúng.
+- **Danh bạ thành viên** dùng chung, mỗi dự án chọn người của mình; thành viên không cần tài khoản Eve.
+- Thẻ **Cuộc họp** trong từng dự án.
+- Image máy chủ có thêm **ffmpeg** để đọc tệp ghi âm, phông **Liberation** để tạo PDF. Thư viện mới: python-docx, ReportLab.
+
+### Bảo mật
+
+- Đăng xuất ở một thẻ thì mọi thẻ của trình duyệt đó dừng ghi. Phiên tự hết hạn thì vẫn ghi, trang đăng nhập báo micro đang mở cùng nút **Dừng ghi**.
+- Chỉ ghi khi đã xác nhận mọi người đồng ý. Ghi âm mã hoá bằng khoá riêng từng cuộc họp, tự xoá sau 30 ngày, không có trong bản sao lưu ([ADR 0027](docs/adr/0027-ghi-am-cuoc-hop.md)).
+- Từ điển và tên thành viên của một dự án chỉ gửi kèm cuộc họp của dự án đó. Khoá Gemini không vào địa chỉ yêu cầu hay nhật ký.
+- Model đọc lời họp không có công cụ, không nhận email hay dữ liệu khác của Bộ não; câu nói trong cuộc họp được xử lý như dữ liệu.
+- Biên bản chỉ gửi được sau khi duyệt nội dung, do chủ bấm gửi, tới người dự có trong danh bạ. Tin chưa rõ kết quả không tự gửi lại.
+- Nhập một Bộ não: email, Zalo của thành viên phải nhập lại; cuộc họp hay lượt gửi đang chờ không tự chạy tiếp.
+- Lỗi cơ sở dữ liệu không còn ghi giá trị của dòng dữ liệu vào nhật ký.
+- Cơ sở dữ liệu: migration `0044_meetings`.
+
 ## [0.1.29] - 2026-12-23
 
 Bản làm lại giao diện trên điện thoại (khung hẹp từ 720 px trở xuống) và chặn trợ lý đọc ghi chú của dự án khác. Bố cục trên máy tính và máy tính bảng giữ nguyên. Chi tiết ở [docs/release/v0.1.29.md](docs/release/v0.1.29.md).
@@ -974,7 +1047,7 @@ Bản phát hành thứ ba: gồm M12 (kiểm thử và sửa v0.0.1) và M12a (
 - **Nhóm menu đổi lại** (yêu cầu 03/12): "Tự học" chuyển vào nhóm **"Công việc & học tập"** (trước là "Công việc"), cạnh Dự án và Nhiệm vụ; nhóm "Học và kết nối" đổi thành **"Kết nối"** (Kết nối MCP, Kênh nhắn tin, Webhook).
 - **Cài đặt:** mục **"Models AI"** (trước là "Models") lên đầu danh sách, trên Hiển thị. `/settings` vẫn mở Hiển thị.
 - **Trang Models, tab Nhà cung cấp, bố trí lại theo mẫu** (yêu cầu 03/12): "Kết nối thêm nhà cung cấp" là một hàng ô, mỗi ô có **logo và tên** nhà cung cấp (màn hình hẹp thì cuộn ngang). Chọn một ô thì khung bên dưới hiện tên, trạng thái và **các cách kết nối**: Claude Code có "Đăng nhập tài khoản" (Kết nối Claude) và "Dán token"; ChatGPT có "Đăng nhập tài khoản"; nhà API có "Khoá API"; cổng tương thích có "Địa chỉ cổng". Thẻ trong Thứ tự dùng cũng có logo. Logo lấy từ Simple Icons (CC0-1.0, ghi trong `THIRD_PARTY_NOTICES.md`); OpenAI, ChatGPT, Groq không có trong bộ này nên dùng chữ hoặc icon thay. Hai tab giữ nguyên.
-- **Thẻ mới "ChatGPT": đăng nhập bằng tài khoản ChatGPT** (yêu cầu 03/12, làm giống bản mẫu). Eve One xin một mã ngắn từ OpenAI, người dùng mở auth.openai.com/codex/device và nhập mã; máy chủ tự kiểm tra mỗi 5 giây và lưu tài khoản khi xong (token mã hoá trong kho bí mật, không bao giờ tới trình duyệt). Eve One tự làm mới token trước khi hết hạn (một lần cho mỗi tài khoản, kể cả khi nhiều cuộc trò chuyện chạy cùng lúc). Trả lời qua `chatgpt.com/backend-api/codex/responses`; model có sẵn gpt-5.5 (mặc định), gpt-5.4, gpt-5.5-codex; có Effort, không có công cụ. **Không chính thức:** đây là cách đăng nhập OpenAI làm cho Codex; OpenAI có thể đổi hoặc chặn, trang Models ghi rõ. Nhiều tài khoản trên một thẻ, "Đăng nhập lại" trong menu tài khoản. API: `POST/GET/DELETE /api/models/chatgpt/signin` (trả thêm `user_code`, `reason`; trạng thái `done` khi đã lưu), thẻ có trường `oauth`.
+- **Thẻ mới "ChatGPT": đăng nhập bằng tài khoản ChatGPT** (yêu cầu 03/12, làm giống bản mẫu). Eve One xin một mã ngắn từ OpenAI, người dùng mở auth.openai.com/codex/device và nhập mã; máy chủ tự kiểm tra mỗi 5 giây và lưu tài khoản khi xong (token mã hoá trong kho bí mật, không bao giờ tới trình duyệt). Eve One tự làm mới token trước khi hết hạn (một lần cho mỗi tài khoản, kể cả khi nhiều cuộc trò chuyện chạy cùng lúc). Trả lời qua `chatgpt.com/backend-api/codex/responses`; model có sẵn gpt-5.5 (mặc định), gpt-5.4, gpt-5.5-codex; có Effort, không có công cụ. **Chưa chính thức:** đây là cách đăng nhập OpenAI làm cho Codex; OpenAI có thể đổi hoặc chặn, trang Models ghi rõ. Nhiều tài khoản trên một thẻ, "Đăng nhập lại" trong menu tài khoản. API: `POST/GET/DELETE /api/models/chatgpt/signin` (trả thêm `user_code`, `reason`; trạng thái `done` khi đã lưu), thẻ có trường `oauth`.
 - **ChatGPT giống bản mẫu mới nhất (D2-39, yêu cầu 03/12):** (1) **danh sách model lấy trực tiếp từ tài khoản** (`chatgpt.com/backend-api/codex/models`, bỏ model "-pro"); lỗi thì dùng danh sách có sẵn như trước, và "Kiểm tra lại" khi lấy danh sách lỗi (trừ đăng nhập bị từ chối) thì thử một câu trả lời ngắn. (2) **Cách đăng nhập thứ hai "Qua trình duyệt"**: người dùng đăng nhập ChatGPT trên trang của OpenAI (PKCE S256 + state), trình duyệt chuyển tới `localhost:1455/auth/callback` (không mở được, bình thường), người dùng chép địa chỉ đó dán vào Eve; máy chủ kiểm tra state, đổi mã lấy token và lưu mã hoá. Dán sai thì báo và chờ dán lại; địa chỉ chỉ dùng một lần, không lưu. Khung đăng nhập có nút radio chọn "Bằng mã thiết bị" hoặc "Qua trình duyệt"; "Đăng nhập lại" không tự bắt đầu nữa để người dùng chọn cách. API: `POST /api/models/chatgpt/signin/browser`, `POST /api/models/chatgpt/signin/callback` (`{url, run}`), trường `way`. Đợt 2+3 (MCP, gửi ảnh, tạo ảnh, giọng nói) để v0.0.3 theo lựa chọn đã chốt.
 - **Tên tab trình duyệt "Eve Brain"** (yêu cầu 03/12): tiêu đề tab, ví dụ "Tổng quan · Eve Brain", và tên trên trang đăng nhập đổi từ "Eve" thành "Eve Brain", khớp tên app khi cài.
 - **Bảng chọn bộ não:** "Quản lý" và "Mở thư mục ngoài" đổi chỗ cho nhau; icon và chữ trong 4 nút căn trái.
@@ -983,7 +1056,7 @@ Bản phát hành thứ ba: gồm M12 (kiểm thử và sửa v0.0.1) và M12a (
 - **Trang Models, ô nhà cung cấp:** thứ tự mới Claude Code, ChatGPT, Google Gemini, DeepSeek, Anthropic API, OpenAI, OpenRouter, Groq, Anthropic Compatible, OpenAI Compatible (chỉ thứ tự ô, Thứ tự dùng không đổi). ChatGPT và OpenAI dùng logo của OpenAI (ChatGPT nền đen như icon app).
 - **Kênh nhắn tin:** tab và tiêu đề mỗi kênh dùng logo của Telegram, Zalo, Messenger, WhatsApp (Simple Icons, CC0-1.0).
 - **Kết nối Claude 2 bước** (yêu cầu 03/12, làm theo bản mẫu mới nhất trên GitHub): bước 1 đăng nhập đầy đủ claude.ai (`claude auth login --claudeai` chạy trên máy chủ Eve, người dùng dán mã trang claude.ai đưa), bước 2 tự mở ngay để lấy token dài hạn (`claude setup-token`) làm dự phòng. Câu hỏi chạy bằng phiên claude.ai trước; Claude từ chối phiên thì chạy lại bằng token và dùng token tới khi người dùng đăng nhập lại. Thẻ hiện email và gói của tài khoản, cảnh báo khi chưa có token dự phòng hoặc phiên đã hết; menu ⋯ có **Đổi tài khoản claude.ai** và **Lấy token dự phòng**; bước 1 lỗi thì có **Dùng token thay**. Phiên lưu ở `data/claude-sessions/<tài khoản>/` (quyền 700, tệp của Claude Code, Eve không mã hoá, không nằm trong bản sao lưu), xoá khi xoá tài khoản. API mới: `POST/GET/DELETE /api/models/claude_code/login`, `POST .../login/code`; tài khoản có thêm `session`, `email`, `plan`, `session_lost`.
-- **Kênh mới WhatsApp** (yêu cầu 03/12, làm theo bản mẫu): dùng WhatsApp Business Cloud API chính thức của Meta, không dùng thư viện không chính thức. Cần Phone number ID, access token (System User), App Secret và Verify token; Meta gửi tin vào webhook có chữ ký `X-Hub-Signature-256`. Chỉ đọc tin chữ trong chat riêng tới đúng số đã cấu hình; bỏ tin nhóm, tin không có mã hoặc cũ hơn 24 giờ. Eve chỉ trả lời trong 24 giờ sau tin của người dùng (luật của WhatsApp). Hướng dẫn: `docs/channels/huong-dan-kenh.md` mục 4b. Rà soát bảo mật: `docs/isms/danh-gia/2026-12-03-ra-soat-m12-whatsapp.md`.
+- **Kênh mới WhatsApp** (yêu cầu 03/12, làm theo bản mẫu): dùng WhatsApp Business Cloud API chính thức của Meta, không dùng thư viện chưa chính thức. Cần Phone number ID, access token (System User), App Secret và Verify token; Meta gửi tin vào webhook có chữ ký `X-Hub-Signature-256`. Chỉ đọc tin chữ trong chat riêng tới đúng số đã cấu hình; bỏ tin nhóm, tin không có mã hoặc cũ hơn 24 giờ. Eve chỉ trả lời trong 24 giờ sau tin của người dùng (luật của WhatsApp). Hướng dẫn: `docs/channels/huong-dan-kenh.md` mục 4b. Rà soát bảo mật: `docs/isms/danh-gia/2026-12-03-ra-soat-m12-whatsapp.md`.
 - **Ảnh đại diện và tên hiển thị** (yêu cầu 03/12): trong Cài đặt > Tài khoản và bảo mật, bấm vào ảnh hoặc tên để mở menu **Thay ảnh đại diện / Bỏ ảnh đại diện / Sửa tên hiển thị**; nút mới **"Sửa thông tin"** đứng trước "Đổi mật khẩu" và "Đăng xuất". Bỏ dòng "Chủ sở hữu" dưới tên. Trình duyệt cắt phần giữa ảnh thành hình vuông 256 x 256 và vẽ lại thành PNG (bỏ thông tin ẩn của ảnh); máy chủ chỉ nhận PNG vuông 64 đến 512 px, tối đa 512 KB, lưu trong thư mục riêng `data/avatars` (quyền 700) với tên ngẫu nhiên, chỉ phát cho phiên đã đăng nhập, kèm `nosniff` và CSP chặn mọi thứ. Tên hiển thị tối đa 60 ký tự, không nhận ký tự điều khiển hay ký tự ẩn; tên đăng nhập không đổi. Ảnh và tên hiện cả ở chân thanh bên. Ghi nhật ký bảo mật `account.avatar`, `account.display_name`. Migration core `c0006_profile` (thêm 2 cột, không đổi dữ liệu cũ). Ảnh đại diện không nằm trong bản sao lưu: khôi phục xong thì hiện lại chữ cái đầu.
 - **Trang Models, "Cách kết nối"** (yêu cầu 03/12): các cách kết nối là **nút radio** nằm cùng hàng với chữ "CÁCH KẾT NỐI" (chữ này lớn hơn 0,5 px); "Dán token" đổi thành **"Nhập token key"**.
 - **Thẻ Claude Code:** bỏ dòng "Chỉ dùng cho cá nhân chủ máy…" (yêu cầu 03/12: cách kết nối này dành cho mọi người dùng Eve, mỗi người dùng gói Claude của chính mình).
@@ -994,7 +1067,7 @@ Bản phát hành thứ ba: gồm M12 (kiểm thử và sửa v0.0.1) và M12a (
 - **Chuông thông báo như bản mẫu** (duyệt Đợt 1 ngày 03/12): số tin chưa đọc là viên cam phát sáng (cam đậm ở giao diện sáng, cam sáng chữ tối ở giao diện tối, đủ tương phản), nút chuông sáng lên kèm vòng lan ra khi còn tin chưa đọc (tắt khi máy bật giảm chuyển động); trên màn hẹp số nổi ở góc icon; thanh dưới điện thoại cùng kiểu. Hộp chuông: dòng "N tin chưa đọc", mở ra chỉ hiện tin chưa đọc (30 tin) với nút "Xem N tin đã đọc", nút X xoá từng tin (có Hoàn tác 8 giây), thời gian "vừa xong / 5 phút / 2 giờ". Máy chủ: cùng một thông báo (cùng nguồn, loại, tiêu đề, nội dung) khi tin trước còn chưa đọc thì không lưu lần hai và không rung lại.
 - **Icon app mới** (gửi 03/12, EveOne_ECore_AppIcon_Transparent_1024.png): favicon.ico, favicon-32, icon 192 và 512 vẽ lại từ tệp này, nền trong suốt; icon maskable (Android) và apple-touch (iPhone) giữ nền sáng #F5F9FF vì hai hệ này tô vùng trong suốt thành đen hoặc cắt theo hình. Windows chỉ lấy icon mới khi gỡ app rồi cài lại.
 - **Icon app lớn hơn, không viền, tên app "Eve Brain"** (gửi 03/12, EveOne_ECore_AppIcon_Full_Transparent_1024.png): favicon và icon cài app vẽ lại từ tệp này, logo kín khung; tên app khi cài (manifest, iPhone) là "Eve Brain". Tiêu đề tab vẫn là "Eve" như quy tắc hiển thị.
-- **Thẻ ChatGPT:** cảnh báo rút gọn đúng theo câu đã duyệt (03/12): "Cách đăng nhập này KHÔNG CHÍNH THỨC, OpenAI có thể đổi hoặc chặn bất cứ lúc nào và có thể khoá tài khoản dùng sai điều khoản." Bỏ phần "như bản mẫu", "chỉ dùng cho cá nhân chủ máy" và dòng MCP.
+- **Thẻ ChatGPT:** cảnh báo rút gọn đúng theo câu đã duyệt (03/12): "Cách đăng nhập này CHƯA CHÍNH THỨC, OpenAI có thể đổi hoặc chặn bất cứ lúc nào và có thể khoá tài khoản dùng sai điều khoản." Bỏ phần "như bản mẫu", "chỉ dùng cho cá nhân chủ máy" và dòng MCP.
 - **Logo ChatGPT trên trang Models:** bỏ ô nền đen; logo OpenAI màu xám đậm trên ô sáng như các nhà cung cấp khác (yêu cầu 03/12).
 - **Ô nhập tin nhắn (Trò chuyện cùng Eve)** theo bản mẫu: nút "+", ô nhập và nút Gửi tròn nền màu chủ đề nằm cùng một hàng trong khung bo tròn; Model, Effort và vòng ngữ cảnh ở hàng dưới, căn phải. Khi ô trống, nút Gửi mờ đi thay vì chuyển xám.
 - **Bảng chọn bộ não, chân bảng** (yêu cầu 03/12): bốn nút **Tạo bộ não**, **Tải lên bộ não (.zip)**, **Mở thư mục ngoài**, **Quản lý** xếp thành khối 2 x 2 bằng nhau, thấp hơn khoảng 10% (38 px); rê chuột thì icon đổi sang màu chủ đề. Khung nhập của nút đang mở hiện ngay dưới khối. "Mở thư mục ngoài" báo "Chưa bật" là đúng khi máy chủ chưa đặt `EVE_BRAIN_OPEN_ROOTS` (sổ tay vận hành mục 4.4).
@@ -1033,7 +1106,7 @@ Bản phát hành thứ ba: gồm M12 (kiểm thử và sửa v0.0.1) và M12a (
 - **Đăng nhập trong hộp thoại nền mờ**: cảnh báo, "Tên gợi nhớ (tuỳ chọn)", "Tôi hiểu rủi ro, hiện mã QR", mã QR, "Đã quét", "Đã kết nối" rồi tự đóng. Đóng hộp thoại là huỷ đăng nhập chưa xong; quét trùng một tài khoản đã có thì bị chặn ngay.
 - **4 công cụ Zalo cho Eve**: `zalo_accounts`, `zalo_threads`, `zalo_messages` (chỉ đọc, nội dung đánh dấu không tin cậy) và `zalo_send` (toàn quyền: mỗi tin cần xác nhận; kênh nhắn tin không gửi được).
 - **Chat với Eve qua Zalo** vẫn giữ: một tài khoản mang nhãn "Chat với Eve", đổi bằng nút "Dùng để chat với Eve"; mục Tài khoản chủ (`/pair`) giữ nguyên.
-- **Cảnh báo mới** theo đúng nội dung đã duyệt: "API Zalo hiện Eve đang sử dụng hiện tại là không chính thức: Tuyệt đối không sử dụng với mục đích Spam hoặc vi phạm chính sách, điều khoản zalo không cho phép."
+- **Cảnh báo mới** theo đúng nội dung đã duyệt: "API Zalo hiện Eve đang sử dụng hiện tại là chưa chính thức: Tuyệt đối không sử dụng với mục đích Spam hoặc vi phạm chính sách, điều khoản zalo không cho phép."
 - **Ẩn Sidecar secret và Webhook (nâng cao)** của Zalo cá nhân: lệnh cài sidecar tự đặt cả hai; đổi đường dẫn webhook trên giao diện từng làm sidecar mất kết nối.
 - API mới (chủ, có CSRF, ghi nhật ký `channel.zalo_account.*`): `/api/channels/zalo_personal/accounts`. Lệnh ký HMAC mới tới sidecar: `/accounts/*`.
 - **Kênh nhắn tin** (yêu cầu 03/12): thứ tự tab Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp; icon Zalo mới (ô xanh, bong bóng chat trắng có chữ Z) thay chữ "Zalo"; khung kênh rộng bằng thanh tab, nội dung bên trong co theo.

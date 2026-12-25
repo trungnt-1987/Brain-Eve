@@ -2,7 +2,7 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 """How much Eve does at the same time while nobody waits for it.
 
-On a server there is no limit beyond each part's own. On a personal computer (ADR 0027) the
+On a server there is no limit beyond each part's own. On a personal computer (ADR 0029) the
 owner picks a level, and scheduled jobs and team jobs then take turns, so that Eve never makes
 the computer slow. A chat, a "run now" and everything else the owner is looking at never wait.
 """

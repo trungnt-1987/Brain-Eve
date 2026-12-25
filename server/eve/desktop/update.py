@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Eve for Windows brings itself up to date from its GitHub releases (ADR 0027, point 9).
+"""Eve for Windows brings itself up to date from its GitHub releases (ADR 0029, point 9).
 
 Twice a day Eve asks for the signed description of the newest version (:mod:`eve.desktop.signed`).
 A newer one shows a line in the window: the user installs it now, tonight, or not at all. Then

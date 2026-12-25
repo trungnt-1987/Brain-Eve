@@ -156,6 +156,50 @@ const AGAIN: Record<string, Pair> = {
     'Chưa được phép dùng micro. Mở Settings > Privacy & security > Microphone trong Windows để cho phép rồi thử lại.',
     'The microphone is not allowed. Allow it in Windows under Settings > Privacy & security > Microphone, then try again.',
   ],
+  'meetings.rec.finishing': [
+    'Đang lưu phần cuối',
+    'Saving the last part',
+  ],
+  'meetings.rec.saved': [
+    'Phần đã ghi được lưu lại mỗi vài giây.',
+    'What was recorded is saved every few seconds.',
+  ],
+  'meetings.rec.full': [
+    'Ổ đĩa sắp đầy. Các đoạn mới được giữ tạm trong cửa sổ này, tự lưu khi có chỗ trống.',
+    'The disk is nearly full. New parts wait in this window and are saved once there is room.',
+  ],
+  'meetings.up.title': [
+    'Đang đưa ghi âm vào Eve',
+    'Bringing the recording into Eve',
+  ],
+  'meetings.up.full': [
+    'Ổ đĩa sắp đầy. Tự đi tiếp khi có chỗ trống.',
+    'The disk is nearly full. It goes on by itself once there is room.',
+  ],
+  'meetings.proc.sent': [
+    'Đưa ghi âm vào Eve',
+    'Recording brought into Eve',
+  ],
+  'meetings.failed.reasons.no_memory': [
+    'Máy không đủ bộ nhớ hoặc chỗ trống để đọc tệp này. Đóng bớt phần mềm rồi thử lại, hoặc chuyển tệp sang MP3.',
+    'This computer has too little free memory or disk space for this file. Close some programs and try again, or convert it to MP3.',
+  ],
+  'meetings.failed.reasons.no_program': [
+    'Bản cài này thiếu ffmpeg để đọc ghi âm. Cài lại Eve.',
+    'This install has no ffmpeg to read recordings. Install Eve again.',
+  ],
+  'meetings.failed.reasons.disk_full': [
+    'Ổ đĩa đã đầy. Giải phóng dung lượng rồi thử lại.',
+    'The disk is full. Free some space and try again.',
+  ],
+  'meetings.errors.disk_full': [
+    'Ổ đĩa không đủ chỗ trống cho cuộc họp này.',
+    'There is too little free disk space for this meeting.',
+  ],
+  'meetings.errors.upload': [
+    'Eve không nhận tệp này.',
+    'Eve did not take this file.',
+  ],
   'pwa.offline': ['Phần xử lý của Eve đang khởi động lại…', 'Eve is starting again…'],
   'pwa.unreachable': ['Phần xử lý của Eve chưa trả lời. Eve tự thử lại.', 'Eve does not answer yet. It tries again by itself.'],
   'chat.error.offline': ['Phần xử lý của Eve chưa trả lời. Vui lòng chờ giây lát.', 'Eve does not answer yet. Please wait a moment.'],

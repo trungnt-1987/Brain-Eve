@@ -1,4 +1,4 @@
-# ADR 0027: Eve cho Windows 10 và 11
+# ADR 0029: Eve cho Windows 10 và 11
 
 - Trạng thái: Chấp nhận (24/12/2026), đang làm trên nhánh riêng, chưa phát hành
 - Căn cứ: các quyết định W1 đến W7 của chủ dự án ngày 24/12/2026; kết quả chạy thử kỹ thuật trên
@@ -89,7 +89,13 @@ làm nặng máy.
      GitHub thì thay được tệp trên trang Release nhưng không qua được bước này. Script ký cũng được lấy
      từ chính tag đó, không lấy từ nhánh.
    - Tự khởi động cùng Windows mặc định tắt.
-10. **Chưa có ở bản đầu** (W3): chạy script của kỹ năng do người khác viết, vì hộp cát hiện là
+10. **Cuộc họp, video và ảnh của khách.** ffmpeg 9.1 (bản dựng LGPL) đi kèm gói. Windows không có `setrlimit`
+    và không có tệp chỉ nằm trong bộ nhớ, nên: tiến trình đọc tệp lạ nằm trong một Job Object giới hạn bộ
+    nhớ, thời gian CPU và kết thúc cùng tiến trình đã mở nó; tệp phải đọc ngược xuôi (mp4, m4a) được đặt
+    tạm trong thư mục tạm của tài khoản, Windows tự xoá khi đóng, kể cả khi Eve bị tắt ngang. Không có giới hạn số tệp
+    được ghi như trên Linux: ffmpeg chỉ được chỉ định ghi ra đầu ra. Biên bản PDF dùng Times New Roman có sẵn
+    của Windows.
+11. **Chưa có ở bản đầu** (W3): chạy script của kỹ năng do người khác viết, vì hộp cát hiện là
     container Linux.
 
 ## Phương án đã loại

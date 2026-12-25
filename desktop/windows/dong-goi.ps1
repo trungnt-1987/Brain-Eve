@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-# Build the setup of Eve for Windows (ADR 0027) and the text that describes it for the self-update.
+# Build the setup of Eve for Windows (ADR 0029) and the text that describes it for the self-update.
 # Needs: EveBrain.exe built, web/dist built, uv, npm, cargo and Python.
 param(
     [Parameter(Mandatory)][string]$Out,
