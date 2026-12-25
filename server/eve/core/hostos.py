@@ -161,6 +161,7 @@ def signal_group(pid: int, sig: int) -> None:
         root = os.environ.get("SYSTEMROOT", r"C:\Windows")
         with contextlib.suppress(subprocess.TimeoutExpired):
             subprocess.run(  # noqa: S603  # nosec B603  # fixed argv, no shell
+                # nosemgrep  # Windows' own program, in its own folder
                 [str(Path(root) / "System32" / "taskkill.exe"), "/PID", str(pid), "/T", "/F"],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,

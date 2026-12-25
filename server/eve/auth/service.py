@@ -416,7 +416,7 @@ class AuthService:
             secret = totp.new_secret()
         codes = totp.new_recovery_codes() if secret else []
         flags = _dump_flags(
-            {"first_run": True, "no_password": True}
+            {"first_run": True, "no_password": True}  # nosec B105  # a flag, not a password
             if desktop
             else {"welcome": True, "generated_password": generated}
         )

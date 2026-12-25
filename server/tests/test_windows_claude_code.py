@@ -9,6 +9,7 @@ import errno
 import hashlib
 import io
 import json
+import os
 import shutil
 import zipfile
 from collections.abc import Iterator
@@ -154,11 +155,11 @@ def test_no_network_and_a_full_disk_are_said(
     tool = claude(tmp_path, pypi)
     tool.want()
     asyncio.run(tool._get())
-    assert tool.problem == "network"
+    problems = [tool.problem]
     pypi.off = False
     monkeypatch.setattr(shutil, "disk_usage", lambda path: SimpleNamespace(free=1000))
     asyncio.run(tool._get())
-    assert tool.problem == "disk"
+    assert [*problems, tool.problem] == ["network", "disk"]
     assert len(pypi.asked) == 1  # nothing was fetched for a full disk
 
 
@@ -170,7 +171,7 @@ def test_a_scanner_that_blocks_the_file_is_said(
 
     tool = claude(tmp_path, PyPI())
     tool.want()
-    monkeypatch.setattr(claude_code.os, "replace", refused)
+    monkeypatch.setattr(os, "replace", refused)
     asyncio.run(tool._get())
     assert (tool.phase, tool.problem) == ("failed", "blocked")
 

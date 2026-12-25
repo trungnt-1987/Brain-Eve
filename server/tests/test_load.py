@@ -25,7 +25,8 @@ async def _settle() -> None:
 
 def test_no_limit_never_waits() -> None:
     async def go_through() -> None:
-        turns, seen, go = Turns(), [], asyncio.Event()
+        turns, go = Turns(), asyncio.Event()
+        seen: list[str] = []
         tasks = [asyncio.create_task(_work(turns, seen, str(i), go)) for i in range(5)]
         await _settle()
         assert len(seen) == 5
@@ -38,7 +39,8 @@ def test_no_limit_never_waits() -> None:
 
 def test_first_come_first_served_and_a_new_limit_applies_at_once() -> None:
     async def go_through() -> None:
-        turns, seen, go = Turns(1), [], asyncio.Event()
+        turns, go = Turns(1), asyncio.Event()
+        seen: list[str] = []
         tasks = [asyncio.create_task(_work(turns, seen, str(i), go)) for i in range(4)]
         await _settle()
         assert seen == ["0"]
@@ -56,7 +58,8 @@ def test_first_come_first_served_and_a_new_limit_applies_at_once() -> None:
 @pytest.mark.parametrize("called", [False, True])
 def test_a_cancelled_one_gives_its_turn_back(called: bool) -> None:
     async def go_through() -> None:
-        turns, seen, go = Turns(1), [], asyncio.Event()
+        turns, go = Turns(1), asyncio.Event()
+        seen: list[str] = []
         first = asyncio.create_task(_work(turns, seen, "first", go))
         await _settle()
         second = asyncio.create_task(_work(turns, seen, "second", go))

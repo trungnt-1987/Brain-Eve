@@ -121,7 +121,7 @@ def test_nothing_is_there_without_the_window(client: TestClient) -> None:
 
 @pytest.mark.parametrize("key", [None, "", KEY[:-1], KEY + "0", "é"])
 def test_the_wrong_key_finds_nothing(window: TestClient, key: str | None) -> None:
-    headers = {} if key is None else {"X-Eve-Desktop": key.encode("latin-1")}
+    headers = [] if key is None else [(b"X-Eve-Desktop", key.encode("latin-1"))]
     answer = window.post("/api/desktop/shell/ticket", headers=headers)
     assert answer.status_code == 404
 
@@ -1026,10 +1026,10 @@ def test_a_restore_that_was_cut_off_is_finished_not_started_over(
             raise PermissionError(32, "held by another program")
         really(src, dst)
 
-    monkeypatch.setattr(restore.os, "replace", held)
+    monkeypatch.setattr(os, "replace", held)
     with pytest.raises(PermissionError):
         start.ready_data(settings, home)
-    monkeypatch.setattr(restore.os, "replace", really)
+    monkeypatch.setattr(os, "replace", really)
     start.restore_latest(settings, home)  # the button of the error page
     assert start.ready_data(settings, home) is True
     assert settings.resolved_master_key_file.read_text("utf-8") == kept

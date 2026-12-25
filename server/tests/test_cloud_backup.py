@@ -430,7 +430,7 @@ def test_a_restore_that_was_cut_off_goes_on_where_it_stopped(
                 raise PermissionError(32, "held by another program")
         really(src, dst)
 
-    monkeypatch.setattr(restore.os, "replace", replace)
+    monkeypatch.setattr(os, "replace", replace)
     for cut in range(1, 12):
         steps = -99
         restore.stage(settings, backup.path, recovery if keys else None, actor="t", source="local")
@@ -504,11 +504,11 @@ def test_going_back_can_be_cut_off_too(state: AppState, monkeypatch: pytest.Monk
         really(src, dst)
 
     monkeypatch.setattr(restore, "HELD_TRIES", 1)
-    monkeypatch.setattr(restore.os, "replace", replace)
+    monkeypatch.setattr(os, "replace", replace)
     with pytest.raises(PermissionError):
         restore.apply_pending(settings)
     assert (settings.data_dir / "core.db").is_file()  # the old one: not the restored one
-    monkeypatch.setattr(restore.os, "replace", really)
+    monkeypatch.setattr(os, "replace", really)
     assert restore.apply_pending(settings) is None
     assert note.exists()
     assert restore.done(settings) is None

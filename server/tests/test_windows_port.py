@@ -92,7 +92,7 @@ def test_a_file_held_for_a_moment_is_still_replaced(
             raise PermissionError(13, "in use")
         really(src, dst)
 
-    monkeypatch.setattr(hostos.os, "replace", held)
+    monkeypatch.setattr(os, "replace", held)
     monkeypatch.setattr(hostos, "WINDOWS", False)
     with pytest.raises(PermissionError):
         hostos.replace(new, old)

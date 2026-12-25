@@ -126,14 +126,18 @@ def make_private(home: Path) -> None:
     system = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32"
     quiet = {"capture_output": True, "text": True, "timeout": 30, "check": True}
     who = subprocess.run(  # noqa: S603  # nosec B603
-        [str(system / "whoami.exe"), "/user", "/fo", "csv", "/nh"], **quiet
+        # nosemgrep  # Windows' own program, in its own folder
+        [str(system / "whoami.exe"), "/user", "/fo", "csv", "/nh"],
+        **quiet,
     ).stdout
     sid = who.strip().rsplit(",", 1)[-1].strip('" ')
     if not sid.startswith("S-1-"):
         raise OSError("this Windows account has no SID")
     grants = [f"*{who}:(OI)(CI)F" for who in (sid, "S-1-5-18", "S-1-5-32-544")]
     subprocess.run(  # noqa: S603  # nosec B603
-        [str(system / "icacls.exe"), str(home), "/inheritance:r", "/grant:r", *grants], **quiet
+        # nosemgrep  # Windows' own program, in its own folder
+        [str(system / "icacls.exe"), str(home), "/inheritance:r", "/grant:r", *grants],
+        **quiet,
     )
 
 

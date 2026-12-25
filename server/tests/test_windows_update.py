@@ -21,6 +21,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from eve import __version__
 from eve.core import load
 from eve.desktop import signed, update
 from eve.desktop.host import MEETING_OVER, Desktop, DesktopReport
@@ -249,7 +250,7 @@ async def test_a_newer_version_is_found_and_kept(
     assert again.when is None
 
 
-@pytest.mark.parametrize("version", ["0.0.1", update.__version__])
+@pytest.mark.parametrize("version", ["0.0.1", __version__])
 @awaited
 async def test_an_older_or_the_same_version_is_nothing_new(
     make: Callable[..., WindowsUpdates], signer: Signer, version: str
