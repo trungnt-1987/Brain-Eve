@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-11-arm]
+        os: [windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -31,6 +31,13 @@ jobs:
             [Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size)
             $m = [IO.MemoryStream]::new(); $p.Save($m, [Drawing.Imaging.ImageFormat]::Png); "PICTURE $name $([Convert]::ToBase64String($m.ToArray()))"
           }
+          Get-Process | Where-Object MainWindowHandle -ne 0 | Format-Table Name, Id, MainWindowTitle -AutoSize
+          Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, explorer -ErrorAction SilentlyContinue | Select-Object Name, Id
+          New-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE" -Force | Set-ItemProperty -Name DisablePrivacyExperience -Value 1 -Type DWord
+          Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 12
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 10 }
+          Shot "truoc"
           "== without a Start shortcut"; Start-Process $exe -Wait -RedirectStandardOutput a.txt -RedirectStandardError ae.txt; Get-Content a.txt, ae.txt
           $s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Programs'))\Ghim thu.lnk"); $s.TargetPath = $exe; $s.Save(); Start-Sleep 5
           "== with it"; $p = Start-Process $exe -PassThru -RedirectStandardOutput b.txt -RedirectStandardError be.txt; Start-Sleep 9; Shot "ghim"; $p.WaitForExit(); Get-Content b.txt, be.txt

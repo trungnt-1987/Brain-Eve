@@ -4,6 +4,7 @@
 use windows::core::{factory, w, IInspectable, Interface, GUID, HRESULT, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::WinRT::{RoInitialize, IActivationFactory, RO_INIT_SINGLETHREADED};
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::UI::Shell::TaskbarManager;
 
@@ -29,6 +30,12 @@ fn main() -> windows::core::Result<()> {
         let class = WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: w!("GhimThu"), ..Default::default() };
         RegisterClassW(&class);
         let window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("GhimThu"), w!("Ghim thu"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 100, 100, 500, 300, None, None, None, None)?;
+        // A key press of its own lets a program come to the front (a user would have clicked it).
+        let key = |flags| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_MENU, dwFlags: flags, ..Default::default() } },
+        };
+        SendInput(&[key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)], std::mem::size_of::<INPUT>() as i32);
         let _ = SetForegroundWindow(window);
         pump(2000);
         println!("in front: {}", GetForegroundWindow() == window);
