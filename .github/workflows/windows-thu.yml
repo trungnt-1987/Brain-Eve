@@ -12,40 +12,25 @@ on:
 permissions:
   contents: read
 
-env:
-  RUN: "51773729135"
-  COMMIT: 65c49599
-
 jobs:
-  page:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      actions: read
-      contents: write # the pre-release `windows-thu` only
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+  # What the owner is going to do: the small file from the page fetches the setup from GitHub.
+  small:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
     steps:
-      - name: Only a run that passed, of the commit named above
-        run: |
-          got="$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '.name + " " + .conclusion + " " + .head_sha')"
-          echo "$got"
-          case "$got" in "Windows package success $COMMIT"*) ;; *) exit 1 ;; esac
-          echo "SHA=${got##* }" >> "$GITHUB_ENV"
-      - run: gh run download "$RUN" --name bo-cai --dir goi && ls -l goi && (cd goi && sha256sum EveBrain-Setup*.exe | tee EveBrain-Setup.sha256)
-      - name: The page
-        run: |
-          cat > ghi-chu.md <<'TEXT'
-          **Bản thử, chưa phải bản phát hành.** Dùng để kiểm tra bộ cài trên máy Windows thật, sẽ được gỡ sau khi thử xong.
-
-          - `EveBrain-Setup-Web.exe`: tệp nhỏ, tự tải bộ cài đầy đủ rồi mở.
-          - `EveBrain-Setup.exe`: bộ cài đầy đủ.
-
-          Chỉ cho Windows 10 (22H2) hoặc Windows 11, 64 bit. Bộ cài chưa có chữ ký số nên Windows sẽ cảnh báo khi mở.
-
-          *Test build, not a release. It will be removed after the test.*
-          TEXT
-          gh release create windows-thu --target "$SHA" --prerelease --latest=false \
-            --title "EveBrain cho Windows (bản thử)" --notes-file ghi-chu.md \
-            goi/EveBrain-Setup-Web.exe goi/EveBrain-Setup.exe goi/EveBrain-Setup.sha256
+      - run: |
+          $web = "$env:RUNNER_TEMP\EveBrain-Setup-Web.exe"
+          Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/windows-thu/EveBrain-Setup-Web.exe" -OutFile $web
+          (Get-FileHash $web).Hash
+          $began = Get-Date
+          $run = Start-Process $web -ArgumentList "/S", "/ACCEPT", "/CLAUDE=0" -PassThru
+          if (-not $run.WaitForExit(600000)) { $run.Kill(); "still running"; exit 1 }
+          "exit code {0} after {1:N0} s" -f $run.ExitCode, ((Get-Date) - $began).TotalSeconds
+          $where = Get-ItemProperty HKCU:\Software\EveBrain
+          $where | Format-List * | Out-String
+          $exe = Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Filter EveBrain.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          $exe.FullName
+          if ($run.ExitCode -or -not $exe) { exit 1 }
