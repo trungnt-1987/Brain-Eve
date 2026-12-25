@@ -40,5 +40,5 @@ jobs:
           Shot "truoc"
           "== without a Start shortcut"; Start-Process $exe -Wait -RedirectStandardOutput a.txt -RedirectStandardError ae.txt; Get-Content a.txt, ae.txt
           $s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Programs'))\Ghim thu.lnk"); $s.TargetPath = $exe; $s.Save(); Start-Sleep 5
-          "== with it"; $p = Start-Process $exe -PassThru -RedirectStandardOutput b.txt -RedirectStandardError be.txt; Start-Sleep 9; Shot "ghim"; $p.WaitForExit(); Get-Content b.txt, be.txt
+          "== with it"; $p = Start-Process $exe -PassThru -RedirectStandardOutput b.txt -RedirectStandardError be.txt; Start-Sleep 11; Shot "ghim"; $p.WaitForExit(); Get-Content b.txt, be.txt
           Get-ChildItem "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar" -ErrorAction SilentlyContinue

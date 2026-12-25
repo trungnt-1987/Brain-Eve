@@ -30,13 +30,19 @@ fn main() -> windows::core::Result<()> {
         let class = WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: w!("GhimThu"), ..Default::default() };
         RegisterClassW(&class);
         let window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("GhimThu"), w!("Ghim thu"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 100, 100, 500, 300, None, None, None, None)?;
-        // A key press of its own lets a program come to the front (a user would have clicked it).
-        let key = |flags| INPUT {
+        // What a user does: close the Start menu, click the window.
+        let key = |code, flags| INPUT {
             r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_MENU, dwFlags: flags, ..Default::default() } },
+            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: code, dwFlags: flags, ..Default::default() } },
         };
-        SendInput(&[key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)], std::mem::size_of::<INPUT>() as i32);
-        let _ = SetForegroundWindow(window);
+        let click = |flags| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: flags, ..Default::default() } } };
+        let size = std::mem::size_of::<INPUT>() as i32;
+        pump(1000);
+        SendInput(&[key(VK_ESCAPE, KEYBD_EVENT_FLAGS(0)), key(VK_ESCAPE, KEYEVENTF_KEYUP)], size);
+        pump(1500);
+        let _ = SetWindowPos(window, Some(HWND_TOPMOST), 100, 100, 500, 300, SWP_SHOWWINDOW);
+        let _ = SetCursorPos(350, 300);
+        SendInput(&[click(MOUSEEVENTF_LEFTDOWN), click(MOUSEEVENTF_LEFTUP)], size);
         pump(2000);
         println!("in front: {}", GetForegroundWindow() == window);
         // ITaskbarManagerDesktopAppSupportStatics
@@ -58,7 +64,12 @@ fn main() -> windows::core::Result<()> {
             Err(e) => println!("pinned: {e:?}"),
         }
         match bar.RequestPinCurrentAppAsync() {
-            Ok(ask) => { pump(12000); println!("request: {:?} {:?} {:?}", ask.Status(), ask.ErrorCode(), ask.GetResults()); }
+            Ok(ask) => {
+                pump(6000);
+                println!("asked: {:?}", ask.Status());
+                pump(5000);
+                println!("request: {:?} {:?} {:?}", ask.Status(), ask.ErrorCode(), ask.GetResults());
+            }
             Err(e) => println!("request: {e:?}"),
         }
     }
