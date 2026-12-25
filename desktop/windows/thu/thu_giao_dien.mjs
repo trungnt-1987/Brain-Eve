@@ -289,10 +289,10 @@ if (part === 'first') {
       return dialog.accept();
     };
     page.on('dialog', heard);
-    await page.locator('button', { hasText: /^VI$/ }).first().click();
+    await page.locator('.foot-lang').click();
     await page.getByRole('button', { name: 'End meeting' }).waitFor();
     await sleep(1000);
-    await page.locator('button', { hasText: /^EN$/ }).first().click();
+    await page.locator('.foot-lang').click();
     await page.getByRole('button', { name: 'Kết thúc họp' }).waitFor();
     await sleep(1000);
     page.off('dialog', heard);
