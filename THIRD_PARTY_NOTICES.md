@@ -97,10 +97,10 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   Eve downloads the unmodified `claude-agent-sdk` wheel that Anthropic publishes on PyPI to the
   user's computer at its first start, checks its SHA-256 and takes `claude.exe` out of it. **Python** 3.12 (PSF-2.0) is the
   python-build-standalone build that `uv` installs.
-- The window of Eve for Windows is built with **Tauri** and other Rust crates (MIT,
+- The window of Eve for Windows and its small setup (`EveBrain-Setup-Web.exe`) are built with **Tauri** and other Rust crates (MIT,
   Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode-3.0). The build collects the license text of
-  every crate compiled in into `licenses/rust-crates.txt` of the package. It shows
-  its pages with the Microsoft Edge WebView2 Runtime that is part of Windows.
+  every crate compiled in into `licenses/rust-crates.txt` of the package, which the small setup
+  installs too. The window shows its pages with the Microsoft Edge WebView2 Runtime that is part of Windows.
 - The setup and the uninstaller of Eve for Windows are made with **NSIS** 3.12 (zlib/libpng
   license; its LZMA module: CPL-1.0 with an exception that puts no condition on the setup files
   made with it). Copyright (C) 1999-2026 Contributors. Used unmodified, downloaded with a pinned

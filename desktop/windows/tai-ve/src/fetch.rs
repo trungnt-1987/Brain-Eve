@@ -25,6 +25,8 @@ pub enum Problem {
     Damaged,
     Full,
     Blocked,
+    /// The server answers, but not with the file: a version that was taken back, say.
+    Gone,
     Stopped,
 }
 
@@ -57,14 +59,15 @@ pub struct Progress {
 
 /// The checked file. While it is held nobody can change it.
 pub fn fetch(wanted: &Wanted, to: &Path, progress: &Progress) -> Result<File, Problem> {
-    let mut failures = 0;
+    // Further than ever counts, not further than last time: a proxy may start from 0 each time.
+    let (mut failures, mut furthest) = (0, to.metadata().map_or(0, |about| about.len()));
     loop {
-        let before = to.metadata().map_or(0, |about| about.len());
         match more(wanted, to, progress) {
             Ok(()) => break,
             Err(Problem::Network) => {
-                let came_further = to.metadata().map_or(0, |about| about.len()) > before;
-                failures = if came_further { 1 } else { failures + 1 };
+                let now = to.metadata().map_or(0, |about| about.len());
+                failures = if now > furthest { 1 } else { failures + 1 };
+                furthest = furthest.max(now);
                 if failures >= TRIES {
                     return Err(Problem::Network);
                 }
@@ -124,6 +127,7 @@ fn more(wanted: &Wanted, to: &Path, progress: &Progress) -> Result<(), Problem> 
                 have = 0;
                 File::create(to)?
             }
+            403 | 404 | 410 => return Err(Problem::Gone),
             _ => return Err(Problem::Network),
         };
         let mut piece = vec![0u8; 256 * 1024];
@@ -212,8 +216,9 @@ mod tests {
         assert_eq!(parts("ftp://a/b"), None);
     }
 
-    /// A server that hangs up after 100,000 bytes each time.
-    fn serve(data: &'static [u8]) -> &'static str {
+    /// A server that hangs up after 100,000 bytes each time. It goes on where it is asked to, or
+    /// not when it does not know how.
+    fn serve(data: &'static [u8], goes_on: bool) -> &'static str {
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/a", server.local_addr().unwrap());
         std::thread::spawn(move || {
@@ -221,7 +226,7 @@ mod tests {
                 let mut asked = vec![0u8; 4096];
                 let n = client.read(&mut asked).unwrap_or(0);
                 let asked = String::from_utf8_lossy(&asked[..n]).to_lowercase();
-                let from: usize = asked.split("bytes=").nth(1).and_then(|rest| rest.split('-').next()?.parse().ok()).unwrap_or(0);
+                let from: usize = asked.split("bytes=").nth(1).and_then(|rest| rest.split('-').next()?.parse().ok()).filter(|_| goes_on).unwrap_or(0);
                 let word = if from > 0 { "206 Partial Content" } else { "200 OK" };
                 let _ = write!(client, "HTTP/1.1 {word}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", data.len() - from);
                 let _ = client.write_all(&data[from..data.len().min(from + 100_000)]);
@@ -233,7 +238,7 @@ mod tests {
     #[test]
     fn a_cut_download_goes_on_and_only_the_known_file_is_taken() {
         let data: &'static [u8] = vec![7u8; 250_000].leak();
-        let url = serve(data);
+        let url = serve(data, true);
         let to = std::env::temp_dir().join(format!("eve-tai-ve-{}", std::process::id()));
         let _ = fs::remove_file(&to);
         fs::write(&to, data).unwrap();
@@ -253,5 +258,15 @@ mod tests {
         progress.stop.store(true, Relaxed);
         assert_eq!(fetch(&other, &to, &progress).unwrap_err(), Problem::Stopped);
         let _ = fs::remove_file(&to);
+    }
+
+    #[test]
+    fn a_server_that_never_comes_further_is_given_up() {
+        let data: &'static [u8] = vec![7u8; 250_000].leak();
+        let to = std::env::temp_dir().join(format!("eve-tai-ve-mai-{}", std::process::id()));
+        let _ = fs::remove_file(&to);
+        let wanted = Wanted { url: serve(data, false), size: 250_000, sha256: "" };
+        assert_eq!(fetch(&wanted, &to, &Progress::default()).unwrap_err(), Problem::Network);
+        fs::remove_file(&to).unwrap();
     }
 }

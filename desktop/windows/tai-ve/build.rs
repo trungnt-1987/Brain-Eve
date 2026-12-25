@@ -17,6 +17,11 @@ fn main() {
     if var("CARGO_CFG_WINDOWS").is_err() {
         return;
     }
+    // This program lies in Downloads, where any website may have put a winhttp.dll before: Windows
+    // takes its own files from its own folder only, already before main().
+    if var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    }
     let version = var("EVE_SETUP_VERSION").unwrap_or_else(|_| "0.0.0".into());
     let parts: Vec<u64> = version.split('.').map(|part| part.parse().expect("a version like 0.1.33")).collect();
     let number = parts[0] << 48 | parts[1] << 32 | parts[2] << 16;

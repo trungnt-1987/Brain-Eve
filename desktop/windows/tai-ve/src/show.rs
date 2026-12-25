@@ -8,11 +8,13 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use windows::core::{HRESULT, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, S_FALSE, S_OK, WPARAM};
+use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, S_FALSE, S_OK, WPARAM};
 use windows::Win32::System::Environment::GetCommandLineW;
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_SYSTEM32};
+use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Controls::*;
 use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, IDCANCEL, IDRETRY};
 
@@ -23,6 +25,7 @@ const NAME: &str = "EveBrain-Setup.exe";
 /// The exit codes of the setup (docs/deploy/cai-dat-windows.md).
 const CANCELLED: i32 = 1;
 const FAILED: i32 = 2;
+const IN_USE: i32 = 5;
 const NO_ROOM: i32 = 6;
 /// The icon in this program's own resources (tauri-winres gives it this number).
 const ICON: usize = 32512;
@@ -30,47 +33,59 @@ const ICON: usize = 32512;
 type Outcome = Result<fs::File, Problem>;
 
 pub fn run() -> i32 {
-    // SAFETY: no pointers. Files next to this one, in Downloads say, are not taken for Windows' own.
+    // For what is loaded later; build.rs takes care of what comes before this line.
+    // SAFETY: no pointers.
     let _ = unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) };
-    let wanted = Wanted { url: env!("EVE_SETUP_URL"), size: env!("EVE_SETUP_SIZE").parse().unwrap_or(0), sha256: env!("EVE_SETUP_SHA256") };
     let words = words();
+    let seen = !words.split_whitespace().any(|word| word == "/S");
+    // SAFETY: the name is a constant; the lock is held until this program ends.
+    let lock = unsafe { CreateMutexW(None, false, &HSTRING::from(format!("Local\\EveBrainSetupWeb-{VERSION}"))) };
+    // SAFETY: directly after the call it is about.
+    if lock.is_err() || unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        if seen {
+            dialog(
+                "Bộ cài EveBrain đang mở rồi\nThe EveBrain setup is open already",
+                "Xem cửa sổ kia trên taskbar.\nLook for its window on the taskbar.",
+                TASKDIALOG_FLAGS(0),
+                &[],
+                None,
+            );
+        }
+        return IN_USE;
+    }
+    let wanted = Wanted { url: env!("EVE_SETUP_URL"), size: env!("EVE_SETUP_SIZE").parse().unwrap_or(0), sha256: env!("EVE_SETUP_SHA256") };
     let folder = std::env::temp_dir().join(format!("EveBrain-{VERSION}"));
     let setup = folder.join(NAME);
-    let code = match get(&wanted, &folder, &setup, words.is_empty()) {
-        Ok(held) => start(&setup, &words, held),
-        Err(Problem::Stopped) => CANCELLED,
-        Err(Problem::Full) => NO_ROOM,
-        Err(Problem::Network) => return FAILED, // what has arrived is used next time
-        Err(_) => FAILED,
+    let code = loop {
+        let ended = closed(&folder).and_then(|()| if seen { with_window(&wanted, &setup) } else { fetch(&wanted, &setup, &Progress::default()) });
+        match ended.and_then(|held| start(&setup, &words, held)) {
+            Ok(code) => break code,
+            Err(Problem::Stopped) => break CANCELLED,
+            Err(problem) if seen && again(problem) => {}
+            Err(Problem::Full) => break NO_ROOM,
+            Err(Problem::Network) => return FAILED, // what has arrived is used next time
+            Err(_) => break FAILED,
+        }
     };
     let _ = fs::remove_file(&setup);
     let _ = fs::remove_dir(&folder);
     code
 }
 
-fn get(wanted: &Wanted, folder: &Path, setup: &Path, seen: bool) -> Outcome {
-    loop {
-        let got = fs::create_dir_all(folder).map_err(Problem::from).and_then(|()| if seen { with_window(wanted, setup) } else { fetch(wanted, setup, &Progress::default()) });
-        match got {
-            Err(problem) if seen && problem != Problem::Stopped && again(problem) => {}
-            other => return other,
-        }
+/// The folder of the download, for this account alone: nobody else can put a file or a link there
+/// between the check and the start.
+fn closed(folder: &Path) -> Result<(), Problem> {
+    match thu_muc::close(folder)? {
+        thu_muc::FINE => Ok(()),
+        _ => Err(Problem::Blocked),
     }
 }
 
 /// The setup, and its exit code. `held` keeps the file as it was checked.
-fn start(setup: &Path, words: &str, held: fs::File) -> i32 {
+fn start(setup: &Path, words: &str, held: fs::File) -> Result<i32, Problem> {
     let ended = Command::new(setup).raw_arg(words).status();
     drop(held);
-    match ended {
-        Ok(status) => status.code().unwrap_or(FAILED),
-        Err(_) => {
-            if words.is_empty() {
-                again(Problem::Blocked);
-            }
-            FAILED
-        }
-    }
+    Ok(ended.map_err(|_| Problem::Blocked)?.code().unwrap_or(FAILED))
 }
 
 /// Everything behind the name of this program, as it was written: `/D=` takes no quotes.
@@ -94,10 +109,12 @@ struct Work {
     outcome: Arc<Mutex<Option<Outcome>>>,
     size: u64,
     shown: Cell<u64>,
+    /// The window closed because the work was done, not because the user wanted it.
+    finished: Cell<bool>,
 }
 
 fn with_window(wanted: &Wanted, setup: &Path) -> Outcome {
-    let work = Work { progress: Arc::default(), outcome: Arc::default(), size: wanted.size, shown: Cell::new(u64::MAX) };
+    let work = Work { progress: Arc::default(), outcome: Arc::default(), size: wanted.size, shown: Cell::new(u64::MAX), finished: Cell::new(false) };
     let (progress, outcome, to) = (work.progress.clone(), work.outcome.clone(), setup.to_owned());
     let wanted = Wanted { ..*wanted };
     let thread = std::thread::spawn(move || {
@@ -106,38 +123,55 @@ fn with_window(wanted: &Wanted, setup: &Path) -> Outcome {
             *place = Some(got);
         }
     });
-    dialog(
-        "Đang tải EveBrain",
+    let shown = dialog(
+        "Đang tải EveBrain\nDownloading EveBrain",
         &amount(0, work.size),
-        "Tải xong, bộ cài tự mở.\nThe setup opens by itself after the download.",
         TDF_SHOW_PROGRESS_BAR | TDF_CALLBACK_TIMER | TDF_CAN_BE_MINIMIZED,
         &[],
         Some(&work),
     );
-    work.progress.stop.store(true, Relaxed); // too late when it has arrived already
+    if shown.is_some() && !work.finished.get() {
+        // A network that hangs may hold the download for half a minute. It ends with this program;
+        // the file can be deleted meanwhile.
+        work.progress.stop.store(true, Relaxed);
+        for _ in 0..20 {
+            if thread.is_finished() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        return Err(Problem::Stopped);
+    }
     let _ = thread.join();
     let got = work.outcome.lock().ok().and_then(|mut place| place.take());
-    got.unwrap_or(Err(Problem::Stopped))
+    got.unwrap_or(Err(Problem::Blocked))
 }
 
 /// "Thử lại" or not.
 fn again(problem: Problem) -> bool {
+    let title = match problem {
+        Problem::Blocked => "Chưa mở được bộ cài EveBrain\nThe EveBrain setup could not be opened",
+        _ => "Chưa tải được EveBrain\nEveBrain could not be downloaded",
+    };
     let why = match problem {
         Problem::Full => "Ổ đĩa không đủ chỗ. Dọn bớt rồi thử lại.\nThe disk is full. Free some space and try again.",
         Problem::Damaged => "Tệp tải về không đúng nên không dùng được. Hãy thử lại.\nThe downloaded file is not the right one. Try again.",
         Problem::Blocked => "Windows hoặc phần mềm diệt virus không cho lưu hay mở bộ cài.\nWindows or a virus scanner does not let the setup be saved or opened.",
-        _ => "Không tải được. Kiểm tra mạng rồi thử lại, phần đã tải được giữ nguyên.\nCheck the network and try again. What has arrived is kept.",
+        Problem::Gone => "Máy chủ không còn tệp của phiên bản này. Tải bản mới ở github.com/trungnt-1987/Brain-Eve/releases\nThe server no longer has this version. Get the new one from the page above.",
+        _ => "Kiểm tra mạng rồi thử lại, phần đã tải được giữ nguyên.\nCheck the network and try again. What has arrived is kept.",
     };
-    dialog("Chưa tải được EveBrain", why, "info@eveone.vn · https://eveone.vn", TASKDIALOG_FLAGS(0), &[(IDRETRY.0, "Thử lại")], None) == IDRETRY.0
+    dialog(title, why, TASKDIALOG_FLAGS(0), &[(IDRETRY.0, "Thử lại (Try again)")], None) == Some(IDRETRY.0)
 }
 
 fn amount(done: u64, size: u64) -> String {
     let mb = |bytes: u64| bytes.div_ceil(1 << 20);
-    format!("Phiên bản {VERSION}: {} trên {} MB", mb(done), mb(size))
+    let (done, size) = (mb(done), mb(size));
+    format!("Phiên bản {VERSION}: {done} trên {size} MB. Tải xong, bộ cài tự mở.\nVersion {VERSION}: {done} of {size} MB. The setup then opens by itself.")
 }
 
-fn dialog(title: &str, text: &str, foot: &str, flags: TASKDIALOG_FLAGS, buttons: &[(i32, &str)], work: Option<&Work>) -> i32 {
-    let [title, text, foot, name] = [title, text, foot, "EveBrain"].map(HSTRING::from);
+/// The button that closed it; nothing when Windows could not show it.
+fn dialog(title: &str, text: &str, flags: TASKDIALOG_FLAGS, buttons: &[(i32, &str)], work: Option<&Work>) -> Option<i32> {
+    let [title, text, foot, name] = [title, text, "info@eveone.vn · https://eveone.vn", "EveBrain"].map(HSTRING::from);
     let words: Vec<HSTRING> = buttons.iter().map(|(_, word)| HSTRING::from(*word)).collect();
     let buttons: Vec<TASKDIALOG_BUTTON> =
         buttons.iter().zip(&words).map(|((id, _), word)| TASKDIALOG_BUTTON { nButtonID: *id, pszButtonText: PCWSTR(word.as_ptr()) }).collect();
@@ -160,9 +194,9 @@ fn dialog(title: &str, text: &str, foot: &str, flags: TASKDIALOG_FLAGS, buttons:
             lpCallbackData: work.map_or(0, |work| std::ptr::from_ref(work) as isize),
             ..Default::default()
         };
-        let _ = TaskDialogIndirect(&config, Some(&mut pressed), None, None);
+        TaskDialogIndirect(&config, Some(&mut pressed), None, None).ok()?;
     }
-    pressed
+    Some(pressed)
 }
 
 /// Called by Windows five times a second.
@@ -172,6 +206,7 @@ unsafe extern "system" fn news(window: HWND, what: TASKDIALOG_NOTIFICATIONS, _: 
     }
     let work = &*(work as *const Work);
     if work.outcome.lock().map_or(true, |place| place.is_some()) {
+        work.finished.set(true);
         SendMessageW(window, TDM_CLICK_BUTTON.0 as u32, Some(WPARAM(IDCANCEL.0 as usize)), None);
         return S_FALSE;
     }

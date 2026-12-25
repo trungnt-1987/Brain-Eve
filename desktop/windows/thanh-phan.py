@@ -167,18 +167,21 @@ def claude(app: Path) -> None:
 
 
 def crates(app: Path) -> None:
-    """The license texts of the Rust crates compiled into EveBrain.exe."""
-    manifest = Path(__file__).with_name("vo") / "Cargo.toml"
+    """The license texts of the Rust crates in EveBrain.exe and in the small setup."""
     cargo = shutil.which("cargo")
     if cargo is None:
         raise SystemExit("cargo is needed to build the package")
-    ask = ["metadata", "--format-version=1", "--locked", "--manifest-path", manifest]
-    only = ["--filter-platform", "x86_64-pc-windows-msvc"]
-    told = subprocess.run([cargo, *ask, *only], capture_output=True, check=True)  # noqa: S603
+    found = {}
+    for program in ("vo", "tai-ve"):
+        manifest = Path(__file__).with_name(program) / "Cargo.toml"
+        ask = ["metadata", "--format-version=1", "--locked", "--manifest-path", manifest]
+        only = ["--filter-platform", "x86_64-pc-windows-msvc"]
+        told = subprocess.run([cargo, *ask, *only], capture_output=True, check=True)  # noqa: S603
+        for crate in json.loads(told.stdout)["packages"]:
+            if crate["source"] is not None:  # or else Eve's own
+                found[crate["name"], crate["version"]] = crate
     parts = []
-    for crate in json.loads(told.stdout)["packages"]:
-        if crate["source"] is None:
-            continue  # Eve's own
+    for _, crate in sorted(found.items()):
         folder = Path(crate["manifest_path"]).parent
         texts = [p for p in sorted(folder.iterdir()) if LICENSE_FILE.match(p.name) and p.is_file()]
         parts.append(f"==== {crate['name']} {crate['version']}: {crate['license']}\n")

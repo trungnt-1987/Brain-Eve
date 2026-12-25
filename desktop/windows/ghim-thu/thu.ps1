@@ -42,12 +42,19 @@ await p.locator('.dk-form input').first().fill('Lan');
 await p.locator('.dk-actions button').last().click();
 await p.getByRole('button', { name: /Để sau|Later/ }).click();
 await p.getByRole('switch').first().waitFor();
-await p.getByRole('button', { name: /Bắt đầu dùng Eve|Start using Eve/ }).click();
-await p.locator('.topbar').waitFor();
-console.log('first steps done');
+const at = await p.getByRole('button', { name: /Bắt đầu dùng Eve|Start using Eve/ }).evaluate((b) => {
+  const r = b.getBoundingClientRect();
+  return [screenX + r.x + r.width / 2, screenY + r.y + r.height / 2].map((n) => Math.round(n * devicePixelRatio));
+});
+console.log(at.join(' '));
 process.exit(0);
 '@ | Set-Content thu.mjs -Encoding utf8
-node thu.mjs; Start-Sleep 7; Shot "hoi"
+# As a person does it: no Start menu over it, Eve in front, a press of the mouse.
+[Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+$at = (node thu.mjs | Select-Object -Last 1) -split " "; "button: $at"
+Start-Process $exe; Start-Sleep 4; Shot "truoc"
+[U.M]::SetCursorPos($at[0], $at[1]); [U.M]::mouse_event(2, 0, 0, 0, 0); [U.M]::mouse_event(4, 0, 0, 0, 0)
+Start-Sleep 8; Shot "hoi"
 $name = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, "Yes")
 $yes = [Windows.Automation.AutomationElement]::RootElement.FindFirst("Descendants", $name)
 "yes: $($yes.Current.BoundingRectangle)"

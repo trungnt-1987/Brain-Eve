@@ -3,7 +3,7 @@ Phần mềm: EveBrain
 Phát triển bởi: Ngô Thành Trung
 Email: info@eveone.vn
 Website: https://eveone.vn
-Bản điều khoản số 1, ngày 24/12/2026.
+Bản điều khoản số 1, ngày 25/12/2026.
 
 Đọc kỹ trước khi cài. Chỉ cài và dùng EveBrain ("Eve") khi đồng ý với toàn bộ nội dung dưới đây. Nếu không đồng ý, hãy để trống ô đồng ý rồi bấm Hủy để thoát bộ cài. Khi đó Eve sẽ không được cài.
 

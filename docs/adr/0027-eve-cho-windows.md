@@ -65,6 +65,12 @@ làm nặng máy.
      thư mục phần mềm và thư mục dữ liệu; chữ tiếng Việt trước, đổi sang tiếng Anh ngay trong hộp thoại.
      Phải tick đồng ý điều khoản và miễn trừ trách nhiệm mới cài được, kể cả khi cài bằng dòng lệnh
      (`/ACCEPT`). Điều khoản đổi số thì lần cập nhật sau hỏi lại.
+   - Bên cạnh bộ cài đủ có `EveBrain-Setup-Web.exe`, dưới 1 MB (`desktop/windows/tai-ve`, chủ dự án yêu cầu
+     ngày 25/12/2026). Nó mang sẵn địa chỉ, kích thước và SHA-256 của đúng bộ cài cùng lần dựng, tải về
+     thư mục tạm chỉ tài khoản đó mở được, tải tiếp khi đứt mạng, kiểm rồi mở. Mọi câu hỏi và điều khoản
+     vẫn ở bộ cài đủ.
+   - Lối tắt và cửa sổ mang chung mã `EveOne.EveBrain`. Nhờ vậy Windows 11 bản mới cho Eve xin ghim vào
+     taskbar: Eve xin đúng một lần, sau ba bước đầu, bằng câu hỏi của chính Windows. Gỡ Eve thì bỏ ghim.
    - Thư mục phần mềm chỉ cho tài khoản đó, nhóm quản trị và Windows ghi. Không nhận ổ mạng, ổ rời, ổ
      không có phân quyền, thư mục đang có tệp khác, hay thư mục dữ liệu nằm trong thư mục phần mềm.
      Một chương trình nhỏ (`desktop/windows/thu-muc`) lo phần NSIS không làm được: tạo thư mục kín ngay

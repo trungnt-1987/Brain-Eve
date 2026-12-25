@@ -3,7 +3,7 @@ Software: EveBrain
 Developed by: Ngô Thành Trung
 Email: info@eveone.vn
 Website: https://eveone.vn
-Terms number 1, 24 December 2026.
+Terms number 1, 25 December 2026.
 
 Please read before installing. Install and use EveBrain ("Eve") only if you agree with everything below. If you do not agree, leave the agreement box unticked and click Cancel to close the setup. Eve will then not be installed.
 

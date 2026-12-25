@@ -1,7 +1,7 @@
 # Chính sách quyền riêng tư / Privacy Policy
 
 Ứng dụng: **Eve Brain** (mã nguồn mở, giấy phép MIT) · https://github.com/trungnt-1987/Brain-Eve
-Cập nhật lần cuối / Last updated: 09/12/2026
+Cập nhật lần cuối / Last updated: 25/12/2026
 
 ---
 

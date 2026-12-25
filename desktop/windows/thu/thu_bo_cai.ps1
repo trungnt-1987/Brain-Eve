@@ -100,12 +100,22 @@ $info = (Get-Item $one).VersionInfo
 Check "the file says whose it is" ($info.ProductName -eq "EveBrain" -and $info.CompanyName -eq "Ngô Thành Trung" -and $info.Comments -match "info@eveone.vn, https://eveone.vn")
 
 "== The small setup that fetches the whole one"
-$web = "$Out\EveBrain-Setup-Web.exe"
+$web = "$Out\Tải về\EveBrain-Setup-Web.exe"
+New-Item -ItemType Directory -Force "$Out\Tải về" | Out-Null
 Copy-Item $one "$Out\phuc-vu.exe"
 & "$PSScriptRoot/../bo-cai-web.ps1" -Setup $one -Url "http://127.0.0.1:9444/EveBrain-Setup.exe" -Version "0.1.33" -Out $web 2>&1 | Select-Object -Last 1
 $there = Join-Path ([IO.Path]::GetTempPath()) "EveBrain-0.1.33"
-$small = Start-Process $web -PassThru # nobody answers yet
-Check "its window is there" ($null -ne ($window = Find-Window $small))
+# What a website may have put into Downloads before. Taken for Windows' own, the program would not start.
+foreach ($name in "winhttp.dll", "bcrypt.dll", "bcryptprimitives.dll", "comctl32.dll", "advapi32.dll") { Set-Content "$Out\Tải về\$name" "x" }
+$dead = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 9444); $dead.Start() # answers never
+$small = Start-Process $web -PassThru
+Check "its window is there, files next to it do not count" ($null -ne ($window = Find-Window $small))
+Check "a second one does not touch the first: 5" ((Run-Setup $web "/S") -eq 5)
+[U.W]::PostMessage($window.Current.NativeWindowHandle, 0x10, 0, 0) | Out-Null
+Check "cancelled at once, also while the network hangs: 1" ($small.WaitForExit(4000) -and $small.ExitCode -eq 1 -and -not (Test-Path $there))
+$dead.Stop()
+$small = Start-Process $web "/CLAUDE=0" -PassThru # nobody answers yet
+Check "only /S hides it" ($null -ne ($window = Find-Window $small))
 $server = Start-Process python "`"$PSScriptRoot/may_chu_cham.py`" `"$Out\phuc-vu.exe`" 9444" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Out\cham.txt"
 Start-Sleep 7
 Save-Window (Find-Window $small) "bo-cai-web-1-tai"
@@ -115,6 +125,7 @@ Check "the whole setup opens by itself" ($null -ne $inner)
 Check "a cut download went on" ((Get-Content "$Out\cham.txt") -match "asked from [1-9]")
 if ($inner) {
     Save-Window (Find-Window $inner) "bo-cai-web-2-mo"
+    Check "the folder is closed" (Test-Closed $there)
     Check "it cannot be changed meanwhile" (-not (& { try { [IO.File]::OpenWrite("$there\EveBrain-Setup.exe").Close(); $true } catch { $false } }))
     Stop-Process $inner -Force
 }

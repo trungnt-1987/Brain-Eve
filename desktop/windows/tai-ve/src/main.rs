@@ -4,7 +4,7 @@
 //! release, checks its size and SHA-256, which are part of this program, and starts it. All the
 //! rest, terms and folders too, is the work of that one, so nothing is there twice.
 //!
-//! Started with words (`/S /ACCEPT ...`) it shows nothing and hands them on.
+//! It hands the words it is started with on. With `/S` it shows nothing itself either.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(windows)]

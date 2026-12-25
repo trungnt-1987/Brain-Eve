@@ -340,12 +340,15 @@ mod tests {
         let place = place("lối tắt");
         make(&place).unwrap();
         let shortcut = place.join("Eve.lnk");
-        let text = shortcut.display().to_string();
+        // WScript.Shell cannot write to this folder: it knows only the letters of the machine's language.
+        let draft = std::env::temp_dir().join(format!("eve-mark-{}.lnk", std::process::id()));
+        let text = draft.display().to_string();
         let shell = |what: &str| {
             let done = Command::new("powershell").args(["-NoProfile", "-Command", what]).output().unwrap();
             String::from_utf8_lossy(&done.stdout).trim().to_owned()
         };
         shell(&format!("$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{text}'); $s.TargetPath = 'C:\\Windows\\notepad.exe'; $s.Save()"));
+        std::fs::rename(&draft, &shortcut).unwrap();
         assert_eq!(run("mark", &shortcut), FINE);
         let found = shell(&format!(
             "$f = (New-Object -ComObject Shell.Application).NameSpace('{}').ParseName('Eve.lnk'); $f.ExtendedProperty('System.AppUserModel.ID'); $f.GetLink.Path",
