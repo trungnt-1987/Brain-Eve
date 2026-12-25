@@ -1,6 +1,6 @@
 # 03. Tải và cài đặt Eve
 
-Cách cài Eve bằng bộ cài một lệnh, các lựa chọn khi cài, đăng nhập lần đầu, cài cho người khác, gỡ cài. Phiên bản áp dụng: v0.1.32. Từ khoá: cài đặt, install, bộ cài, eve-cai-dat.sh, một lệnh, tải Eve, cài Eve, Ubuntu, tài khoản chủ, mã thiết lập, gỡ cài, uninstall.
+Cách cài Eve bằng bộ cài một lệnh, các lựa chọn khi cài, đăng nhập lần đầu, cài cho người khác, gỡ cài. Phiên bản áp dụng: v0.1.33. Từ khoá: cài đặt, install, bộ cài, eve-cai-dat.sh, một lệnh, tải Eve, cài Eve, Ubuntu, tài khoản chủ, mã thiết lập, gỡ cài, uninstall.
 
 ## Cài đặt bằng một lệnh
 
@@ -33,7 +33,15 @@ Nếu chọn "Chỉ máy này" và máy chủ ở xa, từ máy tính của ngư
 
 ### Cài Eve trên máy Linux cá nhân có giao diện (Ubuntu Desktop) thì làm thế nào?
 Từ khoá: máy cá nhân, Linux desktop, Ubuntu Desktop, may-ca-nhan, biểu tượng Eve Brain, menu ứng dụng, thư mục Eve, cửa sổ riêng.
-Từ v0.1.26, trên Ubuntu Desktop 24.04 hoặc 26.04 chạy hai lệnh: curl -fsSLO https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve/deploy/eve-cai-dat.sh rồi sudo bash eve-cai-dat.sh --may-ca-nhan (chạy từ tài khoản thường của người dùng máy, không chạy từ root). Chế độ này: Eve chỉ mở trên chính máy đó (127.0.0.1); thư mục làm việc chung là thư mục Eve trong thư mục nhà của người dùng; bộ cài hỏi tên đăng nhập và mật khẩu ngay (không hỏi cài cho ai); và tạo biểu tượng Eve Brain trong menu ứng dụng cùng lối tắt trên Desktop. Bấm biểu tượng thì Eve mở thành cửa sổ riêng không thanh địa chỉ nếu máy có Chrome, Chromium, Edge hoặc Brave; chỉ có Firefox thì Eve mở trong một tab. Lối tắt trên Desktop (GNOME) lần đầu có thể cần bấm chuột phải chọn Allow Launching. Gỡ bằng sudo bash eve-cai-dat.sh --go: gỡ cả biểu tượng, giữ nguyên dữ liệu và thư mục Eve của người dùng. Windows và macOS chưa có bộ cài riêng ở v0.1.26. Hướng dẫn đầy đủ: docs/deploy/cai-dat-may-ca-nhan-linux.md.
+Từ v0.1.26, trên Ubuntu Desktop 24.04 hoặc 26.04 chạy hai lệnh: curl -fsSLO https://raw.githubusercontent.com/trungnt-1987/Brain-Eve/eve/deploy/eve-cai-dat.sh rồi sudo bash eve-cai-dat.sh --may-ca-nhan (chạy từ tài khoản thường của người dùng máy, không chạy từ root). Chế độ này: Eve chỉ mở trên chính máy đó (127.0.0.1); thư mục làm việc chung là thư mục Eve trong thư mục nhà của người dùng; bộ cài hỏi tên đăng nhập và mật khẩu ngay (không hỏi cài cho ai); và tạo biểu tượng Eve Brain trong menu ứng dụng cùng lối tắt trên Desktop. Bấm biểu tượng thì Eve mở thành cửa sổ riêng không thanh địa chỉ nếu máy có Chrome, Chromium, Edge hoặc Brave; chỉ có Firefox thì Eve mở trong một tab. Lối tắt trên Desktop (GNOME) lần đầu có thể cần bấm chuột phải chọn Allow Launching. Gỡ bằng sudo bash eve-cai-dat.sh --go: gỡ cả biểu tượng, giữ nguyên dữ liệu và thư mục Eve của người dùng. Hướng dẫn đầy đủ: docs/deploy/cai-dat-may-ca-nhan-linux.md.
+
+### Cài Eve trên máy tính Windows thì làm thế nào?
+Từ khoá: Windows, Windows 10, Windows 11, bộ cài exe, EveBrain-Setup, tải về, phần mềm máy tính, SmartScreen, Run anyway.
+Từ v0.1.33, trên Windows 10 bản 22H2 hoặc Windows 11, 64 bit (x64): mở trang https://github.com/trungnt-1987/Brain-Eve/releases/latest rồi tải EveBrain-Setup-Web.exe (dưới 1 MB, tự tải phần còn lại) hoặc EveBrain-Setup.exe (khoảng 500 MB, có đủ mọi thứ). Mở tệp, đọc điều khoản, tick Tôi đã đọc và đồng ý, chọn nơi lưu phần mềm và dữ liệu hoặc giữ nguyên, bấm Cài đặt. Bộ cài chưa có chữ ký số nên Windows hiện "Windows protected your PC": bấm More info rồi Run anyway. Máy Windows 11 đang bật Smart App Control thì chưa cài được. Máy thiếu Microsoft Edge WebView2 thì bộ cài tự tải từ Microsoft, cần mạng. Lần mở đầu Eve hỏi tên gọi, múi giờ, có chạy cùng Windows không; sau đó vào Cài đặt > Models AI để kết nối một Model. Dữ liệu nằm ở C:\Users\<tên>\EveBrain nếu không chọn nơi khác. Gỡ ở Settings > Apps > Installed apps > EveBrain > Uninstall, thư mục dữ liệu được giữ lại. Hướng dẫn đầy đủ: docs/deploy/cai-dat-windows.md.
+
+### Bản Windows khác gì bản trên máy chủ Ubuntu?
+Từ khoá: Windows, khác biệt, script kỹ năng, chatbot 24/7, máy tắt, mã PIN, khoá Eve, trình duyệt.
+Bản Windows mở bằng cửa sổ riêng, vào thẳng bằng tài khoản Windows (đặt thêm mã PIN 6 số được), có biểu tượng ở khay cạnh đồng hồ. Khác bản máy chủ ở các điểm: máy tắt hoặc ngủ thì Eve dừng, nên Chatbot trực cả ngày hãy đặt trên máy chủ; chưa chạy script của kỹ năng do người khác viết; trên chính máy đó không đăng nhập bằng trình duyệt, từ thiết bị khác thì vào qua Truy cập từ xa sau khi đặt mật khẩu; cập nhật bằng dòng báo ở đầu cửa sổ thay cho trang Cập nhật. Chuyển dữ liệu giữa hai bản bằng bản sao lưu kèm Tệp khoá khôi phục.
 
 ## Sau khi cài
 

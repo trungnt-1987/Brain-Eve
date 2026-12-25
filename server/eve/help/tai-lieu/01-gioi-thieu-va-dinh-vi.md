@@ -1,6 +1,6 @@
 # 01. Giới thiệu và định vị Eve
 
-Eve (hiển thị là "Eve Brain") là trợ lý AI tự cài đặt trên máy của người dùng, kiêm "bộ não thứ hai" (Second Brain). Phiên bản áp dụng: v0.1.32. Từ khoá: Eve là gì, giới thiệu, định vị, self-hosted, tự host, Second Brain, bộ não thứ hai, trợ lý AI, giấy phép MIT, mã nguồn mở.
+Eve (hiển thị là "Eve Brain") là trợ lý AI tự cài đặt trên máy của người dùng, kiêm "bộ não thứ hai" (Second Brain). Phiên bản áp dụng: v0.1.33. Từ khoá: Eve là gì, giới thiệu, định vị, self-hosted, tự host, Second Brain, bộ não thứ hai, trợ lý AI, giấy phép MIT, mã nguồn mở.
 
 ## Eve là gì
 
@@ -14,7 +14,7 @@ Eve không phải một AI mới. Eve là lớp ứng dụng chạy trên máy c
 
 ### Eve dành cho ai?
 Từ khoá: đối tượng, ai nên dùng, người dùng mục tiêu, cá nhân, văn phòng nhỏ, bán hàng.
-Eve phù hợp với: cá nhân muốn một trợ lý AI có trí nhớ riêng; người làm văn phòng hoặc doanh nghiệp nhỏ cần trợ lý, nhắc việc và bộ ghi chú chung của mình; người bán hàng, chăm sóc khách muốn bot trả lời tin nhắn trên Telegram, Zalo hoặc Messenger bằng tài liệu của mình; người làm IT muốn tự host và kiểm soát dữ liệu. Eve chưa phù hợp với ai không muốn tự cài đặt trên máy Ubuntu hoặc cần dịch vụ có cam kết vận hành (SLA).
+Eve phù hợp với: cá nhân muốn một trợ lý AI có trí nhớ riêng; người làm văn phòng hoặc doanh nghiệp nhỏ cần trợ lý, nhắc việc và bộ ghi chú chung của mình; người bán hàng, chăm sóc khách muốn bot trả lời tin nhắn trên Telegram, Zalo hoặc Messenger bằng tài liệu của mình; người làm IT muốn tự host và kiểm soát dữ liệu. Eve chưa phù hợp với ai không muốn tự cài đặt trên máy của mình hoặc cần dịch vụ có cam kết vận hành (SLA).
 
 ### Dữ liệu của người dùng nằm ở đâu? Nhà phát triển có thấy không?
 Từ khoá: dữ liệu, riêng tư, quyền riêng tư, nhà phát triển có thấy không, máy chủ trung tâm.
@@ -46,7 +46,7 @@ Trò chuyện cùng Eve (nhiều Model, gửi tệp và ảnh, tạo ảnh, gi�
 
 ### Eve chạy được trên hệ điều hành nào?
 Từ khoá: hệ điều hành, Windows, macOS, Linux, Ubuntu, hỗ trợ.
-Bộ cài chính thức hỗ trợ Ubuntu 24.04 và 26.04, kiến trúc amd64 hoặc arm64, chạy bằng Docker. Chưa có bộ cài cho Windows hay macOS: người dùng Windows hoặc macOS có thể chạy Ubuntu trong máy ảo (VMware, VirtualBox...) hoặc thuê VPS Ubuntu. Người dùng truy cập Eve bằng trình duyệt trên bất kỳ thiết bị nào, kể cả điện thoại (có thể cài như ứng dụng PWA).
+Có hai bản. (1) Bản cho máy chủ và máy Linux: Ubuntu 24.04 và 26.04, kiến trúc amd64 hoặc arm64, chạy bằng Docker. (2) Từ v0.1.33, bản cho máy tính Windows: Windows 10 bản 22H2 hoặc Windows 11, 64 bit (x64), cài bằng tệp .exe, chạy như một phần mềm có cửa sổ riêng, không cần Docker hay máy ảo (xem file 03). Chưa hỗ trợ Windows Server, Windows trên chip ARM và macOS: người dùng các máy đó có thể chạy Ubuntu trong máy ảo (VMware, VirtualBox...) hoặc thuê VPS Ubuntu. Người dùng truy cập Eve bằng trình duyệt trên bất kỳ thiết bị nào, kể cả điện thoại (có thể cài như ứng dụng PWA).
 
 ### Eve có hỗ trợ tiếng Việt không?
 Từ khoá: tiếng Việt, ngôn ngữ, English, giao diện, đa ngôn ngữ.

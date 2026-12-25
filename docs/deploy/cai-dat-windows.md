@@ -1,6 +1,6 @@
 # Eve cho Windows 10 và 11
 
-> **Trạng thái:** đang phát triển, chưa phát hành. Tài liệu này mô tả bản đang thử. Thiết kế: [ADR 0029](../adr/0029-eve-cho-windows.md). ISO/IEC 27001:2022:
+> Có từ v0.1.33. Thiết kế: [ADR 0029](../adr/0029-eve-cho-windows.md). ISO/IEC 27001:2022:
 > A.5.15 (kiểm soát truy cập), A.8.9 (quản lý cấu hình), A.8.13 (sao lưu), A.8.32 (quản lý thay đổi).
 
 Eve chạy như một phần mềm Windows: có cửa sổ riêng, biểu tượng ở khay cạnh đồng hồ và thông báo của
@@ -24,7 +24,7 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
    Có hai tệp: `EveBrain-Setup.exe` (khoảng 500 MB) có đủ mọi thứ, `EveBrain-Setup-Web.exe` (dưới 1 MB) tự tải tệp kia
    của đúng phiên bản đó, kiểm mã băm rồi mở. Mạng hay đứt hoặc cài nhiều máy thì dùng tệp đủ.
 2. Mở tệp vừa tải. Bộ cài chưa ký bằng chứng chỉ trả phí nên Windows hiện "Windows protected your PC":
-   bấm **More info > Run anyway**.
+   bấm **More info > Run anyway**. Ai ký, ký những gì: [Code signing policy](../CODE_SIGNING_POLICY.md).
 3. Đọc điều khoản, tick **Tôi đã đọc và đồng ý** rồi bấm **Tiếp tục**. Chọn **English** ở góc phải để
    đổi ngôn ngữ, lúc nào cũng được.
 4. Chọn nơi lưu, hoặc giữ nguyên hai thư mục có sẵn, rồi bấm **Cài đặt**.

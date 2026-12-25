@@ -1,6 +1,6 @@
 # 02. Chuẩn bị trước khi cài Eve
 
-Những điều người dùng cần biết và chuẩn bị trước khi cài Eve: máy, hệ điều hành, mạng, tài khoản, khoá, chi phí. Phiên bản áp dụng: v0.1.32. Từ khoá: yêu cầu hệ thống, cấu hình tối thiểu, chuẩn bị, trước khi cài, RAM, ổ đĩa, Ubuntu, Docker, cổng 8080, tài khoản cần có, danh sách kiểm tra.
+Những điều người dùng cần biết và chuẩn bị trước khi cài Eve: máy, hệ điều hành, mạng, tài khoản, khoá, chi phí. Phiên bản áp dụng: v0.1.33. Từ khoá: yêu cầu hệ thống, cấu hình tối thiểu, chuẩn bị, trước khi cài, RAM, ổ đĩa, Ubuntu, Docker, cổng 8080, tài khoản cần có, danh sách kiểm tra.
 
 ## Máy chạy Eve
 
@@ -14,7 +14,7 @@ Cấu hình khuyến nghị chính thức (từ v0.1.1; không phải ngưỡng 
 
 ### Có thể cài Eve trên Windows hoặc macOS không?
 Từ khoá: Windows, macOS, Mac, cài trên Windows, máy ảo, WSL.
-Bộ cài chỉ hỗ trợ Ubuntu 24.04 hoặc 26.04. Trên Windows hoặc macOS, cách phổ biến là tạo một máy ảo Ubuntu (VMware Workstation, VirtualBox, Parallels...) rồi cài Eve trong đó. Cách khác là thuê một VPS Ubuntu. Tài liệu không có hướng dẫn cài trực tiếp trên Windows hay macOS và chưa xác nhận việc chạy trong WSL.
+Windows: có, từ v0.1.33. Cần Windows 10 bản 22H2 hoặc Windows 11, 64 bit (x64), RAM tối thiểu 8 GB, khoảng 3,2 GB đĩa trống lúc cài. Không cần Docker, WSL hay máy ảo. Cách cài ở file 03. macOS, Windows Server, Windows trên chip ARM: chưa có bộ cài; cách phổ biến là tạo một máy ảo Ubuntu (VMware Workstation, VirtualBox, Parallels...) rồi cài Eve trong đó. Cách khác là thuê một VPS Ubuntu. Chưa xác nhận việc chạy bản Ubuntu trong WSL.
 
 ### Nên cài Eve ở đâu: máy ảo, máy nhà hay VPS?
 Từ khoá: VPS, máy ảo, VM, máy nhà, server, chọn nơi cài, so sánh.

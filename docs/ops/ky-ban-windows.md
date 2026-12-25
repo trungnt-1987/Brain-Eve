@@ -13,6 +13,9 @@ Bản Docker nhận bản vá của ffmpeg, Git, Node.js khi dựng lại image.
 `desktop/windows/thanh-phan.py`, không có công cụ nào tự nhắc. Trước mỗi bản, soát bản mới của ffmpeg (đọc tệp của
 người lạ nên quan trọng nhất), Git, Node.js, rclone, cloudflared; có bản vá bảo mật thì đổi số phiên bản cùng SHA-256.
 
+Chạy workflow **Windows package** bằng tay trên nhánh sắp gộp (**Actions > Windows package > Run workflow**, khoảng 30 phút):
+nó cài, dùng, cập nhật rồi gỡ thật trên máy sạch. Workflow này không tự chạy khi mở pull request.
+
 ## 1. Các bước của một bản
 
 | # | Ai làm | Việc |

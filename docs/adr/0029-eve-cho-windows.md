@@ -1,6 +1,6 @@
 # ADR 0029: Eve cho Windows 10 và 11
 
-- Trạng thái: Chấp nhận (24/12/2026), đang làm trên nhánh riêng, chưa phát hành
+- Trạng thái: Chấp nhận (24/12/2026), phát hành cùng v0.1.33
 - Căn cứ: các quyết định W1 đến W7 của chủ dự án ngày 24/12/2026; kết quả chạy thử kỹ thuật trên
   máy Windows của GitHub cùng ngày; ISO/IEC 27001:2022 A.5.15, A.5.23, A.8.2, A.8.9, A.8.19, A.8.24,
   A.8.25, A.8.32

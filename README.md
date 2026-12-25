@@ -8,13 +8,22 @@ tương thích Obsidian, nhắc việc, và nhận lệnh qua Telegram, Zalo, Me
 code, comments and commit messages are in English.*
 
 > [!WARNING]
-> **Đang thử nghiệm.** Eve đang ở giai đoạn thử nghiệm (v0.0.x): giao diện, dữ liệu và cách cài còn
+> **Đang thử nghiệm.** Eve đang ở giai đoạn thử nghiệm (v0.x): giao diện, dữ liệu và cách cài còn
 > thay đổi. **Chưa dùng cho dữ liệu quan trọng**; tự sao lưu dữ liệu của mình. Phần mềm cung cấp
 > "nguyên trạng", không bảo hành (giấy phép MIT).
 >
 > *Testing phase: not for important data yet. Provided as is, without warranty.*
 
 ## Cài đặt
+
+### Windows 10 và 11
+
+Windows 10 bản 22H2 hoặc Windows 11, 64 bit, ít nhất 8 GB RAM. Tải `EveBrain-Setup-Web.exe` (tệp nhỏ, tự
+tải phần còn lại) hoặc `EveBrain-Setup.exe` (đủ mọi thứ) ở trang
+[Releases](https://github.com/trungnt-1987/Brain-Eve/releases/latest) rồi mở. Eve chạy như một phần mềm có
+cửa sổ riêng, không cần Docker. Chi tiết: [docs/deploy/cai-dat-windows.md](docs/deploy/cai-dat-windows.md).
+
+### Máy chủ hoặc máy Ubuntu
 
 Máy Ubuntu 24.04 hoặc 26.04 (amd64/arm64), ít nhất 2 GB RAM và 10 GB đĩa trống, có `sudo`. Cấu hình
 khuyến nghị: 2 CPU, 4 GB RAM, 40 GB đĩa trống.

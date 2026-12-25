@@ -55,6 +55,10 @@ jobs:
             index($0, "## [") == 1 { on = (index($0, "## [" v "]") == 1 && !done); if (on) done = 1; next }
             on { print }' "$RUNNER_TEMP/changelog.md" > "$RUNNER_TEMP/notes.md"
           grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md không có mục $version"; exit 1; }
+          # On every download page: who signs the Windows setup and what the program sends where.
+          site="https://github.com/${GITHUB_REPOSITORY}/blob/${tag}/docs"
+          printf '\n---\n[Code signing policy](%s/CODE_SIGNING_POLICY.md) · [Quyền riêng tư (Privacy)](%s/PRIVACY.md) · [Cài trên Windows](%s/deploy/cai-dat-windows.md)\n' \
+            "$site" "$site" "$site" >> "$RUNNER_TEMP/notes.md"
           {
             echo "tag=$tag"
             echo "version=$version"

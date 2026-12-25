@@ -5,6 +5,32 @@
 
 ## [Unreleased]
 
+## [0.1.33] - 2026-12-25
+
+Bản đầu tiên của Eve cho Windows 10 và 11: một phần mềm có cửa sổ riêng, cài bằng tệp `.exe`. Không đổi cơ sở dữ liệu. Chi tiết ở [docs/release/v0.1.33.md](docs/release/v0.1.33.md).
+
+### Thêm
+
+- **Eve cho Windows** 10 (22H2) và 11, 64 bit: cửa sổ riêng, biểu tượng ở khay, thông báo của Windows, không cần Docker. Tải `EveBrain-Setup-Web.exe` (dưới 1 MB, tự tải phần còn lại) hoặc `EveBrain-Setup.exe` (khoảng 500 MB) ở cuối trang này.
+- **Bộ cài song ngữ** Việt, Anh: đọc và đồng ý điều khoản, tự chọn nơi lưu phần mềm và dữ liệu. Không cần quyền quản trị.
+- **Vào thẳng bằng tài khoản Windows**, đặt thêm mã PIN 6 số nếu muốn. Chọn được mức dùng máy: Tiết kiệm, Cân bằng, Mạnh.
+- **Tự cập nhật** từ trong cửa sổ, chỉ nhận bản do chủ dự án ký.
+- Hướng dẫn: [docs/deploy/cai-dat-windows.md](docs/deploy/cai-dat-windows.md).
+
+### Thay đổi
+
+- **Khôi phục bản sao lưu** làm tiếp được khi máy tắt giữa chừng.
+- **cloudflared** của Truy cập từ xa lên 2026.12.2.
+
+### Bảo mật
+
+- Từ chối yêu cầu có hai dòng `Host`. Tên tệp không hợp lệ được báo rõ.
+
+### Cần biết
+
+- Bộ cài Windows chưa có chữ ký số nên Windows cảnh báo khi mở.
+- Gỡ Eve trên Windows: **Settings > Apps > Installed apps > EveBrain > Uninstall**.
+
 ## [0.1.32] - 2026-12-25
 
 Chatbot xem được ảnh, video ngắn và nghe được tin thoại khách gửi. Dữ liệu hội thoại không còn lên GitHub. Không đổi cơ sở dữ liệu. Chi tiết ở [docs/release/v0.1.32.md](docs/release/v0.1.32.md).
