@@ -3,7 +3,7 @@
 """Prepare an image the owner attached to a chat message (v0.0.3 Đợt 5, 5D; G3, K1).
 
 Decoded in the server process with Pillow, as in ma_nguon-mau's vision_input (bảng giữ/bỏ 5D,
-D4), from a worker thread:
+D4), from a worker thread; a stranger's picture in a process of its own (:mod:`.stranger`):
 
 * checks the content is really a JPEG, PNG, WebP or GIF (the extension alone is not trusted) and
   refuses a picture of more than 60 million pixels (decompression bomb) before decoding it;

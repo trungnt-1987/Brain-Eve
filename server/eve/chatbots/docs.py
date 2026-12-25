@@ -462,7 +462,14 @@ NOTE_TOOL = ToolSpec(
 
 
 def write_note(
-    brain: BrainStore, folder: str, chat_id: str, arguments: dict[str, Any], *, actor: str
+    brain: BrainStore,
+    folder: str,
+    chat_id: str,
+    arguments: dict[str, Any],
+    *,
+    actor: str,
+    account_id: str = "",
+    sender_id: str = "",
 ) -> str:
     """Write a bot's note under ``<folder>/ghi-chep/``; the path is Eve's, never the model's."""
     from eve.chatbots.store import slugify
@@ -477,7 +484,15 @@ def write_note(
     brain.write(
         path,
         body + "\n",
-        {"title": title, "chat": chat_id[:128], "untrusted": True, "created_by": actor},
+        {
+            "title": title,
+            "chat": chat_id[:128],
+            # Whose words these are, so that erasing that person finds the note.
+            "account": account_id,
+            "sender": sender_id[:128],
+            "untrusted": True,
+            "created_by": actor,
+        },
         actor=actor,
         message=f"eve: {actor} note",
     )
@@ -518,13 +533,19 @@ LEARNED_FIELD_MAX = 1500
 _PICTURE_LINE = re.compile(r"\[(?:photo|image|gif|file|video|voice)\](?: https?://\S+)?")
 
 
-def forget_bot_notes(brain: BrainStore, folder: str, chat_id: str, *, actor: str) -> int:
-    """Remove what the bot wrote down for the owner in one chat (a customer's data erased)."""
-    gone = 0
-    for path in sorted((brain.root / folder / NOTES_DIR).glob("*.md")):
+def forget_bot_notes(brain: BrainStore, account_id: str, sender_id: str, *, actor: str) -> int:
+    """Remove what the bots wrote down for the owner from one person's messages, whichever bot
+    it was (the account may have moved, the bot may be gone). A note from before v0.1.32 names
+    only its chat: a private chat has the person's id."""
+    gone, who = 0, sender_id[:128]
+    if not who:
+        return 0
+    for path in sorted((brain.root / DOCS_ROOT).glob(f"*/{NOTES_DIR}/*.md")):
         rel = path.relative_to(brain.root).as_posix()
         try:
-            if str(brain.read(rel).frontmatter.get("chat", "")) == chat_id[:128]:
+            meta = brain.read(rel).frontmatter
+            theirs = who in (str(meta.get("chat", "")), str(meta.get("sender", "")))
+            if theirs and str(meta.get("account") or account_id) == account_id:
                 brain.delete(rel, actor=actor)
                 gone += 1
         except (EveError, OSError) as exc:

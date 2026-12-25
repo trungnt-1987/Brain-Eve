@@ -48,7 +48,7 @@ Có, từ v0.1.32, trên Zalo cá nhân, Telegram và Messenger. Ảnh: xem tố
 
 ### Ảnh, video khách gửi lưu ở đâu, giữ bao lâu, khách khác có thấy không?
 Từ khoá: lưu ảnh khách, xoá ảnh khách, 24 giờ, dữ liệu khách, lộ thông tin khách, GitHub, sao lưu ảnh khách.
-Tệp ảnh, video, tin thoại nằm trong thư mục riêng chatbot-media trên máy chủ Eve, không mã hoá, chỉ tài khoản chạy Eve đọc được, tự xoá sau 24 giờ, không có trong bản sao lưu. Phần chữ bot đọc được lưu trong Second Brain ở chatbot/<tên-bot>/anh-video/, giữ tới khi chủ xoá, có trong bản sao lưu. Cả hai không bao giờ lên GitHub. Bot chỉ dùng nội dung này trong đúng cuộc chat đó nên khách khác không thấy. Xoá mọi dữ liệu của khách, xoá cuộc chat hoặc xoá kênh là xoá cả tệp lẫn chữ; xoá dữ liệu khách xoá luôn ghi chép bot đã lưu cho cuộc chat đó. Ảnh được gửi tới Model bạn kết nối để đọc.
+Tệp ảnh, video, tin thoại nằm trong thư mục riêng chatbot-media trên máy chủ Eve, không mã hoá, chỉ tài khoản chạy Eve đọc được, tự xoá sau 24 giờ, không có trong bản sao lưu. Phần chữ bot đọc được lưu trong Second Brain ở chatbot/<tên-bot>/anh-video/, giữ tới khi chủ xoá, có trong bản sao lưu. Cả hai không bao giờ lên GitHub. Bot chỉ dùng nội dung này trong đúng cuộc chat đó nên khách khác không thấy. Xoá mọi dữ liệu của khách, xoá cuộc chat hoặc xoá kênh là xoá cả tệp lẫn chữ; xoá dữ liệu khách xoá luôn ghi chép bot đã lưu từ tin của khách đó (ghi chép trong nhóm có từ trước v0.1.32 thì tự xoá). Ảnh được gửi tới Model bạn kết nối để đọc.
 
 ## An toàn và dữ liệu khách
 

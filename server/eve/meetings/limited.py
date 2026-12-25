@@ -17,17 +17,17 @@ CPU_SECONDS = 1800
 OPEN_FILES = 64
 
 
-def limit() -> None:
-    """Cap memory, CPU time and open files; forbid writing files and dumping memory to disk."""
+def limit(memory: int = MEMORY_BYTES, cpu: int = CPU_SECONDS, file_size: int = 0) -> None:
+    """Cap memory, CPU time, open files and written files (none by default); no memory dump."""
     try:
         import resource  # POSIX only
     except ImportError:  # pragma: no cover - Windows development machines
         return
     for what, value in (
-        (resource.RLIMIT_AS, MEMORY_BYTES),
-        (resource.RLIMIT_CPU, CPU_SECONDS),
+        (resource.RLIMIT_AS, memory),
+        (resource.RLIMIT_CPU, cpu),
         (resource.RLIMIT_NOFILE, OPEN_FILES),
-        (resource.RLIMIT_FSIZE, 0),
+        (resource.RLIMIT_FSIZE, file_size),
         (resource.RLIMIT_CORE, 0),
     ):
         resource.setrlimit(what, (value, value))

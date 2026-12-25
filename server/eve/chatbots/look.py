@@ -30,7 +30,6 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any, Protocol
 
 from eve.chatbots.media import (
@@ -42,12 +41,14 @@ from eve.chatbots.media import (
     MediaRecord,
     MediaStore,
     SeenNotes,
+    chat_key,
     clean_seen,
 )
 from eve.chatbots.video import MediaReadError, read_voice, watch
 from eve.core.errors import EveError
 from eve.media.eyes import BorrowedEyes
-from eve.media.image_prep import ImagePrepError, prepare_image
+from eve.media.image_prep import ImagePrepError
+from eve.media.stranger import open_stranger
 from eve.providers.base import ImagePart, Message, ProviderRequest, Role
 
 if TYPE_CHECKING:
@@ -56,10 +57,12 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("eve.chatbots.look")
 
-#: Files of strangers are opened one at a time on the whole server (every Brain), in threads of
-#: their own: a row of heavy videos may keep other videos waiting, never the rest of Eve.
+#: Files of strangers wait in lines of their own on the whole server (every Brain): one video,
+#: one voice message and two pictures at a time. A row of heavy videos may keep other videos
+#: waiting, never the rest of Eve.
 _VIDEOS = ThreadPoolExecutor(1, thread_name_prefix="eve-chatbot-video")
-_PICTURES = ThreadPoolExecutor(1, thread_name_prefix="eve-chatbot-picture")
+_VOICES = ThreadPoolExecutor(1, thread_name_prefix="eve-chatbot-voice")
+_PICTURES = ThreadPoolExecutor(2, thread_name_prefix="eve-chatbot-picture")
 #: How long a turn waits for its file, the files before it included.
 QUEUE_TIMEOUT = 240.0
 
@@ -68,8 +71,13 @@ MAX_PICTURES = 4
 MAX_SHEETS = 4
 FETCH_TIMEOUT = 90.0
 LOOK_TIMEOUT = 75.0
-#: Files fetched in one chat within an hour (a flood is not downloaded).
+#: Files fetched within an hour from one person, and from a whole group (a flood is not
+#: downloaded).
 FETCHES_PER_HOUR = 60
+GROUP_FETCHES_PER_HOUR = 300
+#: Seconds the server works on one person's files within an hour: files made to be slow stop
+#: early.
+WORK_PER_HOUR = 300.0
 #: How long a Model that refused pictures is not shown any.
 BLIND_SECONDS = 3600.0
 TOLD_MAX = 6000
@@ -87,14 +95,15 @@ INSTRUCTIONS = (
 #: Why something could not be opened, for the Model (it then tells the customer honestly).
 REASONS = {
     "too_large": "tệp quá lớn",
-    "too_many": "khách gửi quá nhiều tệp trong một giờ",
+    "too_many": "khách gửi quá nhiều tệp hoặc tệp quá nặng trong một giờ",
     "too_slow": "tệp mất quá nhiều thời gian để đọc",
     "busy": "máy chủ đang đọc nhiều tệp khác, chưa tới lượt",
     "unreadable": "tệp hỏng hoặc không đúng định dạng",
     "unavailable": "không tải được từ kênh",
     "no_ears": "chưa có Model nào nghe được",
     "no_eyes": "chưa có Model nào xem được",
-    "gone": "tệp đã xoá sau 24 giờ",
+    "missing": "Eve không lưu được tệp này",
+    "gone": "tệp không còn trên máy chủ, tệp chỉ giữ 24 giờ",
 }
 
 
@@ -192,11 +201,15 @@ class MediaDesk:
         #: Speech to text: MP3 bytes to words; None: no Model here can listen.
         self.hear: Callable[[bytes], Awaitable[str]] | None = None
         self._work: dict[Path, asyncio.Task[None]] = {}
-        #: Downloads at once; slow voice messages and videos never hold up pictures.
+        #: Files downloaded and opened at once (so few are in memory); slow voice messages and
+        #: videos never hold up pictures.
         self._slots: dict[bool, asyncio.Semaphore] = {}
-        self._recent: dict[tuple[str, str], list[float]] = {}
-        #: One look at a time in a chat: a second question waits and finds what the first read.
-        self._looking: weakref.WeakValueDictionary[tuple[str, str], asyncio.Lock] = (
+        self._recent: dict[str, list[float]] = {}
+        #: When and how long the server worked on each person's files.
+        self._worked: dict[str, list[tuple[float, float]]] = {}
+        #: One look at a time for a person in a chat: a second question waits and finds what the
+        #: first read.
+        self._looking: weakref.WeakValueDictionary[tuple[str, str, str], asyncio.Lock] = (
             weakref.WeakValueDictionary()
         )
         #: Models that refused pictures although their card says it takes them, and when. Asked
@@ -204,18 +217,39 @@ class MediaDesk:
         self._blind: dict[tuple[str, str], float] = {}
 
     # ------------------------------------------------------------------ 1. fetch
-    def _too_many(self, account_id: str, chat_id: str, count: int) -> bool:
+    def _too_many(self, who: str, chat: str, count: int) -> bool:
         now = time.monotonic()
-        key = (account_id, chat_id)
-        recent = [t for t in self._recent.get(key, []) if now - t < 3600]
-        full = len(recent) + count > FETCHES_PER_HOUR
+        full = False
+        for key, most in ((who, FETCHES_PER_HOUR), (chat, GROUP_FETCHES_PER_HOUR)):
+            self._recent[key] = [t for t in self._recent.get(key, []) if now - t < 3600]
+            full = full or len(self._recent[key]) + count > most
         if not full:
-            recent += [now] * count
-        self._recent[key] = recent
+            for key in (who, chat):
+                self._recent[key] += [now] * count
         if len(self._recent) > 2000:
             for old in [k for k, v in self._recent.items() if not v or now - v[-1] > 3600]:
                 del self._recent[old]
         return full
+
+    async def _work_on[T](self, who: str, pool: ThreadPoolExecutor, work: Callable[[], T]) -> T:
+        """Open a file of ``who`` when its turn comes, within what one person may use."""
+        now = time.monotonic()
+        if len(self._worked) > 2000:
+            for old in [k for k, v in self._worked.items() if not v or now - v[-1][0] > 3600]:
+                del self._worked[old]
+        spent = self._worked.setdefault(who, [])
+        spent[:] = [(at, took) for at, took in spent if now - at < 3600]
+        if sum(took for _, took in spent) > WORK_PER_HOUR:
+            raise MediaReadError("too_many")
+
+        def timed() -> T:
+            began = time.monotonic()
+            try:
+                return work()
+            finally:
+                spent.append((began, time.monotonic() - began))
+
+        return await _in_turn(pool, timed)
 
     async def arrived(
         self,
@@ -236,7 +270,7 @@ class MediaDesk:
             return
         if chat_type == "group" and all(f.shape != "image" for f in record.files):
             return  # fetched when the bot is asked, or the owner opens it
-        if self._too_many(account.id, chat_id, len(record.files)):
+        if self._too_many(record.who, chat_key(account.id, chat_id), len(record.files)):
             for file in record.files:
                 file.state, file.why = "failed", "too_many"
             await asyncio.to_thread(self.store.save, record)
@@ -274,7 +308,7 @@ class MediaDesk:
                         raise MediaFetchError("unavailable")
                     if len(data) > FILE_MAX_BYTES:
                         raise MediaFetchError("too_large")
-                await self._keep(record, index, file, data)
+                    await self._keep(record, index, file, data)
                 file.state = "ready"
             except MediaFetchError as exc:
                 file.state, file.why = "failed", exc.reason
@@ -298,22 +332,11 @@ class MediaDesk:
 
     async def _keep(self, record: MediaRecord, index: int, file: MediaFile, data: bytes) -> None:
         """Check the bytes and keep them in a form every screen and Model reads."""
-
-        def picture() -> tuple[str, str, bytes]:
-            with TemporaryDirectory(prefix="eve-chatbot-") as tmp:
-                source = Path(tmp) / "in"
-                source.write_bytes(data)
-                done = prepare_image(source, Path(tmp) / "out", stranger=True)
-                return (
-                    f"{index}.{done.ext}",
-                    done.mime,
-                    (Path(tmp) / f"out.{done.ext}").read_bytes(),
-                )
-
         if file.shape == "image":
-            name, mime, body = await _in_turn(_PICTURES, picture)
+            done, body = await self._work_on(record.who, _PICTURES, lambda: open_stranger(data))
+            name, mime = f"{index}.{done.ext}", done.mime
         elif file.shape == "voice":
-            sound = await _in_turn(_VIDEOS, lambda: read_voice(self.program, data))
+            sound = await self._work_on(record.who, _VOICES, lambda: read_voice(self.program, data))
             name, mime, body = f"{index}.mp3", "audio/mpeg", sound
         elif data[4:8] == b"ftyp":
             name, mime, body = f"{index}.mp4", "video/mp4", data
@@ -334,7 +357,7 @@ class MediaDesk:
         if running is None and any(f.state == "pending" for f in record.files):
             running = self._start(account, chat_id, msg_id, record)
         if running is not None:
-            await asyncio.wait({running}, timeout=FETCH_TIMEOUT)
+            await asyncio.wait({running}, timeout=QUEUE_TIMEOUT)
             record = await asyncio.to_thread(self.store.load, account.id, chat_id, msg_id)
         return record
 
@@ -349,6 +372,7 @@ class MediaDesk:
         sound = f"{Path(file.name).stem}-tieng.mp3"
         if got.sound and self.store.put(record, sound, got.sound):
             file.sound = sound
+        file.mute = got.mute
         file.every, file.seconds = got.every, got.seconds
 
     async def _listen(self, sound: bytes) -> str:
@@ -388,7 +412,7 @@ class MediaDesk:
     async def _read(self, record: MediaRecord, item: _Open) -> None:
         file = item.file
         if file.shape == "video" and not file.done:
-            await _in_turn(_VIDEOS, lambda: self._watch(record, file))
+            await self._work_on(record.who, _VIDEOS, lambda: self._watch(record, file))
             file.done = True
             await asyncio.to_thread(self.store.save, record)
         sound = file.name if file.shape == "voice" else file.sound
@@ -457,7 +481,8 @@ class MediaDesk:
         engine_text: Callable[[str], bool] = lambda text: False,
     ) -> Sight:
         """Open the files of ``messages`` (oldest first) and say what they show."""
-        lock = self._looking.setdefault((account.id, chat_id), asyncio.Lock())
+        who = messages[-1].sender_id if messages else ""
+        lock = self._looking.setdefault((account.id, chat_id, who), asyncio.Lock())
         async with lock:
             return await self._look(
                 models, steps, account, chat_id, messages, bot_folder=bot_folder, title=title,
@@ -487,7 +512,7 @@ class MediaDesk:
             if record is not None:
                 opened += await self._open(record, asked, video)
             elif asked.kind in SHAPES:
-                opened.append(_Open(asked, MediaFile(SHAPES[asked.kind]), why="gone"))
+                opened.append(_Open(asked, MediaFile(SHAPES[asked.kind]), why="missing"))
         if not opened:
             return Sight()
         known = await asyncio.to_thread(
@@ -525,11 +550,24 @@ class MediaDesk:
                 )
             )
 
-        async def seen(group: list[_Open], what: str, ask: str, extra: str = "") -> str:
-            """The note of these files, or a new look at them."""
-            old = [known[o.key] for o in group if o.key in known]
-            if len(old) == len(group):
-                return "\n".join(dict.fromkeys(old))
+        async def seen(
+            group: list[_Open], what: Callable[[int], str], ask: Callable[[int], str],
+            extra: str = "",
+        ) -> tuple[str, bool]:  # fmt: skip
+            """What these files show (the newest first), and whether all were looked at: the
+            notes of those read before, a new look at the others only."""
+            read = dict.fromkeys(known[o.key] for o in reversed(group) if o.key in known)
+            old = ("(gửi sau xếp trước)\n" if len(read) > 1 else "") + "\n".join(read)
+            fresh = [o for o in group if o.key not in known]
+            if not fresh:
+                return old, True
+            text = await look_at(fresh, what(len(fresh)), ask(len(fresh)), extra)
+            if not old:
+                return text, bool(text)
+            now = text or "bạn chưa xem được nội dung"
+            return f"Mới gửi: {now}\nGửi trước đó: {old}", bool(text)
+
+        async def look_at(group: list[_Open], what: str, ask: str, extra: str) -> str:
             images = tuple(_part(b) for o in group for b in o.images)
             words = " ".join(o.asked.text for o in group if o.asked.text)[:800]
             if words:
@@ -551,14 +589,18 @@ class MediaDesk:
                 lines.append("Tin thoại: không nghe thấy lời nào.")
         if shown:
             count = len(shown)
-            ask = f"Ghi lại nội dung {count} ảnh khách gửi." if count > 1 else (
-                "Ghi lại nội dung ảnh khách gửi."
-            )  # fmt: skip
-            if count > 1:
-                ask += ' Mở đầu phần của mỗi ảnh bằng "Ảnh N:" theo đúng thứ tự.'
-            text = await seen(shown, f"{count} ảnh" if count > 1 else "ảnh", ask)
+            text, whole = await seen(
+                shown,
+                lambda n: f"{n} ảnh" if n > 1 else "ảnh",
+                lambda n: (
+                    f"Ghi lại nội dung {n} ảnh khách gửi. Mở đầu phần của mỗi ảnh bằng "
+                    '"Ảnh N:" theo đúng thứ tự.'
+                    if n > 1
+                    else "Ghi lại nội dung ảnh khách gửi."
+                ),
+            )
             parts += [_part(b) for o in shown for b in o.images]
-            unseen = unseen or not text
+            unseen = unseen or not whole
             lines.append(f"{count} ảnh" + (f", nội dung đọc được:\n{text}" if text else "."))
             if left_out > 0:
                 first.append(f"Khách gửi thêm {left_out} ảnh cũ hơn, bạn chưa xem các ảnh đó.")
@@ -572,8 +614,12 @@ class MediaDesk:
                 "sang phải hoặc từ trên xuống."
             )
             said = f"\nLời nói trong video: {item.file.heard}" if item.file.heard else ""
-            text = await seen([item], "video", f"{how} Ghi lại diễn biến và chữ trên màn hình.",
-                              said)  # fmt: skip
+            text, _ = await seen(
+                [item],
+                lambda _n: "video",
+                lambda _n, how=how: f"{how} Ghi lại diễn biến và chữ trên màn hình.",  # type: ignore[misc]
+                said,
+            )
             unseen = unseen or not text
             if text and item.file.heard and item.file.heard not in text:
                 if item.fresh:  # watched before a Model could listen
@@ -585,10 +631,11 @@ class MediaDesk:
                 first.append(
                     "Video dài hơn 3 phút, bạn mới xem 3 phút đầu: hãy nói rõ điều đó với khách."
                 )
-            if item.file.sound and not item.file.listened:
+            if item.file.mute or (item.file.sound and not item.file.listened):
+                why = "không đọc được phần tiếng" if item.file.mute else REASONS["no_ears"]
                 first.append(
-                    "Video có tiếng nhưng bạn CHƯA nghe được (chưa có Model nào nghe được): nói "
-                    "thật với khách, đừng đoán lời nói trong video."
+                    f"Video có tiếng nhưng bạn CHƯA nghe được ({why}): nói thật với khách, đừng "
+                    "đoán lời nói trong video."
                 )
             lines.append(line + (f"\nNội dung đọc được:\n{text}" if text else said))
         older = [o for o in opened if o.left]

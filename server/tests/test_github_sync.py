@@ -607,7 +607,10 @@ def test_an_unpushed_commit_of_an_older_version_never_leaves(
         before.setattr(gs.Mirror, "fetch", lambda _self: (False, "fetch: offline"))
         assert not a.run().ok
     put(a.vault(), "notes/m.md", "ghi chú mới\n")
-    assert a.run().ok
+    report = a.run()
+    assert report.ok
     history = remote_history(remote)
     assert "KHACH-0901" not in history
     assert "ghi chú mới" in history
+    # Nothing had been sent, so the owner is not told that GitHub still holds some.
+    assert not any("Đã gỡ" in w for w in report.warnings)

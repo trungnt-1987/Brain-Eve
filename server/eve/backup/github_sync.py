@@ -742,9 +742,18 @@ class Mirror:
             result = git.run("commit", "--quiet", "-m", "eve: gỡ dữ liệu hội thoại")
             if result.returncode != 0:
                 return git.error("commit", result)
-        if remote_exists and found:
+        sent = [
+            p
+            for p in (
+                git.lines("ls-tree", "-r", "--name-only", "-z", "FETCH_HEAD")
+                if remote_exists
+                else ()
+            )
+            if conversation_data(p.partition("/")[2])
+        ]
+        if sent:
             report.warnings.append(
-                f"Đã gỡ {len(found)} tệp hội thoại khỏi repository. Bản cũ vẫn còn trong lịch sử "
+                f"Đã gỡ {len(sent)} tệp hội thoại khỏi repository. Bản cũ vẫn còn trong lịch sử "
                 "commit trên GitHub: muốn xoá hẳn thì tạo repository mới, đổi địa chỉ ở đây rồi "
                 "xoá repository cũ."
             )

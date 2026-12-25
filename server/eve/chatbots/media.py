@@ -99,6 +99,8 @@ class MediaFile:
     #: The sound (MP3) beside the file, and whether a Model listened to it already.
     sound: str = ""
     listened: bool = False
+    #: The sound of a video could not be taken out.
+    mute: bool = False
 
 
 @dataclass

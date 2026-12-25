@@ -61,6 +61,8 @@ class Watched:
     every: float
     seconds: float
     sound: bytes
+    #: There may be a sound, but it could not be taken out.
+    mute: bool = False
 
 
 def _run(program: str, args: list[str], fd: int, ends: float) -> tuple[bytes, bytes]:
@@ -195,8 +197,10 @@ def watch(program: str, data: bytes) -> Watched:
     frames = _split(raw) if raw else []
     if not frames:
         raise MediaReadError("unreadable")
+    mute = False
     try:
         sound = to_mp3(program, data, VIDEO_MAX_SECONDS, ends)
-    except MediaReadError:
-        sound = b""  # a video without sound is still worth looking at
-    return Watched(sheets(frames), every, seconds or 0.0, sound)
+    except MediaReadError as exc:
+        # A video without sound is still worth looking at.
+        sound, mute = b"", exc.code != "no_audio"
+    return Watched(sheets(frames), every, seconds or 0.0, sound, mute)

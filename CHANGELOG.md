@@ -24,7 +24,7 @@ Chatbot xem được ảnh, video ngắn và nghe được tin thoại khách g�
 
 ### Sửa lỗi
 
-- **Xoá dữ liệu khách** xoá cả ghi chép bot đã lưu cho cuộc chat đó. Trước đây các ghi chép này còn lại.
+- **Xoá dữ liệu khách** xoá cả ghi chép bot đã lưu từ tin của khách đó. Trước đây các ghi chép này còn lại.
 - **Lưu câu trả lời cho bot học:** câu hỏi chỉ có ảnh không còn được lưu, địa chỉ ảnh của khách không còn lọt vào tài liệu của bot.
 - Chưa có Model nào dùng được thì khách nhận lời xin lỗi thay vì không có trả lời.
 - Ảnh, video Zalo vừa gửi chưa tải được ngay (Zalo trả lời "đang chuẩn bị") thì Eve chờ rồi tải lại.

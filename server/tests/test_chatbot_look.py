@@ -11,6 +11,7 @@ import io
 import shutil
 import subprocess
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -34,11 +35,13 @@ from eve.chatbots.media import (
 )
 from eve.chatbots.messenger import parse
 from eve.chatbots.models import ChatbotChat, ChatbotMessage
+from eve.chatbots.runtime import APOLOGY
 from eve.chatbots.store import AccountView
 from eve.chatbots.telegram import TelegramApi, TelegramError, parse_update
-from eve.chatbots.video import MediaReadError, frame_plan, read_voice, watch
+from eve.chatbots.video import MediaReadError, Watched, frame_plan, read_voice, watch
 from eve.core.db import utcnow
 from eve.core.errors import EveError
+from eve.media import stranger
 from eve.media.image_prep import ImagePrepError, prepare_image
 from eve.providers.base import ProviderError
 from eve.state import AppState
@@ -868,3 +871,155 @@ def test_speech_not_heard_is_admitted_and_heard_later(brain: AppState, tmp_path:
     assert "máy kêu rè rè" in answer(model)
     assert "CHƯA nghe" not in answer(model)
     assert "máy kêu rè rè" in notes(brain)[0].read_text("utf-8")
+
+
+def test_the_owner_asking_in_a_group_opens_one_persons_pictures(brain: AppState) -> None:
+    """ "Eve soạn" takes everybody's waiting messages as one turn, but not their pictures."""
+
+    class Many(Seeing):
+        async def _stream(self, request: Any) -> Any:
+            self.said = f"{len(request.messages[-1].images)} tấm"
+            async for event in super()._stream(request):
+                yield event
+
+    model = Many()
+    bot, account, sender = shop(brain, model, audience="all", risk_ack=True)
+    sender.blobs.update(hoa=jpeg(), lan=jpeg("blue"))
+    receive(brain, incoming(bot, account, **photo("hoa", msg_id="1"), **GROUP, **HOA))
+    receive(brain, incoming(bot, account, **photo("lan", msg_id="2"), **GROUP, **LAN))
+    runtime = brain.chatbots.runtime
+    asyncio.run(runtime.manual_answer(row_of(brain, "-9"), send=False))
+    assert [len(r.messages[-1].images) for r in model.looks] == [1]
+    desk = runtime.desk
+    assert desk is not None
+    assert desk.notes.of_person(account, "2") == []
+    assert len(desk.notes.of_person(account, "1")) == 1
+
+
+def test_the_prompt_does_not_deny_a_picture_it_describes(brain: AppState) -> None:
+    model = Seeing("LOI-9")
+    bot, account, sender = shop(brain, model)
+    sender.blobs["p"] = jpeg()
+    receive(brain, incoming(bot, account, **photo("p", msg_id="1")))
+    receive(brain, incoming(bot, account, "lỗi gì vậy", msg_id="2"))
+    assert "LOI-9" in answer(model)
+    assert "chưa xem" not in shown(model.answers[-1])
+
+
+def test_pictures_one_by_one_are_each_read_once(brain: AppState) -> None:
+    class Counting(Seeing):
+        async def _stream(self, request: Any) -> Any:
+            self.said = f"MH-{len(self.looks) + 1} " + "chữ trên màn hình. " * 100
+            async for event in super()._stream(request):
+                yield event
+
+    model = Counting()
+    bot, account, sender = shop(brain, model)
+    receive(brain, incoming(bot, account, "chào", msg_id="0"))
+    brain.chatbots.store.set_mode(row_of(brain), "draft")  # nothing is sent: all stay waiting
+    for number in range(4):
+        sender.blobs[f"p{number}"] = jpeg()
+        receive(brain, incoming(bot, account, **photo(f"p{number}", msg_id=str(number + 1))))
+    receive(brain, incoming(bot, account, "ảnh cuối là lỗi gì", msg_id="30"))
+    assert [len(r.messages[-1].images) for r in model.looks] == [1, 1, 1, 1]
+    assert answer(model).index("MH-4") < answer(model).index("MH-3")
+    assert notes(brain)[0].read_text("utf-8").count("MH-1 ") == 1
+
+
+def test_the_apology_leaves_the_picture_waiting(brain: AppState) -> None:
+    model = Seeing("LOI-9")
+    bot, account, sender = shop(brain, model)
+    sender.blobs["p"] = jpeg()
+    receive(brain, incoming(bot, account, **photo("p", msg_id="1")))
+    with brain.db.session() as session:
+        session.execute(
+            update(ChatbotMessage)
+            .where(ChatbotMessage.direction == "out")
+            .values(text_enc=brain.chatbots.store._enc(APOLOGY))
+        )
+        session.execute(update(ChatbotMessage).values(at=utcnow() - timedelta(hours=1)))
+    receive(brain, incoming(bot, account, "shop ơi?", msg_id="2"))
+    assert "LOI-9" in answer(model)
+
+
+def test_one_member_does_not_use_up_the_limit_of_another(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(look, "FETCHES_PER_HOUR", 2)
+    model = Seeing()
+    bot, account, sender = shop(brain, model, audience="all", risk_ack=True)
+    sender.blobs["p"] = jpeg()
+    for number in range(4):
+        receive(brain, incoming(bot, account, **photo("p", msg_id=str(number)), **GROUP, **HOA))
+    assert len(sender.fetched) == 2
+    receive(brain, incoming(bot, account, **photo("p", msg_id="9"), **GROUP, **LAN))
+    assert len(sender.fetched) == 3
+
+
+def test_a_person_uses_only_so_much_of_the_servers_time(brain: AppState) -> None:
+    desk = brain.chatbots.runtime.desk
+    assert desk is not None
+    line = ThreadPoolExecutor(1)
+    asyncio.run(desk._work_on("lan", line, lambda: None))
+    desk._worked["lan"].append((time.monotonic(), look.WORK_PER_HOUR + 1))
+    with pytest.raises(MediaReadError, match="too_many"):
+        asyncio.run(desk._work_on("lan", line, lambda: None))
+    asyncio.run(desk._work_on("hoa", line, lambda: None))
+    line.shutdown()
+
+
+def test_a_strangers_picture_is_opened_in_a_process_with_limits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made, clean = stranger.open_stranger(jpeg(size=(3000, 2000)))
+    assert (made.ext, made.width) == ("jpg", 1568)
+    assert Image.open(io.BytesIO(clean)).size == (made.width, made.height)
+    with pytest.raises(ImagePrepError, match="not_an_image"):
+        stranger.open_stranger(b"%PDF-1.7")
+    monkeypatch.setattr(stranger, "WALL_SECONDS", 0.01)
+    with pytest.raises(ImagePrepError, match="too_slow"):
+        stranger.open_stranger(jpeg())
+
+
+def test_a_sound_that_cannot_be_taken_out_is_admitted(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(look, "watch", lambda _p, _d: Watched([jpeg()], 5.0, 20.0, b"", True))
+    model = Seeing()
+    bot, account, sender = shop(brain, model)
+    sender.blobs["v"] = b"\0\0\0\x18ftypisom" + b"\0" * 100
+    receive(brain, incoming(bot, account, **video("1")))
+    assert "không đọc được phần tiếng" in answer(model)
+
+
+def test_erasing_a_person_finds_the_bots_notes_everywhere(brain: AppState) -> None:
+    bot, account, _ = shop(brain, Seeing(), level="auto", risk_ack=True)
+    for folder, chat, who, code in (
+        ("chatbot/nhi", "-9", "2", "NHOM-HOA"),
+        ("chatbot/bot-cu", "2", "2", "BOT-CU-HOA"),
+        ("chatbot/nhi", "-9", "1", "NHOM-LAN"),
+    ):
+        write_note(
+            brain.brain, folder, chat, {"title": code, "body": code}, actor="t",
+            account_id=account, sender_id=who,
+        )  # fmt: skip
+    write_note(brain.brain, "chatbot/nhi", "2", {"title": "x", "body": "KENH-KHAC"},
+               actor="t", account_id="acc_other", sender_id="2")  # fmt: skip
+    brain.chatbots.erase_customer(bot, account, "2", actor="t")
+    left = "\n".join(p.read_text("utf-8") for p in brain.brain.root.rglob("*.md"))
+    assert "HOA" not in left
+    assert "NHOM-LAN" in left
+    assert "KENH-KHAC" in left
+
+
+def test_the_owner_can_change_what_was_read(brain: AppState) -> None:
+    """The note is outside the vault's git: saving it is no error."""
+    model = Seeing()
+    bot, account, sender = shop(brain, model)
+    sender.blobs["p"] = jpeg()
+    receive(brain, incoming(bot, account, **photo("p", msg_id="1")))
+    rel = notes(brain)[0].relative_to(brain.brain.root).as_posix()
+    brain.brain.write(rel, "đã sửa\n", {"title": "Khách"}, actor="t", message="t")
+    assert "đã sửa" in notes(brain)[0].read_text("utf-8")
+    brain.brain.delete(rel, actor="t")
+    assert notes(brain) == []

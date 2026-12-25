@@ -439,7 +439,7 @@ class Chatbots:
                 counts["learned"] = forget_learned(
                     self.store.brain, folder, learned_source(account_id, sender_id), actor=actor
                 )
-                counts["notes"] = forget_bot_notes(self.store.brain, folder, sender_id, actor=actor)
+        counts["notes"] = forget_bot_notes(self.store.brain, account_id, sender_id, actor=actor)
         # Private chat id = the person's id on both channels.
         counts["judge"] = self._judge_forget(account_id, sender_id, sender_id)
         counts["media"] = self._media_forget(account_id, sender_id, sender_id)

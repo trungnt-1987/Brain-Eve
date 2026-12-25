@@ -16,7 +16,7 @@ Khi rà việc lưu nội dung ảnh, phát hiện đồng bộ GitHub có đưa
 
 1. **Tệp giữ 24 giờ trên đĩa**, thư mục riêng `chatbot-media/`, không mã hoá (chủ dự án chọn để xem lại được
    mà không cần giữ trong bộ nhớ). Thư mục quyền 700, tệp 600, tên là mã băm. Không vào bản sao lưu.
-   Trần 2 GB cho cả máy chủ, 200 MB một cuộc chat, 25 MB một tệp, 60 tệp một giờ một cuộc chat.
+   Trần 2 GB cho cả máy chủ, 200 MB một cuộc chat, 25 MB một tệp, 60 tệp một giờ một người gửi, 300 tệp một giờ cả nhóm.
 2. **Nội dung đọc được lưu thành chữ trong Second Brain**, `chatbot/<bot>/anh-video/`, một ghi chú mỗi cuộc chat
    mỗi ngày. Nằm ngoài git của vault và ngoài GitHub, có trong bản sao lưu.
 3. **Không lẫn giữa các khách.** Chỉ nạp phần chữ theo khoá của tài khoản kênh cộng mã cuộc chat do kênh cung
@@ -24,8 +24,9 @@ Khi rà việc lưu nội dung ảnh, phát hiện đồng bộ GitHub có đưa
    đó làm tài liệu. Trong nhóm chỉ xem ảnh của người gọi bot gửi trong 3 phút trước đó, cũng chỉ nhắc lại nội dung
    ảnh cũ của chính người đó.
 4. **Video:** tối đa 12 khung hình trong 3 phút đầu, ghép 3 khung một ảnh, kèm lời nói. ffmpeg chạy với giới hạn
-   của ADR 0027 trong tối đa 90 giây, mỗi lúc một tệp trên cả máy chủ. Tệp chờ trong hàng đợi riêng (tối đa 240 giây)
-   nên khách gửi nhiều video chỉ làm chậm video khác. Mỗi lượt chỉ mở video mới nhất; video đọc hỏng thì không đọc lại.
+   của ADR 0027 trong tối đa 90 giây. Cả máy chủ mỗi lúc mở một video, một tin thoại, hai ảnh, mỗi loại một hàng đợi
+   riêng (chờ tối đa 240 giây) nên khách gửi nhiều video chỉ làm chậm video khác. Ảnh mở trong tiến trình riêng, tối đa
+   15 giây, 768 MB bộ nhớ, vì thư viện ảnh không tự dừng được. Mỗi người gửi dùng tối đa 300 giây mở tệp một giờ. Mỗi lượt chỉ mở video mới nhất; video đọc hỏng thì không đọc lại.
    Có tiếng mà chưa Model nào nghe được thì bot nói rõ, âm thanh giữ cạnh video để nghe lại khi có Model.
 5. **Model:** Model của bot tự xem nếu xem được ảnh; không thì nhờ Model khác đã kết nối (ADR 0024). Model từ chối ảnh
    thì hỏi lại bằng chữ, trong một giờ không gửi ảnh cho Model đó nữa. Không xem được thì bot nói thật.

@@ -127,8 +127,11 @@ class GitRepo:
             self.run("add", "--all", "--", *paths)
         except GitError:
             # A path the vault keeps out of its history (.gitignore) is saved, not committed.
-            out = self.run("check-ignore", "-z", "--", *paths, check=False).split("\0")
-            paths = [p for p in paths if p not in out]
+            out = self.ignored(paths)
+            kept = [p for p in paths if p not in out]
+            if len(kept) == len(paths):
+                raise  # something else went wrong
+            paths = kept
             if not paths:
                 return None
             self.run("add", "--all", "--", *paths)

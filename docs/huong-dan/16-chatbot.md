@@ -124,13 +124,17 @@ Từ v0.1.32, bot xem được ảnh, xem được video ngắn và nghe đượ
 | Video | Xem các khung hình trải đều trong **3 phút đầu** và nghe lời nói trong video. Video dài hơn 3 phút thì bot nói rõ mới xem 3 phút đầu. Gửi nhiều video một lúc thì bot xem video mới nhất |
 | Tin thoại | Chuyển thành chữ bằng Model đã chọn ở **Giọng nói**, tối đa 10 phút |
 
-- **Chat riêng:** khách hỏi tiếp trong 10 phút hoặc nhắc tới "ảnh", "video" trong 24 giờ thì bot xem lại đúng ảnh đó.
+- **Chat riêng:** ảnh gửi lúc bot chưa trả lời (bot tắt, ngoài giờ trực, bạn đang tiếp quản) được xem cùng câu hỏi sau,
+  trong 24 giờ. Khách hỏi tiếp trong 10 phút hoặc nhắc tới "ảnh", "video" trong 24 giờ thì bot xem lại đúng ảnh đó.
 - **Trong nhóm:** bot chỉ xem ảnh, video của **chính người gọi bot**, gửi trong 3 phút trước đó. Không xem ảnh của người khác,
   không nhắc lại nội dung ảnh của người khác.
 - **Model của bot không xem được ảnh:** Eve nhờ Model khác đã kết nối đọc ảnh thành chữ. Không có Model nào xem
   được thì bot nói thật là chưa xem được, nhờ khách mô tả; bot được dặn không đoán.
 - **Video có tiếng nhưng chưa có Model nào nghe được:** bot trả lời theo hình và nói rõ là chưa nghe được phần tiếng.
-- Máy chủ mở lần lượt từng video; nhiều khách cùng gửi video thì bot trả lời chậm hơn, tin chữ không bị ảnh hưởng.
+- Máy chủ mở lần lượt từng video. Nhiều khách cùng gửi video thì bot trả lời chậm hơn, có thể báo chưa xem kịp rồi nhờ
+  gửi lại; tin chữ, ảnh, tin thoại không bị ảnh hưởng.
+- Tệp tối đa 25 MB (Telegram 20 MB). Ảnh PNG, WebP, GIF tối đa 20 triệu điểm ảnh, JPEG tối đa 60 triệu. Một người gửi
+  tối đa 60 tệp một giờ. Quá mức thì bot nói rõ là chưa xem được.
 - Ảnh trong **bình luận công khai** không được tải về.
 - Bot chỉ xem khi sắp trả lời. Cuộc chat bạn đã tiếp quản thì ảnh vẫn hiện ở Hội thoại nhưng chưa có phần chữ.
 
@@ -143,7 +147,8 @@ Từ v0.1.32, bot xem được ảnh, xem được video ngắn và nghe đượ
 
 Bot chỉ dùng nội dung này trong **đúng cuộc chat đó**: không khách nào thấy được nội dung khách khác gửi. Hai loại dữ
 liệu trên **không bao giờ lên GitHub**. **Xoá mọi dữ liệu của khách**, xoá cuộc chat hoặc xoá kênh là xoá cả tệp lẫn chữ
-(xoá dữ liệu khách xoá luôn ghi chép bot đã lưu cho cuộc chat đó trong `ghi-chep/`).
+(xoá dữ liệu khách xoá luôn ghi chép bot đã lưu từ tin của khách đó trong `ghi-chep/`; ghi chép trong nhóm có từ trước
+v0.1.32 không ghi tên người nên bạn tự xoá).
 Trong Hội thoại, bạn xem ảnh, phát video và tin thoại ngay trong khung chat; sau 24 giờ chỗ đó ghi "Ảnh đã xoá sau 24
 giờ" (riêng ảnh Zalo cũ có thể vẫn hiện vì được đọc lại từ Zalo).
 
