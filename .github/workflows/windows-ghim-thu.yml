@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+# Trial only, removed afterwards: does Windows let a program ask for a place on the taskbar?
+name: Windows pin trial
+on:
+  push:
+    branches: [claude/project-thread-1kq22c]
+    paths: ["desktop/windows/ghim-thu/**", ".github/workflows/windows-ghim-thu.yml"]
+permissions:
+  contents: read
+jobs:
+  pin:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          $v = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion"; "$($v.ProductName) $($v.DisplayVersion) $($v.CurrentBuild).$($v.UBR)"
+          cargo build --release --manifest-path desktop/windows/ghim-thu/Cargo.toml
+          $exe = "$PWD\desktop\windows\ghim-thu\target\release\ghim-thu.exe"
+          function Shot($name) {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [Windows.Forms.SystemInformation]::VirtualScreen; $p = [Drawing.Bitmap]::new($b.Width, $b.Height)
+            [Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size)
+            $m = [IO.MemoryStream]::new(); $p.Save($m, [Drawing.Imaging.ImageFormat]::Png); "PICTURE $name $([Convert]::ToBase64String($m.ToArray()))"
+          }
+          "== without a Start shortcut"; Start-Process $exe -Wait -RedirectStandardOutput a.txt -RedirectStandardError ae.txt; Get-Content a.txt, ae.txt
+          $s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Programs'))\Ghim thu.lnk"); $s.TargetPath = $exe; $s.Save(); Start-Sleep 5
+          "== with it"; $p = Start-Process $exe -PassThru -RedirectStandardOutput b.txt -RedirectStandardError be.txt; Start-Sleep 9; Shot "ghim"; $p.WaitForExit(); Get-Content b.txt, be.txt
+          Get-ChildItem "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar" -ErrorAction SilentlyContinue

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# Copyright 2026 Ngô Thành Trung and Eve One contributors
+[package]
+name = "ghim-thu"
+version = "0.0.0"
+edition = "2021"
+publish = false
+[dependencies]
+windows = { version = "=0.62.2", features = ["Foundation", "UI_Shell", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_System_WinRT", "Win32_UI_Input_KeyboardAndMouse"] }
+[workspace]
