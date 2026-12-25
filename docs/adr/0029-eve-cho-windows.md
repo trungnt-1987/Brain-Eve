@@ -74,7 +74,7 @@ làm nặng máy.
      thư mục tạm chỉ tài khoản đó mở được, tải tiếp khi đứt mạng, kiểm rồi mở. Mọi câu hỏi và điều khoản
      vẫn ở bộ cài đủ.
    - Lối tắt và cửa sổ mang chung mã `EveOne.EveBrain`. Nhờ vậy Windows 11 bản mới cho Eve xin ghim vào
-     taskbar: Eve xin đúng một lần, sau ba bước đầu, bằng câu hỏi của chính Windows. Gỡ Eve thì bỏ ghim.
+     taskbar: Eve xin đúng một lần, sau hai bước đầu, bằng câu hỏi của chính Windows. Gỡ Eve thì bỏ ghim.
    - Thư mục phần mềm chỉ cho tài khoản đó, nhóm quản trị và Windows ghi. Không nhận ổ mạng, ổ rời, ổ
      không có phân quyền, thư mục đang có tệp khác, hay thư mục dữ liệu nằm trong thư mục phần mềm.
      Một chương trình nhỏ (`desktop/windows/thu-muc`) lo phần NSIS không làm được: tạo thư mục kín ngay
@@ -92,7 +92,9 @@ làm nặng máy.
      của kho này, đúng commit mà tag `eve-vX.Y.Z` do chủ dự án ký đang chỉ tới. Ai chiếm được tài khoản
      GitHub thì thay được tệp trên trang Release nhưng không qua được bước này. Script ký cũng được lấy
      từ chính tag đó, không lấy từ nhánh.
-   - Tự khởi động cùng Windows mặc định tắt.
+   - Tự khởi động cùng Windows bật sẵn ở bước chào mừng, người dùng tắt được ngay tại đó (chủ dự án chọn ngày 25/12/2026).
+   - Lần mở đầu chỉ hỏi tên, múi giờ (sẵn giờ Việt Nam) rồi cách chạy cùng Windows. Kết nối Model nằm trong
+     Models AI bên trong Eve, không hỏi ở ngoài (chủ dự án chọn ngày 25/12/2026).
 10. **Cuộc họp, video và ảnh của khách.** ffmpeg 9.1 (bản dựng LGPL) đi kèm gói. Windows không có `setrlimit`
     và không có tệp chỉ nằm trong bộ nhớ, nên: tiến trình đọc tệp lạ nằm trong một Job Object giới hạn bộ
     nhớ, thời gian CPU, số tiến trình và kết thúc cùng tiến trình đã mở nó; tệp phải đọc ngược xuôi (mp4, m4a) được

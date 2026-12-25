@@ -60,13 +60,14 @@ có thể thay thư mục.
 
 ## 3. Lần mở đầu
 
-Eve hỏi ba bước, bước nào cũng đổi lại được sau này:
+Eve hỏi hai bước, bước nào cũng đổi lại được sau này:
 
 1. Tên gọi và múi giờ (chọn sẵn giờ Việt Nam).
-2. Kết nối một Model: API key, Claude Code hoặc Ollama trên máy. Bấm **Để sau** thì vào Eve ngay.
-3. Có chạy cùng Windows không, bấm nút đóng thì thu xuống khay hay thoát hẳn.
+2. Có chạy cùng Windows không (bật sẵn), bấm nút đóng thì thu xuống khay hay thoát hẳn.
 
-**Ghim vào taskbar.** Xong ba bước thì Windows 11 bản mới (từ bản cập nhật tháng 2/2026) tự hỏi một lần có
+Sau đó vào **Cài đặt > Models AI** để kết nối một Model: API key, Claude Code hoặc Ollama trên máy.
+
+**Ghim vào taskbar.** Xong hai bước thì Windows 11 bản mới (từ bản cập nhật tháng 2/2026) tự hỏi một lần có
 ghim EveBrain vào taskbar không, bấm **Yes** là xong. Windows không cho phần mềm tự ghim mà không hỏi.
 Trên Windows 10 và Windows 11 cũ: khi Eve đang mở, bấm chuột phải vào biểu tượng của Eve trên taskbar, chọn
 **Pin to taskbar**.
@@ -90,7 +91,7 @@ EveBrain, trình duyệt không đăng nhập được. Từ thiết bị khác 
 
 | Mục | Ý nghĩa |
 |---|---|
-| Chạy cùng Windows | Mặc định tắt. Nhắc hẹn, Chatbot và việc định kỳ chỉ hoạt động khi Eve đang chạy |
+| Chạy cùng Windows | Bật sẵn ở lần mở đầu. Nhắc hẹn, Chatbot và việc định kỳ chỉ hoạt động khi Eve đang chạy |
 | Đóng cửa sổ thì thu xuống khay | Tắt thì nút X thoát hẳn Eve |
 | Khoá Eve khi Windows khoá màn hình | Cần đặt mã PIN trước |
 | Mức dùng máy | Tiết kiệm: tối đa 1 GB RAM. Cân bằng: tối đa 2 GB. Mạnh: tối đa 4 GB |

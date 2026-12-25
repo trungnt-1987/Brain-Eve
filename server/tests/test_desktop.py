@@ -40,7 +40,7 @@ from eve.core import hostos, load
 from eve.core.config import Settings
 from eve.core.db import utcnow
 from eve.core.errors import ConflictError
-from eve.desktop import routes, start
+from eve.desktop import start
 from eve.desktop.helpers import Helper, Helpers, zalo_helper
 from eve.desktop.host import LOCKED_TITLES, Desktop, account_name, read_settings, unknown_password
 from eve.desktop.returns import back_to_eve
@@ -513,24 +513,6 @@ def test_a_sign_in_elsewhere_ends_in_the_window(state: AppState, desktop: Deskto
     assert len(desktop._events) == 1  # an answer nobody waits for does not raise the window
     state.core.desktop = None
     assert back_to_eve(state.core, "/b/x/connections", asked=False).status_code == 303
-
-
-def test_ollama_on_this_computer(window: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    enter(window)
-    monkeypatch.setattr(routes, "OLLAMA", "http://127.0.0.1:9")  # nothing listens there
-    assert window.get("/api/desktop/ollama").json() == {"url": None, "models": []}
-
-    def answer(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"models": [{"name": "qwen3:8b"}]})
-
-    real = httpx.AsyncClient
-    monkeypatch.setattr(
-        routes.httpx,
-        "AsyncClient",
-        lambda **kw: real(transport=httpx.MockTransport(answer), timeout=kw["timeout"]),
-    )
-    found = window.get("/api/desktop/ollama").json()
-    assert found == {"url": "http://127.0.0.1:9", "models": ["qwen3:8b"]}
 
 
 def test_a_locked_window_changes_nothing(window: TestClient) -> None:

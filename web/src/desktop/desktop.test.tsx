@@ -196,11 +196,7 @@ describe('confirming a step before there is a PIN', () => {
 });
 
 describe('the first start', () => {
-  const card = (id: string, label: string) => ({ id, label, kind: 'api', connected: false });
-
-  it('goes through its three steps', async () => {
-    answers['GET /api/models/page'] = { cards: [card('anthropic', 'Anthropic'), card('openai', 'OpenAI')], order: [] };
-    answers['GET /api/desktop/ollama'] = { url: 'http://127.0.0.1:11434', models: ['qwen3:8b'] };
+  it('asks for the name and the zone, then how Eve runs, never for a Model', async () => {
     answers['PATCH /api/desktop'] = desktop;
     answers['POST /api/auth/welcome/done'] = session;
     const done = vi.fn();
@@ -209,19 +205,9 @@ describe('the first start', () => {
     fireEvent.change(screen.getByLabelText('Eve gọi người dùng là'), { target: { value: 'Lan' } });
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
 
-    await screen.findByRole('heading', { name: 'Kết nối một Model' });
-    await screen.findByText('Đã tìm thấy');
-    const next = screen.getByRole<HTMLButtonElement>('button', { name: 'Tiếp tục' });
-    expect(next.disabled).toBe(true);
-    fireEvent.click(screen.getByRole('radio', { name: /Ollama trên máy này/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Kết nối' }));
-    await screen.findByText('Đã kết nối Ollama.');
-    fireEvent.click(next);
-
     await screen.findByRole('heading', { name: 'Eve chạy trên máy này như thế nào' });
     const auto = screen.getByRole<HTMLInputElement>('switch', { name: 'Chạy cùng Windows' });
-    expect(auto.checked).toBe(false);
-    fireEvent.click(auto);
+    expect(auto.checked).toBe(true); // the owner's decision: on unless it is switched off here
     fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu dùng Eve' }));
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(sent('PATCH /api/desktop')).toEqual([{ close: 'tray', autostart: true }]);
@@ -229,20 +215,22 @@ describe('the first start', () => {
     expect(say).toHaveBeenCalledWith('taskbar');
   });
 
-  it('can pass the Model and says when a key is refused', async () => {
-    answers['GET /api/models/page'] = { cards: [card('anthropic', 'Anthropic')], order: [] };
-    answers['GET /api/desktop/ollama'] = { url: null, models: [] };
-    answers['POST /api/models/anthropic/accounts'] = () => new Response(JSON.stringify({ error: { code: 'bad_key', message: 'x' } }), { status: 422 });
-    render(<FirstRun session={session} onDone={vi.fn()} />);
+  it.each([
+    ['switched off here', 'off'],
+    ['switched off in Windows itself', 'blocked'],
+  ])('does not start with Windows when it is %s', async (_, autostart) => {
+    answers['GET /api/desktop'] = { ...desktop, autostart };
+    answers['PATCH /api/desktop'] = desktop;
+    answers['POST /api/auth/welcome/done'] = session;
+    const done = vi.fn();
+    render(<FirstRun session={session} onDone={done} />);
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
-    await screen.findByRole('option', { name: 'Anthropic' });
-    fireEvent.click(screen.getByRole('button', { name: 'Kết nối' }));
-    expect(screen.getByRole('alert').textContent).toBe('Cần nhập API key.');
-    fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'sai' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Kết nối' }));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('không nhận API key này'));
-    fireEvent.click(screen.getByRole('button', { name: 'Để sau' }));
-    await screen.findByRole('heading', { name: 'Eve chạy trên máy này như thế nào' });
+    const auto = await screen.findByRole<HTMLInputElement>('switch', { name: 'Chạy cùng Windows' });
+    if (autostart === 'off') fireEvent.click(auto);
+    await waitFor(() => expect(auto.checked).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu dùng Eve' }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(sent('PATCH /api/desktop')).toEqual([{ close: 'tray' }]);
   });
 });
 

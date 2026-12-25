@@ -217,21 +217,15 @@ if (part === 'first') {
     await page.keyboard.press('Escape');
     await until(async () => (await page.getByRole('alertdialog').count()) === 0);
   });
-  await check('ba bước lần đầu', async () => {
+  await check('hai bước lần đầu', async () => {
     await page.locator('.dk-form input').first().fill('Lan');
     await page.locator('.dk-actions button').last().click();
-    await page.getByText(/Ollama trên máy này|Ollama on this computer/).waitFor();
-    await picture('2-model');
-    await page.locator('.dk-way', { hasText: 'Claude Code' }).click();
-    await page.locator('.dk-way-form button, .dk-way-form .dk-meter').first().waitFor();
-    await picture('2a-claude-code');
-    await page.getByRole('button', { name: /Để sau|Later/ }).click();
     await page.getByRole('switch').first().waitFor();
-    await picture('3-cach-chay');
+    await picture('2-cach-chay');
     await page.getByRole('button', { name: /Bắt đầu dùng Eve|Start using Eve/ }).click();
     await page.locator('.topbar').waitFor();
     await sleep(1500);
-    await picture('4-tong-quan');
+    await picture('3-tong-quan');
   });
   await check('Claude Code tự tải về, không phải bấm gì', async () => {
     const got = await until(async () => {

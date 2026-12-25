@@ -43,7 +43,7 @@
   !insertmacro W Finishing "Đang hoàn tất" "Finishing"
 
   !insertmacro W Done "Đã cài xong EveBrain" "EveBrain is installed"
-  !insertmacro W Steps "Bắt đầu với ba bước:$\r$\n$\r$\n1. Mở EveBrain, đặt tên gọi và chọn múi giờ.$\r$\n2. Kết nối một Model: API key, Claude Code hoặc Ollama trên máy. Có thể để sau.$\r$\n3. Chọn EveBrain có chạy cùng Windows hay không." "Three steps to begin:$\r$\n$\r$\n1. Open EveBrain, enter your name and pick the time zone.$\r$\n2. Connect a Model: an API key, Claude Code or Ollama on this computer. This can wait.$\r$\n3. Choose whether EveBrain starts with Windows."
+  !insertmacro W Steps "Bắt đầu với ba bước:$\r$\n$\r$\n1. Mở EveBrain, đặt tên gọi và chọn múi giờ.$\r$\n2. Chọn EveBrain có chạy cùng Windows hay không.$\r$\n3. Vào Cài đặt > Models AI để kết nối một Model." "Three steps to begin:$\r$\n$\r$\n1. Open EveBrain, enter your name and pick the time zone.$\r$\n2. Choose whether EveBrain starts with Windows.$\r$\n3. Go to Settings > AI Models and connect a Model."
   !insertmacro W Later "Mở lại sau này: bấm Start rồi gõ EveBrain. Đóng cửa sổ thì EveBrain nằm ở khay cạnh đồng hồ." "To open it later, press Start and type EveBrain. When its window is closed, EveBrain sits next to the clock."
   !insertmacro W DataIs "Dữ liệu nằm ở:" "Your data is in:"
   !insertmacro W Run "Mở EveBrain ngay" "Open EveBrain now"

@@ -113,7 +113,6 @@ export const changeDesktop = (change: DesktopChange) => request<DesktopState>('P
 export const showInWindows = (what: 'data' | 'log') => request<undefined>('POST', `/api/desktop/show/${what}`);
 export const protect = (pin: string, password: string) => request<undefined>('POST', '/api/desktop/protect', { pin, password });
 export const finishFirstRun = () => request<undefined>('POST', '/api/desktop/first-run/done');
-export const findOllama = () => request<{ url: string | null; models: string[] }>('GET', '/api/desktop/ollama');
 
 /** A newer Eve for this computer. Eve checks twice a day; the user decides whether and when. */
 export interface WindowsUpdate {
