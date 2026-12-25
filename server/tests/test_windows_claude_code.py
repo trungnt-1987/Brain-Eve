@@ -111,7 +111,7 @@ def test_nothing_is_fetched_unless_wanted(tmp_path: Path) -> None:
     assert len(pypi.asked) == 1
 
 
-def test_the_ticked_box_of_the_setup_is_enough(tmp_path: Path) -> None:
+def test_the_folder_of_the_setup_is_enough(tmp_path: Path) -> None:
     (tmp_path / "claude-code").mkdir()  # what the setup does
     tool = claude(tmp_path, PyPI())
     assert (tool.phase, tool.program()) == ("waiting", None)

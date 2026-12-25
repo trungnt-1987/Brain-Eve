@@ -98,7 +98,6 @@ Var DataFixed ; there is data already: it stays where it is
 Var Old ; where the program is now, or empty
 Var WantShortcut
 Var WantClaude ; Eve fetches Claude Code when it runs first
-Var TickClaude
 Var WantRun
 Var NeedText
 Var Dialog
@@ -472,13 +471,7 @@ Function FolderPage
     EnableWindow $BrowseB 0
   ${EndIf}
 
-  ${NSD_CreateCheckBox} 14u 145u 304u 11u ""
-  Pop $TickClaude
-  !insertmacro Paint $TickClaude 0x172033
-  ${If} $WantClaude == 1
-    ${NSD_Check} $TickClaude
-  ${EndIf}
-  ${NSD_CreateCheckBox} 14u 159u 304u 11u ""
+  ${NSD_CreateCheckBox} 14u 152u 304u 11u ""
   Pop $Tick
   !insertmacro Paint $Tick 0x172033
   ${If} $WantShortcut == 1
@@ -501,7 +494,6 @@ Function FolderText
   ${NSD_SetText} $BrowseA "$W_Browse"
   ${NSD_SetText} $BrowseB "$W_Browse"
   ${NSD_SetText} $Tick "$W_Shortcut"
-  ${NSD_SetText} $TickClaude "$W_Claude"
   ${If} $DataFixed == 1
     ${NSD_SetText} $HintB "$W_DataFixed"
   ${Else}
@@ -817,7 +809,6 @@ FunctionEnd
 
 Function FolderLeave
   ${NSD_GetState} $Tick $WantShortcut
-  ${NSD_GetState} $TickClaude $WantClaude
   ${NSD_GetText} $FieldA $INSTDIR
   ${If} $DataFixed != 1
     ${NSD_GetText} $FieldB $Data
@@ -1245,9 +1236,10 @@ Function .onInit
     StrCpy $Agreed 1
     StrCpy $AgreedNow 1
   ${EndIf}
-  ; Ticked, unless it was left out before. An update changes nothing about it.
+  ; Always, without a question; only who installs with /CLAUDE=0 goes without. An update changes
+  ; nothing about it.
   StrCpy $WantClaude 1
-  ${If} $Old != ""
+  ${If} $Updating == 1
   ${AndIfNot} ${FileExists} "$Old\claude-code\*.*"
     StrCpy $WantClaude 0
   ${EndIf}

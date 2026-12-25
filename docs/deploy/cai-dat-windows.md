@@ -25,8 +25,7 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
    bấm **More info > Run anyway**.
 3. Đọc điều khoản, tick **Tôi đã đọc và đồng ý** rồi bấm **Tiếp tục**. Chọn **English** ở góc phải để
    đổi ngôn ngữ, lúc nào cũng được.
-4. Chọn nơi lưu, hoặc giữ nguyên hai thư mục có sẵn. Ô **Tải kèm Claude Code** đã tick sẵn, chỉ cần cho
-   tài khoản Claude Pro hoặc Max; không dùng thì bỏ tick. Bấm **Cài đặt**.
+4. Chọn nơi lưu, hoặc giữ nguyên hai thư mục có sẵn, rồi bấm **Cài đặt**.
 
 | Thư mục | Mặc định | Ghi chú |
 |---|---|---|
@@ -133,7 +132,8 @@ bộ cài **mới nhất** ở trang Releases rồi chạy, không dùng tệp c
 thư mục cũ.
 
 **Claude Code** không nằm trong bộ cài. Eve tự tải bản Anthropic phát hành (khoảng 160 MB, chiếm khoảng 310 MB)
-rồi giữ lại khi cập nhật. Bỏ tick lúc cài mà sau này cần thì vào **Models AI > Claude Code**, bấm **Tải Claude Code**.
+ở lần mở đầu, ngầm trong lúc dùng, rồi giữ lại khi cập nhật. Đã cài với `/CLAUDE=0` mà sau này cần thì vào
+**Models AI > Claude Code**, bấm **Tải Claude Code**.
 Mạng đứt thì Eve tự tải tiếp phần còn thiếu. Phần mềm diệt virus xoá hoặc chặn `claude.exe` thì cho phép tệp đó rồi bấm
 **Thử lại**. Trong lúc chờ, Eve trả lời bằng Model kế tiếp đã kết nối.
 

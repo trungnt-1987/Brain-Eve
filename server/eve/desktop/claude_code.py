@@ -7,8 +7,8 @@ publishes with ``claude-agent-sdk`` on PyPI (``claude-code.json``, written when 
 built). Eve fetches that file in the background and takes ``claude.exe`` out of it.
 
 It stays in ``claude-code`` next to the program, so an update of Eve does not fetch it again. That
-folder is also the user's choice: the setup makes it when the box is ticked, the Models page makes
-it later, and without it nothing is fetched. When a new Eve needs another version, the one that is
+folder says that it is wanted: the setup makes it (not with ``/CLAUDE=0``), the Models page makes it
+later, and without it nothing is fetched. When a new Eve needs another version, the one that is
 there works until the other one has arrived.
 """
 

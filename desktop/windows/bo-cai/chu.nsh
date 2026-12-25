@@ -31,7 +31,6 @@
   !insertmacro W DataHelp "Chứa hội thoại, ghi chú, tệp và bản sao lưu. Được giữ lại khi cập nhật hoặc gỡ EveBrain." "Holds chats, notes, files and backups. It stays when EveBrain is updated or removed."
   !insertmacro W DataFixed "Dữ liệu đang có nằm ở đây nên được giữ nguyên. Muốn chuyển chỗ thì xem hướng dẫn trên trang tải về." "Your data is already here, so it stays. The guide on the download page explains how to move it."
   !insertmacro W Shortcut "Tạo biểu tượng ngoài màn hình nền" "Create a desktop shortcut"
-  !insertmacro W Claude "Tải kèm Claude Code (cho tài khoản Claude Pro, Max), khoảng 160 MB khi mở lần đầu" "Include Claude Code (for Claude Pro and Max accounts), about 160 MB at the first start"
   !insertmacro W PickProgram "Chọn nơi đặt phần mềm EveBrain" "Choose where to put the EveBrain program"
   !insertmacro W PickData "Chọn nơi lưu dữ liệu của EveBrain" "Choose where EveBrain keeps its data"
   !insertmacro W Needs "Cần khoảng $NeedText GB, ổ $3 còn trống $4 GB." "Needs about $NeedText GB, drive $3 has $4 GB free."

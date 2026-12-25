@@ -99,6 +99,36 @@ $info = (Get-Item $one).VersionInfo
 "  $($info.ProductName) | $($info.CompanyName) | $($info.LegalCopyright) | $($info.Comments) | $($info.FileVersion)"
 Check "the file says whose it is" ($info.ProductName -eq "EveBrain" -and $info.CompanyName -eq "Ngô Thành Trung" -and $info.Comments -match "info@eveone.vn, https://eveone.vn")
 
+"== The small setup that fetches the whole one"
+$web = "$Out\EveBrain-Setup-Web.exe"
+Copy-Item $one "$Out\phuc-vu.exe"
+& "$PSScriptRoot/../bo-cai-web.ps1" -Setup $one -Url "http://127.0.0.1:9444/EveBrain-Setup.exe" -Version "0.1.33" -Out $web 2>&1 | Select-Object -Last 1
+$there = Join-Path ([IO.Path]::GetTempPath()) "EveBrain-0.1.33"
+$small = Start-Process $web -PassThru # nobody answers yet
+Check "its window is there" ($null -ne ($window = Find-Window $small))
+$server = Start-Process python "`"$PSScriptRoot/may_chu_cham.py`" `"$Out\phuc-vu.exe`" 9444" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Out\cham.txt"
+Start-Sleep 7
+Save-Window (Find-Window $small) "bo-cai-web-1-tai"
+$inner = Wait-For { Get-Process "EveBrain-Setup" -ErrorAction SilentlyContinue | Where-Object Path -like "$there\*" } 60
+Check "the whole setup opens by itself" ($null -ne $inner)
+"  $((Get-Content "$Out\cham.txt") -join ", ")"
+Check "a cut download went on" ((Get-Content "$Out\cham.txt") -match "asked from [1-9]")
+if ($inner) {
+    Save-Window (Find-Window $inner) "bo-cai-web-2-mo"
+    Check "it cannot be changed meanwhile" (-not (& { try { [IO.File]::OpenWrite("$there\EveBrain-Setup.exe").Close(); $true } catch { $false } }))
+    Stop-Process $inner -Force
+}
+Check "the small one ends with it" ($small.WaitForExit(10000))
+Check "and leaves nothing behind" (-not (Test-Path $there))
+Check "words are handed on, and the answer comes back: 4" ((Run-Setup $web "/S") -eq 4)
+$bytes = [IO.File]::ReadAllBytes("$Out\phuc-vu.exe"); $bytes[$bytes.Length - 1] = $bytes[$bytes.Length - 1] -bxor 1; [IO.File]::WriteAllBytes("$Out\phuc-vu.exe", $bytes)
+$small = Start-Process $web -PassThru
+$window = Wait-For { $w = Find-Window $small; if ($w -and (Find-Part $w "Chưa tải được EveBrain*")) { $w } } 40
+Check "another file is refused with words" ($null -ne $window)
+if ($window) { Save-Window $window "bo-cai-web-3-loi"; [U.W]::PostMessage($window.Current.NativeWindowHandle, 0x10, 0, 0) | Out-Null }
+Check "closed: failed, nothing ran" ($small.WaitForExit(10000) -and $small.ExitCode -eq 2 -and -not (Test-Path "$there\EveBrain-Setup.exe"))
+Stop-Process $server -Force
+
 "== Refused without a window"
 Check "terms not accepted: 4" ((Run-Setup $one "/S") -eq 4)
 New-Item -ItemType Directory -Force "C:\Thu\co-san" | Out-Null; Set-Content "C:\Thu\co-san\cua-nguoi-khac.txt" "x"
@@ -270,13 +300,13 @@ icacls "C:\Thu\chỗ mới" /grant "*S-1-5-11:(OI)(CI)M" | Out-Null; icacls "C:\
 Check "code 0" ((Run-Setup $one "/S /ACCEPT /DATA=C:\Thu\chỗ mới /D=$program") -eq 0)
 Check "the setup takes the folder with the data" ((Read-Key "Software\EveBrain" "Data") -eq "C:\Thu\chỗ mới")
 Check "and closes it again" ((Test-Closed "C:\Thu\chỗ mới") -and (Test-Closed "C:\Thu\chỗ mới\data\core.db"))
-"== Claude Code is the user's choice, and what was fetched is kept"
+"== Claude Code is always wanted but for /CLAUDE=0, and what was fetched is kept"
 New-Item -ItemType Directory "$program\claude-code\1.2.3" -Force | Out-Null; Set-Content "$program\claude-code\1.2.3\claude.exe" "x"
 Check "an update leaves it alone" ((Run-Setup $two "/S /UPDATE") -eq 0 -and (Test-Path "$program\claude-code\1.2.3\claude.exe"))
 Check "without it" ((Run-Setup $one "/S /ACCEPT /CLAUDE=0") -eq 0 -and -not (Test-Path "$program\claude-code"))
 Check "an update does not bring it back" ((Run-Setup $two "/S /UPDATE") -eq 0 -and -not (Test-Path "$program\claude-code"))
 Get-Process EveBrain -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
-Check "with it again" ((Run-Setup $one "/S /ACCEPT /CLAUDE=1") -eq 0 -and (Test-Path "$program\claude-code"))
+Check "with it again" ((Run-Setup $one "/S /ACCEPT") -eq 0 -and (Test-Path "$program\claude-code"))
 New-Item -ItemType Directory "$program\claude-code\1.2.3" -Force | Out-Null; Set-Content "$program\claude-code\1.2.3\claude.exe" "x"
 "== The program moves to another folder"
 Check "code 0" ((Run-Setup $two "/S /ACCEPT /D=C:\Thu\Nơi khác\EveBrain") -eq 0)

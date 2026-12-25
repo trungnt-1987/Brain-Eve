@@ -13,7 +13,7 @@ Eve Brain là phần mềm **do người dùng tự cài và tự vận hành tr
 ### 2. Dữ liệu nằm ở đâu
 Ghi chú, hội thoại, tệp và cấu hình của bạn nằm trên máy hoặc máy chủ nơi bạn cài Eve. Người phát triển không nhìn thấy và không nhận được các dữ liệu đó.
 
-Trên **Windows**, dữ liệu nằm trong thư mục bạn chọn lúc cài (mặc định `C:\Users\<tên>\EveBrain`), chỉ tài khoản Windows của bạn, quản trị viên của máy và Windows mở được. Gỡ phần mềm không xoá thư mục này. Hai lần mỗi ngày Eve hỏi GitHub xem có bản mới không, GitHub thấy địa chỉ IP của máy như khi mở một trang web. Eve không gửi kèm mã máy, phiên bản hay nội dung nào của bạn. Nếu bạn chọn tải Claude Code, Eve tải nó từ PyPI, nơi Anthropic phát hành; PyPI cũng thấy địa chỉ IP. Thời điểm bạn đồng ý điều khoản chỉ được ghi trong Windows trên chính máy đó.
+Trên **Windows**, dữ liệu nằm trong thư mục bạn chọn lúc cài (mặc định `C:\Users\<tên>\EveBrain`), chỉ tài khoản Windows của bạn, quản trị viên của máy và Windows mở được. Gỡ phần mềm không xoá thư mục này. Hai lần mỗi ngày Eve hỏi GitHub xem có bản mới không, GitHub thấy địa chỉ IP của máy như khi mở một trang web. Eve không gửi kèm mã máy, phiên bản hay nội dung nào của bạn. Eve tự tải Claude Code từ PyPI, nơi Anthropic phát hành, ở lần mở đầu hoặc khi bản mới cần; PyPI cũng thấy địa chỉ IP. Thời điểm bạn đồng ý điều khoản chỉ được ghi trong Windows trên chính máy đó.
 
 ### 3. Sao lưu lên Google Drive
 Nếu bạn bật **Sao lưu lên đám mây** và kết nối Google Drive:
@@ -50,7 +50,7 @@ Eve Brain is open-source software (MIT licence) that **you install and run on yo
 ### 2. Where your data lives
 Your notes, conversations, files and settings stay on the machine where you installed Eve. The developer does not see or receive them.
 
-On **Windows** the data is in the folder you choose during setup (`C:\Users\<name>\EveBrain` unless you change it). Only your Windows account, the computer's administrators and Windows itself can open it. Removing the program does not delete it. Twice a day Eve asks GitHub whether there is a newer version; GitHub sees the computer's IP address, as with any web page. Eve sends no machine ID, version or content of yours with it. If you choose Claude Code, Eve downloads it from PyPI, where Anthropic publishes it; PyPI sees the IP address too. The time you agreed to the terms is only written down in Windows on that computer.
+On **Windows** the data is in the folder you choose during setup (`C:\Users\<name>\EveBrain` unless you change it). Only your Windows account, the computer's administrators and Windows itself can open it. Removing the program does not delete it. Twice a day Eve asks GitHub whether there is a newer version; GitHub sees the computer's IP address, as with any web page. Eve sends no machine ID, version or content of yours with it. At its first start, or when a new version needs it, Eve downloads Claude Code from PyPI, where Anthropic publishes it; PyPI sees the IP address too. The time you agreed to the terms is only written down in Windows on that computer.
 
 ### 3. Backup to Google Drive
 If you turn on **Cloud backup** and connect Google Drive:

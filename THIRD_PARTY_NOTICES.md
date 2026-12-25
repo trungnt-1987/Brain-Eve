@@ -95,7 +95,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   which is part of the package. **Claude Code** (Anthropic PBC, all rights reserved,
   used under Anthropic's Commercial Terms) is **not** part of this package or of the setup:
   Eve downloads the unmodified `claude-agent-sdk` wheel that Anthropic publishes on PyPI to the
-  user's computer, only if the user chooses it, checks its SHA-256 and takes `claude.exe` out of it. **Python** 3.12 (PSF-2.0) is the
+  user's computer at its first start, checks its SHA-256 and takes `claude.exe` out of it. **Python** 3.12 (PSF-2.0) is the
   python-build-standalone build that `uv` installs.
 - The window of Eve for Windows is built with **Tauri** and other Rust crates (MIT,
   Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode-3.0). The build collects the license text of

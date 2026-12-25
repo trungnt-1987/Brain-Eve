@@ -379,7 +379,7 @@ describe('Claude Code', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('is fetched later when the box of the setup was not ticked', async () => {
+  it('is fetched later when the setup left it out', async () => {
     shown({ phase: 'absent', done_mb: 0 });
     answers['POST /api/desktop/claude-code'] = { ...code, phase: 'waiting', done_mb: 0 };
     fireEvent.click(await screen.findByRole('button', { name: 'Tải Claude Code' }));
