@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Path, Query, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from eve.auth.routes import SessionDep, StateDep
@@ -22,6 +23,7 @@ from eve.channels.zalo_personal import FILE_MAX_BYTES
 from eve.chatbots.inbox import strip_hidden, zalo_hex
 from eve.chatbots.runtime import SKIP_REASONS
 from eve.core.errors import EveError, NotFoundError, PermissionDeniedError
+from eve.state import AppState
 
 router = APIRouter(tags=["chatbot-inbox"])
 
@@ -321,6 +323,12 @@ _IMAGE_EXT = {
 }
 
 
+#: What Eve itself wrote for a customer's file: nothing a browser would run.
+KEPT_TYPES = frozenset(
+    {"image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "audio/mpeg"}
+)
+
+
 def sniff_image(data: bytes) -> str | None:
     """The type a picture's first bytes show (JPEG, PNG, GIF, WebP), never what a name claims."""
     if data[:3] == b"\xff\xd8\xff":
@@ -344,6 +352,35 @@ def clean_file_name(name: str) -> str:
     return base
 
 
+async def _kept_file(
+    state: AppState, source: dict[str, Any], n: int, *, download: bool
+) -> Response | None:
+    """The copy Eve keeps of a customer's picture, video or voice message; None when there is
+    none. A video in a busy group is fetched only now, when the owner opens it."""
+    desk = state.chatbots.runtime.desk
+    if desk is None:
+        return None
+    record = await desk.ready(source["account"], source["chat_id"], source["msg_id"])
+    if record is None or n >= len(record.files) or record.files[n].state != "ready":
+        return None
+    file = record.files[n]
+    path = record.path(file.name)
+    if file.mime not in KEPT_TYPES or not await asyncio.to_thread(path.is_file):
+        return None
+    # FileResponse answers byte ranges: a phone plays a video only with them.
+    return FileResponse(
+        path,
+        media_type=file.mime,
+        filename=f"khach-gui-{path.name}",
+        content_disposition_type="attachment" if download else "inline",
+        headers={
+            "Cache-Control": "private, max-age=300",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        },
+    )
+
+
 @router.get("/api/chatbot-inbox/{chat_id}/media/{message_id}")
 async def media(
     chat_id: ChatRow,
@@ -351,13 +388,21 @@ async def media(
     state: StateDep,
     info: SessionDep,
     download: bool = False,
+    n: Annotated[int, Query(ge=0, le=9)] = 0,
 ) -> Response:
-    """The picture or the file of a message, fetched again from the channel (Zalo cá nhân). A
+    """The picture, video, voice message or file of a message: the copy Eve keeps for 24 hours
+    (``n``: which file of an album), else fetched again from the channel (Zalo cá nhân). A
     picture shows in the page; anything else, and a picture asked with ``download``, comes as a
     download. The type is read from the bytes and the answer carries no script (nosniff and a
     sandbox policy), so a stranger's file cannot run in the owner's session."""
     _owner(info)
     source = await asyncio.to_thread(state.chatbots.inbox.media_source, chat_id, message_id)
+    if source["kept"]:
+        kept = await _kept_file(state, source, n, download=download)
+        if kept is not None:
+            return kept
+        if source["media"] is None:
+            raise NotFoundError("the file is not kept any more")
     zalo = state.chatbots.zalo
     if zalo is None or not zalo.adapter.available:
         raise NotFoundError("the channel is not connected now")

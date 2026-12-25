@@ -23,6 +23,7 @@ may also search, list and open documents itself (three read-only tools, limited 
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import re
 import threading
@@ -36,7 +37,10 @@ import yaml
 
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.chatbots.store import DOCS_ROOT, redact_contacts
+from eve.core.errors import EveError
 from eve.providers.base import ToolSpec
+
+logger = logging.getLogger("eve.chatbots.docs")
 
 TEXT_EXT = {"md", "markdown", "txt", "csv"}
 EXTRACT_EXT = {"pdf", "docx", "xlsx"}
@@ -44,6 +48,9 @@ SCOPED_DIR = "rieng-theo-nhom"
 #: What a bot at "Được ghi" writes (orders, requests): for the owner to read, never a document
 #: the bot answers from (a customer could otherwise plant text for every later customer).
 NOTES_DIR = "ghi-chep"
+#: What customers' pictures and videos showed (:mod:`eve.chatbots.media`): each entry reaches
+#: only its own chat, so no bot ever reads these files as documents, listed or not.
+SEEN_DIR = "anh-video"
 MAX_FILES = 400
 MAX_SCOPED_FILES = 5000
 MAX_FILE_CHARS = 120_000
@@ -167,6 +174,13 @@ def in_other_bot_folder(rel: str, folder: str) -> bool:
     return len(parts) >= 3 and parts[0] == DOCS_ROOT and f"{parts[0]}/{parts[1]}" != folder
 
 
+def _seen_file(rel: str) -> bool:
+    """A note of what customers sent, under any bot (names compared without case: some disks
+    ignore it)."""
+    parts = [p.lower() for p in Path(rel).parts]
+    return len(parts) >= 4 and parts[0] == DOCS_ROOT and parts[2] == SEEN_DIR
+
+
 class BotDocs:
     """The documents of one bot, read from the Brain on demand (cached by file stamps)."""
 
@@ -188,7 +202,7 @@ class BotDocs:
                 clean = normalize_path(rel, notes_only=False)
             except InvalidPathError:
                 continue
-            if in_other_bot_folder(clean, folder):
+            if in_other_bot_folder(clean, folder) or _seen_file(clean):
                 continue
             if clean not in found:
                 found.append(clean)
@@ -202,7 +216,7 @@ class BotDocs:
                 rel = path.relative_to(root).as_posix()
                 if any(part.startswith(".") for part in Path(rel).parts):
                     continue
-                if rel.startswith(f"{folder}/{NOTES_DIR}/"):
+                if rel.startswith(f"{folder}/{NOTES_DIR}/") or _seen_file(rel):
                     continue
                 if rel not in found:
                     found.append(rel)
@@ -219,9 +233,13 @@ class BotDocs:
         ext = self._ext(rel)
         if ext in TEXT_EXT:
             try:
-                return full.read_text(encoding="utf-8", errors="replace")[:MAX_FILE_CHARS]
+                text = full.read_text(encoding="utf-8", errors="replace")[:MAX_FILE_CHARS]
             except OSError:
                 return None
+            if rel.startswith(f"{DOCS_ROOT}/") and rel.endswith(f"/{LEARNED_FILE}"):
+                # Written before v0.1.32 with the address of a customer's picture.
+                text = _PICTURE_LINE.sub(" ", text)
+            return text
         if ext in EXTRACT_EXT:
             from eve.projects.extract import ExtractError, run_extraction
 
@@ -444,7 +462,14 @@ NOTE_TOOL = ToolSpec(
 
 
 def write_note(
-    brain: BrainStore, folder: str, chat_id: str, arguments: dict[str, Any], *, actor: str
+    brain: BrainStore,
+    folder: str,
+    chat_id: str,
+    arguments: dict[str, Any],
+    *,
+    actor: str,
+    account_id: str = "",
+    sender_id: str = "",
 ) -> str:
     """Write a bot's note under ``<folder>/ghi-chep/``; the path is Eve's, never the model's."""
     from eve.chatbots.store import slugify
@@ -455,11 +480,24 @@ def write_note(
     if not title or not body:
         return "Cần tiêu đề và nội dung."
     stamp = utcnow().strftime("%Y-%m-%d-%H%M%S")
-    path = f"{folder}/{NOTES_DIR}/{stamp}-{slugify(title)[:40]}.md"
+    name = path = f"{folder}/{NOTES_DIR}/{stamp}-{slugify(title)[:40]}"
+    number = 1
+    while (brain.root / f"{path}.md").exists():  # two customers in the same second
+        number += 1
+        path = f"{name}-{number}"
+    path += ".md"
     brain.write(
         path,
         body + "\n",
-        {"title": title, "chat": chat_id[:128], "untrusted": True, "created_by": actor},
+        {
+            "title": title,
+            "chat": chat_id[:128],
+            # Whose words these are (a comma between two people): erasing one finds the note.
+            "account": account_id,
+            "sender": sender_id[:2000],
+            "untrusted": True,
+            "created_by": actor,
+        },
         actor=actor,
         message=f"eve: {actor} note",
     )
@@ -496,10 +534,35 @@ LEARNED_MAX_ENTRIES = 300
 LEARNED_FIELD_MAX = 1500
 
 
+#: The line a channel leaves for a picture: its address is the customer's, for nobody else.
+_PICTURE_LINE = re.compile(r"\[(?:photo|image|gif|file|video|voice)\](?: https?://\S+)?")
+
+
+def forget_bot_notes(brain: BrainStore, account_id: str, sender_id: str, *, actor: str) -> int:
+    """Remove what the bots wrote down for the owner from one person's messages, whichever bot
+    it was (the account may have moved, the bot may be gone). A note from before v0.1.32 names
+    only its chat: a private chat has the person's id."""
+    gone, who = 0, sender_id[:128]
+    if not who:
+        return 0
+    for path in sorted((brain.root / DOCS_ROOT).glob(f"*/{NOTES_DIR}/*.md")):
+        rel = path.relative_to(brain.root).as_posix()
+        try:
+            meta = brain.read(rel).frontmatter
+            theirs = who in (str(meta.get("chat", "")), *str(meta.get("sender", "")).split(","))
+            if theirs and str(meta.get("account") or account_id) == account_id:
+                brain.delete(rel, actor=actor)
+                gone += 1
+        except (EveError, OSError) as exc:
+            logger.warning("a bot's note was not erased: %s", type(exc).__name__)
+    return gone
+
+
 def _learn_line(text: str) -> str:
     """One line, no block markers, phone numbers and emails hidden: the file is read by the bot
     in every chat, so one customer's contact details must not reach another."""
-    line = re.sub(r"\s+", " ", strip_markers(str(text or "")).replace("<!--", " ")).strip()
+    text = _PICTURE_LINE.sub(" ", str(text or ""))
+    line = re.sub(r"\s+", " ", strip_markers(text).replace("<!--", " ")).strip()
     return redact_contacts(line)[:LEARNED_FIELD_MAX]
 
 

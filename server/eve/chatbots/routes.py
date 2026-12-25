@@ -486,6 +486,9 @@ def export_customer(
     judge = state.chatbots.runtime.judge
     if judge is not None:
         out["bo_phan_xu"] = judge.store.export_sender(body.account_id, body.sender_id)
+    desk = state.chatbots.runtime.desk
+    if desk is not None:
+        out["anh_video"] = desk.notes.of_person(body.account_id, body.sender_id)
     return out
 
 

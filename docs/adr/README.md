@@ -31,3 +31,4 @@ dung; muốn đổi thì viết ADR mới thay thế (ISO 27001 A.8.27, A.8.32).
 | [0025](0025-tu-hoc-muc-2.md) | Tự học mức 2: Wiki, Curator, học thành đề xuất, bài học Team, Cải tiến kỹ năng và học từ lỗi | Chấp nhận |
 | [0026](0026-cai-tien-co-kiem-chung.md) | Cải tiến có kiểm chứng (M0-M8): kho phiên bản, bộ ca, thử nghiệm, áp dụng theo Trợ lý | Chấp nhận |
 | [0027](0027-ghi-am-cuoc-hop.md) | Ghi âm cuộc họp: giữ có thời hạn, mã hoá, tách theo dự án; việc chỉ giao khi đã duyệt | Chấp nhận |
+| [0028](0028-chatbot-xem-anh-video-tin-thoai.md) | Chatbot xem ảnh, video và nghe tin thoại; dữ liệu hội thoại không lên GitHub | Chấp nhận |

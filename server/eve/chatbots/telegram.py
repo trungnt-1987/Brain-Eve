@@ -17,12 +17,15 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 from collections.abc import Callable
 from typing import Any
 
 import httpx
 
 from eve.channels.base import USER_AGENT
+from eve.chatbots.look import MediaFetchError
+from eve.chatbots.media import FILE_MAX_BYTES, Attachment
 from eve.chatbots.runtime import ChatbotRuntime, Incoming
 from eve.chatbots.store import AccountView, ChatbotStore
 from eve.core.errors import EveError, NotFoundError
@@ -42,10 +45,15 @@ KINDS = (
     ("voice", "voice"),
     ("audio", "voice"),
     ("video", "video"),
+    ("video_note", "video"),
     ("sticker", "sticker"),
     ("location", "location"),
     ("contact", "card"),
 )
+#: Telegram gives bots files up to 20 MB.
+GET_FILE_MAX = 20 * 1024 * 1024
+IMAGE_FILES = frozenset({"image/jpeg", "image/png", "image/webp"})
+_FILE_PATH = re.compile(r"^(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9_./-]{0,300}$")
 #: How often the supervisor looks for accounts to start or stop.
 SUPERVISE_S = 10.0
 
@@ -112,6 +120,34 @@ class TelegramApi:
             raise TelegramError(f"Telegram: {method} was refused (HTTP {status})")
         return payload.get("result")
 
+    async def file(self, file_id: str) -> bytes:
+        """The bytes of something a customer sent. The address holds the token, so it never
+        appears in an error or a log."""
+        info = await self.call("getFile", {"file_id": file_id})
+        path = info.get("file_path") if isinstance(info, dict) else None
+        if not isinstance(path, str) or not _FILE_PATH.match(path):
+            raise MediaFetchError("unavailable")
+        data = bytearray()
+        try:
+            async with (
+                httpx.AsyncClient(
+                    timeout=httpx.Timeout(HTTP_TIMEOUT, connect=10.0),
+                    headers={"User-Agent": USER_AGENT},
+                    transport=self._transport,
+                    follow_redirects=False,
+                ) as client,
+                client.stream("GET", f"{API}/file/bot{self._token}/{path}") as response,
+            ):
+                if response.status_code != 200:
+                    raise MediaFetchError("unavailable")
+                async for chunk in response.aiter_bytes():
+                    data += chunk
+                    if len(data) > FILE_MAX_BYTES:
+                        raise MediaFetchError("too_large")
+        except (httpx.HTTPError, httpx.InvalidURL, UnicodeError):
+            raise MediaFetchError("unavailable") from None
+        return bytes(data)
+
     async def me(self) -> dict[str, str]:
         info = await self.call("getMe")
         if not isinstance(info, dict) or not info.get("is_bot"):
@@ -145,6 +181,35 @@ def _mentioned(message: dict[str, Any], text: str, username: str, uid: str) -> b
     return isinstance(reply, dict) and str((reply.get("from") or {}).get("id", "")) == uid
 
 
+def _attachments(message: dict[str, Any]) -> tuple[Attachment, ...]:
+    """The picture, video or voice message in an update. A picture comes in several sizes: the
+    largest is the last one. A picture sent as a file counts as a picture."""
+
+    def one(shape: str, item: object) -> tuple[Attachment, ...]:
+        ref = item.get("file_id") if isinstance(item, dict) else None
+        if not isinstance(item, dict) or not isinstance(ref, str) or not 0 < len(ref) <= 300:
+            return ()
+        size = item.get("file_size")
+        return (Attachment(shape, ref, size if isinstance(size, int) else 0),)
+
+    photo = message.get("photo")
+    if isinstance(photo, list) and photo:
+        return one("image", photo[-1])
+    document = message.get("document")
+    if isinstance(document, dict) and document.get("mime_type") in IMAGE_FILES:
+        return one("image", document)
+    for key, shape in (
+        ("video", "video"),
+        ("video_note", "video"),
+        ("animation", "video"),
+        ("voice", "voice"),
+        ("audio", "voice"),
+    ):
+        if key in message:
+            return one(shape, message[key])
+    return ()
+
+
 def parse_update(
     update: object, account: AccountView, bot_id: str, username: str
 ) -> tuple[Incoming | None, str | None]:
@@ -173,6 +238,9 @@ def parse_update(
     if command == "/start" and chat_kind == "private":
         text = "Xin chào"
     kind = next((name for key, name in KINDS if key in message), "text")
+    files = _attachments(message)
+    if files and kind == "file":
+        kind = files[0].shape  # a picture sent as a file, a moving picture (GIF)
     first = str(sender.get("first_name") or "")
     last = str(sender.get("last_name") or "")
     name = (f"{first} {last}".strip() or str(sender.get("username") or ""))[:100]
@@ -190,6 +258,8 @@ def parse_update(
         mentioned=chat_kind != "private"
         and _mentioned(message, text, username, account.external_uid),
         kind=kind,
+        files=files,
+        album=str(message.get("media_group_id") or "")[:64],
     )
     return item, None
 
@@ -245,6 +315,14 @@ class TelegramChatbots:
             }
         result = await self.api(account).call("sendMessage", body)
         return str(result.get("message_id", "")) if isinstance(result, dict) else ""
+
+    async def fetch(
+        self, account: AccountView, chat_id: str, msg_id: str, file: Attachment
+    ) -> bytes:
+        """The bytes of a customer's picture, video or voice message."""
+        if file.size > GET_FILE_MAX:
+            raise MediaFetchError("too_large")
+        return await self.api(account).file(file.ref)
 
     async def typing(self, account: AccountView, chat_id: str, chat_type: str) -> None:
         await self.api(account).call("sendChatAction", {"chat_id": chat_id, "action": "typing"})

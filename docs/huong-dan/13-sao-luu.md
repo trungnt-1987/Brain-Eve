@@ -83,7 +83,17 @@ không đi theo bản sao lưu).
 
 Đồng bộ ghi chú của mọi bộ não với **một repository GitHub riêng tư**, cả hai chiều: thay đổi trên máy
 này đi lên, thay đổi từ máy khác đi xuống. Dùng để có bản ngoài máy chủ và để nhiều máy (máy nhà, VPS)
-dùng chung dữ liệu. Chỉ tệp chữ được đồng bộ; ảnh tuỳ chọn (kể cả ảnh chat trong `attachments/<năm-tháng>/`); video, âm thanh, PDF không bao giờ.
+dùng chung dữ liệu. Chỉ tệp chữ được đồng bộ; ảnh tuỳ chọn; video, âm thanh, PDF không bao giờ.
+
+**Dữ liệu hội thoại không bao giờ lên GitHub** (từ v0.1.32): nhật ký trò chuyện `memory/conversations/`, ảnh gửi trong chat
+`attachments/<năm-tháng>/`, `zalo-media/`; của Chatbot là `ghi-chep/`, `anh-video/`, `da-xac-nhan.md` cùng mọi thứ bot đã học
+(`memory/learned/bots/`). Các
+phần này chỉ nằm trên máy chủ và trong bản sao lưu.
+
+Các bản trước v0.1.32 có đưa một số tệp loại này lên repository. Lần đồng bộ đầu tiên sau khi cập nhật sẽ gỡ chúng khỏi repository và
+ghi rõ số tệp đã gỡ. **Lịch sử commit cũ trên GitHub vẫn còn bản cũ:** muốn xoá hẳn thì tạo repository mới, đổi địa chỉ ở đây, đồng bộ
+xong thì xoá repository cũ. Nhiều máy dùng chung một repository thì tắt **Tự đồng bộ** ở mọi máy, cập nhật hết các máy lên
+v0.1.32 rồi mới bật lại; máy còn bản cũ có thể xoá các tệp này ở máy đó khi thấy chúng bị gỡ.
 
 1. Tạo repository mới trên github.com, chọn **Private** (bắt buộc: Eve chỉ nhận github.com và từ
    chối repository công khai).

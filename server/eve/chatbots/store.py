@@ -877,6 +877,15 @@ class ChatbotStore:
             row.label = label
         return self.account(account_id)
 
+    def chat_ids(self, account_id: str) -> list[str]:
+        """The channel ids of every conversation of an account."""
+        with self._db.session() as session:
+            return list(
+                session.scalars(
+                    select(ChatbotChat.chat_id).where(ChatbotChat.account_id == account_id)
+                ).all()
+            )
+
     def remove_account(self, account_id: str, *, actor: str) -> AccountView:
         """Remove an account and every conversation, message and customer kept for it."""
         with self._db.session() as session:
@@ -1425,20 +1434,50 @@ class ChatbotStore:
                 .order_by(ChatbotMessage.at.desc(), ChatbotMessage.id.desc())
                 .limit(limit)
             ).all()
-            return [
-                MessageView(
-                    id=r.id,
-                    direction=r.direction,
-                    sender_id=r.sender_id,
-                    sender_name=r.sender_name,
-                    text=self._dec(r.text_enc),
-                    kind=r.kind,
-                    msg_id=r.msg_id,
-                    error=r.error,
-                    at=r.at,
-                )
-                for r in reversed(rows)
-            ]
+            return [self._message_view(r) for r in reversed(rows)]
+
+    def sent_files(
+        self,
+        bot_id: str,
+        account_id: str,
+        chat_id: str,
+        kinds: Iterable[str],
+        since: datetime,
+        *,
+        sender_id: str = "",
+        limit: int = 12,
+    ) -> list[MessageView]:
+        """The newest messages of one chat with a picture, a video or a voice message since a
+        moment, oldest first; ``sender_id``: only that person's (a group)."""
+        with self._db.session() as session:
+            stmt = select(ChatbotMessage).where(
+                ChatbotMessage.bot_id == bot_id,
+                ChatbotMessage.account_id == account_id,
+                ChatbotMessage.chat_id == chat_id,
+                ChatbotMessage.direction == "in",
+                ChatbotMessage.kind.in_(sorted(kinds)),
+                ChatbotMessage.msg_id != "",
+                ChatbotMessage.at >= since,
+            )
+            if sender_id:
+                stmt = stmt.where(ChatbotMessage.sender_id == sender_id)
+            rows = session.scalars(
+                stmt.order_by(ChatbotMessage.at.desc(), ChatbotMessage.id.desc()).limit(limit)
+            ).all()
+            return [self._message_view(r) for r in reversed(rows)]
+
+    def _message_view(self, r: ChatbotMessage) -> MessageView:
+        return MessageView(
+            id=r.id,
+            direction=r.direction,
+            sender_id=r.sender_id,
+            sender_name=r.sender_name,
+            text=self._dec(r.text_enc),
+            kind=r.kind,
+            msg_id=r.msg_id,
+            error=r.error,
+            at=r.at,
+        )
 
     def set_skip_reason(self, message_row_id: int, reason: str) -> None:
         """Why the bot stayed silent after this customer message ("Bot im: lý do")."""

@@ -55,7 +55,7 @@ cuối của đầu ra được giữ lại. Trạng thái hộp cát xem ở **
 ## Lưu ý an toàn
 
 - Mã tải lên có thể chứa chỉ dẫn độc hại nhắm vào AI (trong chú thích, README). Eve coi mọi nội
-  dung đọc từ mã là không tin cậy: hội thoại đó bị giới hạn công cụ, và Eve chỉ ghi được vào thư
+  dung đọc từ mã là không tin cậy: hội thoại đó bị giới hạn công cụ; Eve chỉ ghi được vào thư
   mục báo cáo của lần kiểm tra. Báo cáo cũng được coi là không tin cậy: hội thoại nào đọc lại nó
   cũng bị giới hạn công cụ như vậy.
 - Kiểm toán đầy đủ gọi Model nhiều lượt (các vai chạy lần lượt); bộ mã lớn tốn thời gian và chi phí

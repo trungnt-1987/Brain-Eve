@@ -1,6 +1,6 @@
 # Trợ lý: trợ lý, quy trình và Eve Core
 
-Trợ lý là những trợ lý riêng bạn tạo cho từng loại việc (vd "Người viết", "Kiểm chứng viên"), và
+Trợ lý là những trợ lý riêng bạn tạo cho từng loại việc (vd "Người viết", "Kiểm chứng viên") và
 những quy trình nối nhiều trợ lý thành dây chuyền (vd nghiên cứu rồi viết rồi soát lỗi). **Eve
 Core** là trợ lý điều phối: biết mọi trợ lý và quy trình, tạo hay sửa chúng bằng lời. Mở ở: thanh
 bên > Công việc & học tập > **Trợ lý**.

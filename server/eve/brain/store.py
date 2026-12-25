@@ -62,10 +62,13 @@ JUDGE_PRIVATE_IGNORE = "memory/learned/bots/*.private.json"
 CHAT_IMAGES_IGNORE = "attachments/[0-9][0-9][0-9][0-9]-[0-9][0-9]/"
 #: The daily conversation log (5G, like ma_nguon-mau): raw chat, never committed, not notes.
 CONVERSATIONS_IGNORE = "memory/conversations/"
+#: What chatbots saw in customers' pictures and videos (v0.1.32): notes the owner can read and
+#: search, never in git history (erasing a customer must erase them) nor on GitHub.
+CHATBOT_SEEN_IGNORE = "chatbot/*/anh-video/"
 _GITIGNORE = (
     f".obsidian/workspace*.json\n.trash/\n*.tmp\n{PROJECT_FILES_IGNORE}\n{AGENT_RUNS_IGNORE}\n"
     f"{LOOP_LOG_IGNORE}\n{ZALO_MEDIA_IGNORE}\n{JUDGE_PRIVATE_IGNORE}\n{CHAT_IMAGES_IGNORE}\n"
-    f"{CONVERSATIONS_IGNORE}\n"
+    f"{CONVERSATIONS_IGNORE}\n{CHATBOT_SEEN_IGNORE}\n"
 )
 
 
@@ -166,6 +169,7 @@ class BrainStore:
                     JUDGE_PRIVATE_IGNORE,
                     CHAT_IMAGES_IGNORE,
                     CONVERSATIONS_IGNORE,
+                    CHATBOT_SEEN_IGNORE,
                 )
                 if x not in lines
             ]

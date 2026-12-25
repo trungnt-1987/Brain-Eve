@@ -59,6 +59,8 @@ from eve.chatbots.inbox import Inbox
 from eve.chatbots.judge.mirror import JudgeMirror
 from eve.chatbots.judge.store import JudgeStore
 from eve.chatbots.judge.tools import JudgeTools
+from eve.chatbots.look import MediaDesk
+from eve.chatbots.media import MediaStore, SeenNotes
 from eve.chatbots.messenger import MessengerChatbots
 from eve.chatbots.runtime import ChatbotRuntime
 from eve.chatbots.service import Chatbots
@@ -776,6 +778,8 @@ class AppState:
         bots = self.chatbots.runtime
         bots.providers = self.chat.registry.metered("chatbot")
         bots.hub = self.tooling.hub if self.settings.chat_tools_enabled else None
+        if bots.desk is not None:
+            bots.desk.hear = self.core.voice.hear_customer
         bots.zone = lambda: self.jobs.tasks.tz
         bots.paused = lambda: self.paused
         bots.max_tokens = lambda: self.settings.chat_max_output_tokens
@@ -1294,6 +1298,14 @@ class AppState:
             approvals,
             brain_id=paths.id,
             judge=JudgeStore(db, vault),
+        )
+        # Pictures, videos and voice messages of customers: files for 24 hours beside (never
+        # inside) the Brain's own folder, so no backup holds them; what they show as notes.
+        chatbot_runtime.desk = MediaDesk(
+            MediaStore(settings.data_dir / "chatbot-media", paths.id),
+            SeenNotes(lambda: brain.root),
+            program=settings.ffmpeg_bin,
+            fetchers=chatbot_runtime.senders.get,
         )
         # Off for every bot until its owner ticks "Dùng tài liệu hướng dẫn Eve để trả lời".
         chatbot_runtime.guide = guide

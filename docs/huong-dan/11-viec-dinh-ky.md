@@ -51,7 +51,7 @@ Cả máy chủ chỉ chạy **một vòng một lúc**: các việc lặp đế
 
 - Việc lặp và nhắc hẹn **Toàn quyền** chạy khi không có ai và **mọi** lời gọi công cụ được tự cho
   phép, kể cả gửi ra ngoài hay sửa, xoá ghi chú. Nội dung bên ngoài (web, email) đọc trong vòng có thể
-  dụ vòng đó làm điều bạn không muốn: chỉ chọn Toàn quyền cho việc bạn tin, và xem **Nhật ký**. Thông
+  dụ vòng đó làm điều bạn không muốn: chỉ chọn Toàn quyền cho việc bạn tin và xem **Nhật ký**. Thông
   báo kết quả của vòng đã đọc nội dung bên ngoài được đánh dấu.
 - Kết quả mỗi vòng việc lặp được báo vào chuông và kênh nhắn tin (loại thông báo **Việc lặp**, đổi ở
   Cài đặt > Thông báo).

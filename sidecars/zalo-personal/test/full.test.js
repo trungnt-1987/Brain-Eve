@@ -397,6 +397,13 @@ test('media: only https Zalo hosts, no private addresses, size cap; bridge retur
   await assert.rejects(fetchMedia('https://zdn.vn/a', { maxBytes: 3, get: fakeGet([{ status: 200, body: 'abcdef' }]) }), { code: 'too_large' });
   const ok = await fetchMedia('https://zdn.vn/a', { get: fakeGet([{ status: 302, headers: { location: '/b' } }, { status: 200, headers: { 'content-type': 'image/jpeg' }, body: 'img' }]) });
   assert.equal(ok.data.toString(), 'img');
+  // 202: Zalo is still preparing the photo. Asked again, but not for ever.
+  const late = [{ status: 202 }, { status: 202 }, { status: 200, body: 'late' }];
+  const got = await fetchMedia('https://zdn.vn/a', { waits: [1, 1, 1], get: fakeGet(late) });
+  assert.equal(got.data.toString(), 'late');
+  const never = [{ status: 202 }, { status: 202 }, { status: 202 }];
+  await assert.rejects(fetchMedia('https://zdn.vn/a', { waits: [1, 1], get: fakeGet(never) }), { code: 'media_unavailable' });
+  assert.equal(never.length, 0);
   // The bridge looks the message up and fetches its address.
   const urls = [];
   const bridge = await bridgeWith({ fetch: async (url) => (urls.push(url), { data: Buffer.from('img'), content_type: 'image/jpeg', size: 3 }) });

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-// A picture or a file inside a conversation bubble (v0.1.25): the picture shows in the bubble
-// (a click opens it large), a file is a card with its name and a download link. Both come from
-// Eve itself (/api/chatbot-inbox/<chat>/media/<message>), never straight from the channel.
+// A picture, video, voice message or file inside a conversation bubble (v0.1.25, v0.1.32): the
+// picture shows in the bubble (a click opens it large), a video and a voice message play there, a
+// file is a card with its name and a download link. What customers send is kept 24 hours; after
+// that the bubble says so. All come from Eve itself (/api/chatbot-inbox/<chat>/media/<message>),
+// never straight from the channel.
 import { FileText } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -30,6 +32,49 @@ export function MessageMedia({ media }: { media: InboxMedia }) {
       </span>
     );
   }
+  const what = media.kind;
+  const caption = media.caption && <span className="ib-text">{media.caption}</span>;
+  if (media.state === "expired" || media.state === "failed" || (failed && what !== "image")) {
+    const why = media.state === "expired" ? "expired" : "failed";
+    return (
+      <>
+        <span className="cb-muted ib-photo-failed">{t(`chatbots.inbox.media.${why}.${what}`)}</span>
+        {caption}
+      </>
+    );
+  }
+  if (what === "video") {
+    // Loaded only when played: a busy group may hold many videos.
+    return (
+      <>
+        <video
+          className="ib-video"
+          src={src}
+          controls
+          playsInline
+          preload="none"
+          aria-label={media.caption || t("chatbots.inbox.media.video")}
+          onError={() => setFailed(true)}
+        />
+        {caption}
+      </>
+    );
+  }
+  if (what === "audio") {
+    return (
+      <>
+        <audio
+          className="ib-audio"
+          src={src}
+          controls
+          preload="none"
+          aria-label={t("chatbots.inbox.media.audio")}
+          onError={() => setFailed(true)}
+        />
+        {caption}
+      </>
+    );
+  }
   return (
     <>
       {failed ? (
@@ -52,7 +97,7 @@ export function MessageMedia({ media }: { media: InboxMedia }) {
           />
         </a>
       )}
-      {media.caption && <span className="ib-text">{media.caption}</span>}
+      {caption}
     </>
   );
 }

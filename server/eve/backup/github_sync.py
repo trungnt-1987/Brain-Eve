@@ -30,6 +30,9 @@ Each round, under one lock:
    file changed here during the round is left alone) and committed in that Brain's history.
 5. **Push** (never forced). Another machine pushed first: fetch, merge and apply once more.
 
+Conversation data (chat logs, what came out of customers' chats, pictures sent in chat) never goes
+to GitHub: :func:`conversation_data`.
+
 Safety (ISMS R110): only text files (images optional, 10 MB each); hidden files, ``.gitignore``,
 run logs, loop logs, project uploads and scratch folders never travel. The token is kept in the
 core secret store (master key), given to git as an HTTP header in the environment for one
@@ -100,6 +103,9 @@ APPLY_MAX_BYTES = 25 * 1024 * 1024
 BUILD_DIRS = frozenset(
     {"__pycache__", "node_modules", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv", "venv"}
 )
+#: Folders of a chatbot (``chatbot/<bot>/<folder>/``) that hold what came out of its chats.
+BOT_CHAT_DIRS = frozenset({"ghi-chep", "anh-video"})
+_MONTH = re.compile(r"\d{4}-\d{2}")
 SCRATCH_DIRS = frozenset({"tmp", "temp", ".tmp", ".temp", ".cache"})
 _SEGMENT = re.compile(r"^[^\x00-\x1f<>:\"\\|?*]{1,120}$")
 _BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
@@ -130,6 +136,32 @@ def is_image(name: str) -> bool:
     return os.path.splitext(name)[1].lower() in IMAGE_EXTS
 
 
+def conversation_data(rel: str) -> bool:
+    """What people wrote, sent or said to Eve or to a chatbot, and what was taken from it.
+
+    The owner's rule (v0.1.32): conversation data never goes to GitHub. It does not travel
+    either way, and a copy an earlier version put into the repository is removed from it
+    (:meth:`Mirror.strip`).
+    """
+    parts = [p.lower() for p in rel.split("/")]
+    dirs, name = parts[:-1], parts[-1]
+    if dirs[:2] == ["memory", "conversations"] or dirs[:1] == ["zalo-media"]:
+        return True
+    if dirs[:3] == ["memory", "learned", "bots"]:
+        # Cases learned from customers' chats (bảng 3C, C8); the other file holds chat ids and
+        # lessons drawn from group chats.
+        return True
+    if len(dirs) >= 2 and dirs[0] == "attachments" and _MONTH.fullmatch(dirs[1]):
+        return True  # pictures sent in chat
+    if len(dirs) >= 2 and dirs[0] == "chatbot":
+        # Notes a bot wrote, what it saw in pictures, and the replies it learned (copies of that
+        # file have longer names).
+        return (len(dirs) >= 3 and dirs[2] in BOT_CHAT_DIRS) or (
+            len(dirs) == 2 and name.startswith("da-xac-nhan")
+        )
+    return False
+
+
 def kept_out(rel: str) -> bool:
     """Raw material that never travels either way, and is never pruned from the repository.
 
@@ -148,8 +180,6 @@ def kept_out(rel: str) -> bool:
         return True
     if dirs[:2] == ["loops", "log"]:
         return True
-    if dirs[:3] == ["memory", "learned", "bots"] and parts[-1].endswith(".private.json"):
-        return True  # cases learned from customers' chats (bảng 3C, C8)
     if len(dirs) >= 3 and dirs[0] == "projects" and dirs[2] == "files":
         return True
     return is_text(parts[-1]) and any(d.endswith("attachments") for d in lower)
@@ -161,7 +191,7 @@ def skipped(rel: str, sync_images: bool) -> bool:
     if any(not p or p.startswith(".") for p in parts):
         return True  # hidden files: .git, .obsidian, .trash, .gitignore, .gitkeep
     name = parts[-1]
-    if name.endswith(".tmp") or kept_out(rel):
+    if name.endswith(".tmp") or conversation_data(rel) or kept_out(rel):
         return True
     if is_text(name):
         return False
@@ -565,8 +595,8 @@ class Mirror:
         # Prune what the Brain no longer has. Images are out of scope on a machine that does not
         # sync them, and are only pruned when really gone, as in ma_nguon-mau.
         for rel, full in _walk(target):
-            if rel in keep or kept_out(rel):
-                continue
+            if rel in keep or conversation_data(rel) or kept_out(rel):
+                continue  # conversation data leaves the repository in strip()
             image = is_image(full.name) and not is_text(full.name)
             if image and (not self.sync_images or (brain.vault / rel).exists()):
                 continue
@@ -675,6 +705,67 @@ class Mirror:
         if self.git.head() is None:
             return set()
         return set(self.git.lines("ls-tree", "-r", "--name-only", "-z", "HEAD"))
+
+    def carries(self, remote_exists: bool) -> bool:
+        """Whether a commit GitHub does not have yet holds conversation data, whatever the
+        current files are."""
+        new = "FETCH_HEAD..HEAD" if remote_exists else "HEAD"
+        # -m: what a merge itself brought in, too. A deletion carries no content.
+        past = self.git.run(
+            "log", "-m", "--format=", "--name-only", "--no-renames", "--diff-filter=d", "-z", new,
+            timeout=GIT_TIMEOUT,
+        )  # fmt: skip
+        if past.returncode != 0:
+            raise SyncError(self.git.error("log", past))  # unsure: nothing is sent
+        names = (p.strip("\n") for p in past.stdout.split("\0"))
+        return any(conversation_data(p.partition("/")[2]) for p in names if p)
+
+    def strip(self, remote_exists: bool, report: Report) -> str:
+        """Take conversation data out of the merged tree. Returns an error, or ``""``.
+
+        Earlier versions sent some of it. Removing it here removes it from the repository's
+        current files; the commits already on GitHub keep it, which the owner is told. Commits
+        that are only on this machine (a push that failed, a repository made anew) must not
+        carry it there either: they are replaced by one commit of the clean tree.
+        """
+        git = self.git
+        if git.head() is None:
+            return ""
+        found = [p for p in self.tracked() if conversation_data(p.partition("/")[2])]
+        for start in range(0, len(found), 200):
+            result = git.run(
+                "rm", "--quiet", "-f", "--ignore-unmatch", "--", *found[start : start + 200]
+            )
+            if result.returncode != 0:
+                return git.error("rm", result)
+        if found:
+            result = git.run("commit", "--quiet", "-m", "eve: gỡ dữ liệu hội thoại")
+            if result.returncode != 0:
+                return git.error("commit", result)
+        sent = [
+            p
+            for p in (
+                git.lines("ls-tree", "-r", "--name-only", "-z", "FETCH_HEAD")
+                if remote_exists
+                else ()
+            )
+            if conversation_data(p.partition("/")[2])
+        ]
+        if sent:
+            report.warnings.append(
+                f"Đã gỡ {len(sent)} tệp hội thoại khỏi repository. Bản cũ vẫn còn trong lịch sử "
+                "commit trên GitHub: muốn xoá hẳn thì tạo repository mới, đổi địa chỉ ở đây rồi "
+                "xoá repository cũ."
+            )
+        if self.carries(remote_exists):
+            parent = ("-p", "FETCH_HEAD") if remote_exists else ()
+            fresh = git.run("commit-tree", "HEAD^{tree}", *parent, "-m", "eve: gộp thay đổi")
+            if fresh.returncode != 0:
+                return git.error("commit-tree", fresh)
+            result = git.run("update-ref", "HEAD", fresh.stdout.strip())
+            if result.returncode != 0:
+                return git.error("update-ref", result)
+        return ""
 
     # ---------------------------------------------------------------- 3. what Brains change
     def folders(self) -> set[str]:
@@ -1078,6 +1169,10 @@ class GitHubSync:
                 if error:
                     report.error = error
                     return report
+            error = await asyncio.to_thread(mirror.strip, found, report)
+            if error:
+                report.error = error  # never push what may still hold conversation data
+                return report
             plan = await asyncio.to_thread(self._plan, mirror, brains, pre_head)
             error = await self._brain_changes(mirror, plan, brains, report)
             if error:
@@ -1095,6 +1190,9 @@ class GitHubSync:
                 return report
             if mirror.git.head() is None:
                 report.ok = True  # both sides empty
+                return report
+            if await asyncio.to_thread(mirror.carries, found):
+                report.error = "Lượt này còn chứa dữ liệu hội thoại nên không gửi gì lên GitHub."
                 return report
             pushed, overtaken, error = await asyncio.to_thread(mirror.push)
             if pushed:
