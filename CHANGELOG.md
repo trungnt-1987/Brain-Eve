@@ -13,7 +13,7 @@ Chatbot xem được ảnh, video ngắn và nghe được tin thoại khách g�
 
 - **Chatbot xem ảnh** khách gửi trên Zalo cá nhân, Telegram, Messenger: đọc chữ, mã lỗi, giá trong ảnh, tìm tài liệu phù hợp rồi trả lời. Khách hỏi tiếp thì bot còn nhớ ảnh vừa gửi.
 - **Chatbot xem video** tới 3 phút (hình và lời nói), **nghe tin thoại** tới 10 phút.
-- **Trong nhóm**, bot chỉ xem ảnh của chính người gọi bot, gửi trong 3 phút trước đó.
+- **Trong nhóm**, bot chỉ xem ảnh của chính người gọi bot, gửi trong 3 phút trước câu hỏi.
 - **Hội thoại** hiện ảnh, phát video, phát tin thoại của cả ba kênh ngay trong khung chat.
 - Tệp khách gửi tự xoá sau 24 giờ. Nội dung đọc được lưu thành chữ trong Second Brain, chỉ dùng cho đúng cuộc chat đó. Xoá dữ liệu khách thì xoá cả hai.
 - **Xuất dữ liệu khách** có thêm nội dung đọc được từ ảnh, video, tin thoại của họ.

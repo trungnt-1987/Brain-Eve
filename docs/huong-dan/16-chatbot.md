@@ -148,7 +148,8 @@ Từ v0.1.32, bot xem được ảnh, xem được video ngắn và nghe đượ
 Bot chỉ dùng nội dung này trong **đúng cuộc chat đó**: không khách nào thấy được nội dung khách khác gửi. Hai loại dữ
 liệu trên **không bao giờ lên GitHub**. **Xoá mọi dữ liệu của khách**, xoá cuộc chat hoặc xoá kênh là xoá cả tệp lẫn chữ
 (xoá dữ liệu khách xoá luôn ghi chép bot đã lưu từ tin của khách đó trong `ghi-chep/`; ghi chép trong nhóm có từ trước
-v0.1.32 không ghi tên người nên bạn tự xoá).
+v0.1.32 không ghi tên người nên bạn tự xoá). Nếu trong nhóm người này nhờ bot ghi lại lời của người khác thì ghi chép
+mang tên người nhờ: xem lại `ghi-chep/` khi cần xoá hết dữ liệu của một người.
 Trong Hội thoại, bạn xem ảnh, phát video và tin thoại ngay trong khung chat; sau 24 giờ chỗ đó ghi "Ảnh đã xoá sau 24
 giờ" (riêng ảnh Zalo cũ có thể vẫn hiện vì được đọc lại từ Zalo).
 
