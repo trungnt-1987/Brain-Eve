@@ -498,7 +498,10 @@ def test_what_messenger_sends() -> None:
         entry = {"id": "9", "messaging": [{**event, "message": message}]}
         return json.dumps({"object": "page", "entry": [entry]}).encode()
 
-    good = {"type": "image", "payload": {"url": "https://scontent.xx.fbcdn.net/a.jpg"}}
+    good: dict[str, Any] = {
+        "type": "image",
+        "payload": {"url": "https://scontent.xx.fbcdn.net/a.jpg"},
+    }
     clip = {"type": "video", "payload": {"url": "https://video.xx.fbcdn.net/a.mp4"}}
     evil = {"type": "image", "payload": {"url": "https://evil.example/a.jpg"}}
     inside = {"type": "image", "payload": {"url": "http://169.254.169.254/latest"}}
@@ -523,7 +526,7 @@ def test_a_zalo_video_is_not_answered_with_another_message(brain: AppState) -> N
     async def refuse(*_: Any) -> dict[str, Any]:
         raise EveError("too big", reason="too_large")
 
-    adapter.account_media = refuse  # type: ignore[method-assign]
+    adapter.account_media = refuse  # type: ignore[assignment,method-assign]
     with pytest.raises(MediaFetchError) as err:
         asyncio.run(bridge.fetch(ACCOUNT, "u1", "m1", Attachment("image")))
     assert err.value.reason == "too_large"
@@ -714,11 +717,11 @@ def test_two_questions_at_once_look_at_a_picture_once(brain: AppState) -> None:
 
     async def both() -> None:
         await desk.arrived(view, "555", "private", "1", "555", (Attachment("image", "p"),))
-        steps = await asyncio.to_thread(brain.chatbots.runtime.providers.route)
+        models = brain.chatbots.runtime._models()
+        steps = await asyncio.to_thread(models.route)
         kw: dict[str, Any] = {
             "bot_folder": "chatbot/nhi", "title": "Khách", "when": utcnow(), "actor": "t"
         }  # fmt: skip
-        models = brain.chatbots.runtime._models()
         await asyncio.gather(
             *(desk.look(models, steps, view, "555", asked, **kw) for _ in range(2))
         )

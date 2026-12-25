@@ -196,7 +196,7 @@ class MediaStore:
             folder.mkdir(parents=True, exist_ok=True, mode=0o700)
             for part in (self.root, *reversed(folder.relative_to(self.root).parents[:-1])):
                 with contextlib.suppress(OSError):
-                    os.chmod(self.root / part, 0o700)
+                    os.chmod(self.root / part, 0o700)  # nosemgrep  # owner-only folder
             record = MediaRecord(
                 folder,
                 self._clock(),
