@@ -1,7 +1,7 @@
 # Trò chuyện cùng Eve
 
 Hỏi Eve bằng chữ. Eve trả lời bằng Model đã kết nối, dùng ghi chú trong Second Brain làm ngữ
-cảnh, và có thể dùng công cụ trong giới hạn quyền đã chọn.
+cảnh và có thể dùng công cụ trong giới hạn quyền đã chọn.
 
 ## Trên màn hình có gì
 
@@ -78,7 +78,7 @@ có thể giới hạn thêm; xem [tools/huong-dan-cong-cu.md](../tools/huong-da
 
 - Nội dung tệp đính kèm, trang web và thư mục `sources/` được Eve coi là dữ liệu của bên thứ ba, không phải lệnh (ảnh do chính người dùng gửi thì không). Sau khi đọc chúng, công cụ gửi dữ liệu ra ngoài hỏi lại, trừ khi cuộc trò chuyện đặt **Toàn quyền**.
 - Tệp đính kèm được giữ trên máy chủ 3 ngày rồi tự xoá (sửa câu hỏi trong 3 ngày vẫn giữ tệp).
-- Ảnh gửi kèm được làm sạch trước khi dùng: bỏ thông tin vị trí và máy chụp (EXIF), thu nhỏ cạnh dài còn 1.568 điểm ảnh. Ảnh đã gửi và ảnh Eve tạo nằm trong bộ não ở `attachments/<năm-tháng>/`, có trong bản sao lưu; xoá cuộc trò chuyện (hoặc sửa câu hỏi) thì ảnh của các tin đó bị xoá theo. Ảnh được dọn như bộ nhớ đệm: quá 30 ngày, hoặc khi ảnh của một bộ não vượt 300 MB thì ảnh cũ nhất, bị xoá và tin hiện "Ảnh cũ đã được dọn khỏi bộ não". Muốn giữ lâu thì lưu ảnh ra máy. Ảnh trong chat không lên GitHub.
+- Ảnh gửi kèm được làm sạch trước khi dùng: bỏ thông tin vị trí và máy chụp (EXIF), thu nhỏ cạnh dài còn 1.568 điểm ảnh. Ảnh đã gửi và ảnh Eve tạo nằm trong bộ não ở `attachments/<năm-tháng>/`, có trong bản sao lưu; xoá cuộc trò chuyện (hoặc sửa câu hỏi) thì ảnh của các tin đó bị xoá theo. Ảnh được dọn như bộ nhớ đệm: quá 30 ngày, hoặc khi ảnh của một bộ não vượt 300 MB thì ảnh cũ nhất, bị xoá và tin hiện "Ảnh cũ đã được dọn khỏi bộ não". Muốn giữ lâu thì lưu ảnh ra máy. Ảnh trong chat không lên GitHub; đang bật **Đồng bộ cả ảnh** thì ảnh trong chat không bị dọn.
 - Mỗi bộ não tạo tối đa 30 ảnh mỗi ngày; đổi ở Cài đặt > **Tạo ảnh** (0 là tắt).
 - Eve không tải hình ảnh từ địa chỉ bên ngoài trong câu trả lời, để không lộ địa chỉ IP của người dùng.
 - Cuộc trò chuyện dài được tự tóm tắt phần cũ ("Đang tóm tắt phần trò chuyện cũ…") để vừa với Model.

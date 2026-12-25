@@ -3,16 +3,15 @@
 """A copy of what each bot's Bộ phán xử learned, kept in the Brain folder (bảng 3C, C8; like
 ma_nguon-mau ``learned_mirror``).
 
-Copying the Brain folder to another machine, or restoring it from its GitHub copy, keeps what a
-bot learned. The database stays the source of truth; this writes, per bot (by its slug):
+Copying the Brain folder to another machine, or restoring a backup, keeps what a bot learned.
+Neither file goes to GitHub (v0.1.32, ``github_sync.conversation_data``). The database stays the
+source of truth; this writes, per bot (by its slug):
 
   memory/learned/bots/<slug>.json          no customer words: role profile, knobs, lessons,
                                            per-chat thresholds, the starting cases (written by
                                            the Model from the Trợ lý). Committed with the Brain.
   memory/learned/bots/<slug>.private.json  cases learned from customers' chats. Kept out of the
-                                           Brain's git history and its GitHub copy (.gitignore
-                                           and github_sync.kept_out), so only a folder copy
-                                           carries them.
+                                           Brain's git history (.gitignore).
 
 A copy fills only the EMPTY parts of a bot (a bot with lessons keeps its own, and so on), once
 per file content. A per-Brain state file remembers, per copy, the content last seen and last

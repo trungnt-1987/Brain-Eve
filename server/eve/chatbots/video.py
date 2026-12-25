@@ -8,8 +8,9 @@ the sound track.
 
 The files come from strangers. ffmpeg therefore runs exactly as for meetings
 (:mod:`eve.meetings.limited`): a process of its own with hard limits on memory and time, no
-environment, no network, no file it may write, and only the format Eve recognised by itself. One
-file is read at a time on the whole server, so a row of videos cannot take every core.
+environment, no network, no file it may write, and only the format Eve recognised by itself. A
+file has ``WORK_SECONDS`` in all; :mod:`eve.chatbots.look` reads one at a time on the whole
+server, so a row of videos cannot take every core.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import shutil
 import subprocess  # nosec B404
 import sys
 import threading
+import time
 from dataclasses import dataclass
 
 from eve.meetings.audio import Converter, SoundError, StoppedError, _in_memory, recognise
@@ -37,11 +39,10 @@ PER_SHEET = 3
 SHEET_SIDE = 1568
 #: Video formats Eve reads: MP4/MOV and WebM/MKV.
 VIDEO_KINDS = frozenset({"mov", "matroska"})
-WORK_SECONDS = 150
+#: For one file in all, whatever it takes to read it.
+WORK_SECONDS = 90.0
 
 _DURATION = re.compile(rb"Duration: (\d+):(\d\d):(\d\d(?:\.\d+)?)")
-#: One file at a time on this server (all Brains).
-_ONE = threading.Lock()
 
 
 class MediaReadError(Exception):
@@ -62,7 +63,7 @@ class Watched:
     sound: bytes
 
 
-def _run(program: str, args: list[str], fd: int) -> tuple[bytes, bytes]:
+def _run(program: str, args: list[str], fd: int, ends: float) -> tuple[bytes, bytes]:
     found = shutil.which(program)
     if found is None:
         raise MediaReadError("no_program")
@@ -75,7 +76,7 @@ def _run(program: str, args: list[str], fd: int) -> tuple[bytes, bytes]:
             env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"},
             cwd="/",
             pass_fds=(fd,),
-            timeout=WORK_SECONDS,
+            timeout=max(0.1, ends - time.monotonic()),
             check=False,
         )
     except subprocess.TimeoutExpired:
@@ -134,14 +135,14 @@ def sheets(frames: list[bytes]) -> list[bytes]:
     return out
 
 
-def to_mp3(program: str, data: bytes, max_seconds: int) -> bytes:
+def to_mp3(program: str, data: bytes, max_seconds: int, ends: float) -> bytes:
     """The sound of a file as MP3; ``MediaReadError("no_audio")`` when it has none."""
     kind = recognise(data[:16])
     if kind is None:
         raise MediaReadError("unreadable")
     pieces: list[bytes] = []
     converter = Converter(program)
-    late = threading.Timer(WORK_SECONDS, converter.stop)
+    late = threading.Timer(max(0.1, ends - time.monotonic()), converter.stop)
     late.daemon = True
     late.start()
     try:
@@ -159,8 +160,7 @@ def to_mp3(program: str, data: bytes, max_seconds: int) -> bytes:
 
 def read_voice(program: str, data: bytes) -> bytes:
     """A voice message as MP3. Blocking: call it from a worker thread."""
-    with _ONE:
-        return to_mp3(program, data, VOICE_MAX_SECONDS)
+    return to_mp3(program, data, VOICE_MAX_SECONDS, time.monotonic() + WORK_SECONDS)
 
 
 def watch(program: str, data: bytes) -> Watched:
@@ -168,36 +168,35 @@ def watch(program: str, data: bytes) -> Watched:
     kind = recognise(data[:16])
     if kind not in VIDEO_KINDS:
         raise MediaReadError("unreadable")
-    with _ONE:
-        try:
-            with _in_memory((data,), len(data)) as fd:
-                source = ["-protocol_whitelist", "file", "-threads", "1", "-f", kind]
-                source += ["-i", f"file:/proc/self/fd/{fd}"]
-                _, said = _run(program, ["-v", "info", *source], fd)
-                found = _DURATION.search(said)
-                seconds = (
-                    int(found[1]) * 3600 + int(found[2]) * 60 + float(found[3]) if found else None
-                )
-                count, every = frame_plan(seconds)
-                # The middle of each stretch, not its first moment (often black or blurred).
-                shape = (
-                    f"fps=1/{every:.3f}:round=near,"
-                    "scale=w='if(gte(iw,ih),min(iw,936),-2)':h='if(gte(iw,ih),-2,min(ih,1568))'"
-                )
-                raw, _ = _run(
-                    program,
-                    ["-v", "error", *source, "-map", "0:v:0", "-an", "-sn", "-dn",
-                     "-t", str(VIDEO_MAX_SECONDS), "-vf", shape, "-frames:v", str(count),
-                     "-c:v", "mjpeg", "-q:v", "3", "-threads", "1", "-f", "image2pipe", "pipe:1"],
-                    fd,
-                )  # fmt: skip
-        except SoundError as exc:
-            raise MediaReadError(exc.code) from None
-        frames = _split(raw) if raw else []
-        if not frames:
-            raise MediaReadError("unreadable")
-        try:
-            sound = to_mp3(program, data, VIDEO_MAX_SECONDS)
-        except MediaReadError:
-            sound = b""  # a video without sound is still worth looking at
+    ends = time.monotonic() + WORK_SECONDS
+    try:
+        with _in_memory((data,), len(data)) as fd:
+            source = ["-protocol_whitelist", "file", "-threads", "1", "-f", kind]
+            source += ["-i", f"file:/proc/self/fd/{fd}"]
+            _, said = _run(program, ["-v", "info", *source], fd, ends)
+            found = _DURATION.search(said)
+            seconds = int(found[1]) * 3600 + int(found[2]) * 60 + float(found[3]) if found else None
+            count, every = frame_plan(seconds)
+            # The middle of each stretch, not its first moment (often black or blurred).
+            shape = (
+                f"fps=1/{every:.3f}:round=near,"
+                "scale=w='if(gte(iw,ih),min(iw,936),-2)':h='if(gte(iw,ih),-2,min(ih,1568))'"
+            )
+            raw, _ = _run(
+                program,
+                ["-v", "error", *source, "-map", "0:v:0", "-an", "-sn", "-dn",
+                 "-t", str(VIDEO_MAX_SECONDS), "-vf", shape, "-frames:v", str(count),
+                 "-c:v", "mjpeg", "-q:v", "3", "-threads", "1", "-f", "image2pipe", "pipe:1"],
+                fd,
+                ends,
+            )  # fmt: skip
+    except SoundError as exc:
+        raise MediaReadError(exc.code) from None
+    frames = _split(raw) if raw else []
+    if not frames:
+        raise MediaReadError("unreadable")
+    try:
+        sound = to_mp3(program, data, VIDEO_MAX_SECONDS, ends)
+    except MediaReadError:
+        sound = b""  # a video without sound is still worth looking at
     return Watched(sheets(frames), every, seconds or 0.0, sound)

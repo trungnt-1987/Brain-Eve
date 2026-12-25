@@ -23,6 +23,7 @@ may also search, list and open documents itself (three read-only tools, limited 
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import re
 import threading
@@ -36,7 +37,10 @@ import yaml
 
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.chatbots.store import DOCS_ROOT, redact_contacts
+from eve.core.errors import EveError
 from eve.providers.base import ToolSpec
+
+logger = logging.getLogger("eve.chatbots.docs")
 
 TEXT_EXT = {"md", "markdown", "txt", "csv"}
 EXTRACT_EXT = {"pdf", "docx", "xlsx"}
@@ -229,9 +233,13 @@ class BotDocs:
         ext = self._ext(rel)
         if ext in TEXT_EXT:
             try:
-                return full.read_text(encoding="utf-8", errors="replace")[:MAX_FILE_CHARS]
+                text = full.read_text(encoding="utf-8", errors="replace")[:MAX_FILE_CHARS]
             except OSError:
                 return None
+            if rel.startswith(f"{DOCS_ROOT}/") and rel.endswith(f"/{LEARNED_FILE}"):
+                # Written before v0.1.32 with the address of a customer's picture.
+                text = _PICTURE_LINE.sub(" ", text)
+            return text
         if ext in EXTRACT_EXT:
             from eve.projects.extract import ExtractError, run_extraction
 
@@ -506,10 +514,29 @@ LEARNED_MAX_ENTRIES = 300
 LEARNED_FIELD_MAX = 1500
 
 
+#: The line a channel leaves for a picture: its address is the customer's, for nobody else.
+_PICTURE_LINE = re.compile(r"\[(?:photo|image|gif|file|video|voice)\](?: https?://\S+)?")
+
+
+def forget_bot_notes(brain: BrainStore, folder: str, chat_id: str, *, actor: str) -> int:
+    """Remove what the bot wrote down for the owner in one chat (a customer's data erased)."""
+    gone = 0
+    for path in sorted((brain.root / folder / NOTES_DIR).glob("*.md")):
+        rel = path.relative_to(brain.root).as_posix()
+        try:
+            if str(brain.read(rel).frontmatter.get("chat", "")) == chat_id[:128]:
+                brain.delete(rel, actor=actor)
+                gone += 1
+        except (EveError, OSError) as exc:
+            logger.warning("a bot's note was not erased: %s", type(exc).__name__)
+    return gone
+
+
 def _learn_line(text: str) -> str:
     """One line, no block markers, phone numbers and emails hidden: the file is read by the bot
     in every chat, so one customer's contact details must not reach another."""
-    line = re.sub(r"\s+", " ", strip_markers(str(text or "")).replace("<!--", " ")).strip()
+    text = _PICTURE_LINE.sub(" ", str(text or ""))
+    line = re.sub(r"\s+", " ", strip_markers(text).replace("<!--", " ")).strip()
     return redact_contacts(line)[:LEARNED_FIELD_MAX]
 
 

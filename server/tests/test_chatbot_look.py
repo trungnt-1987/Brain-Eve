@@ -6,10 +6,13 @@ the bot, noted in the Second Brain, and never shown to another customer."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import shutil
 import subprocess
-from datetime import UTC, datetime
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -17,8 +20,11 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy import update
 
-from eve.chatbots.look import MediaFetchError
+from eve.chatbots import look
+from eve.chatbots.docs import write_note
+from eve.chatbots.look import Asked, MediaFetchError
 from eve.chatbots.media import (
     KEEP_SECONDS,
     Attachment,
@@ -27,11 +33,13 @@ from eve.chatbots.media import (
     clean_seen,
 )
 from eve.chatbots.messenger import parse
-from eve.chatbots.models import ChatbotChat
+from eve.chatbots.models import ChatbotChat, ChatbotMessage
 from eve.chatbots.store import AccountView
 from eve.chatbots.telegram import TelegramApi, TelegramError, parse_update
 from eve.chatbots.video import MediaReadError, frame_plan, read_voice, watch
+from eve.core.db import utcnow
 from eve.core.errors import EveError
+from eve.media.image_prep import ImagePrepError, prepare_image
 from eve.providers.base import ProviderError
 from eve.state import AppState
 from tests.conftest import login
@@ -247,7 +255,7 @@ def test_the_same_chat_id_on_another_account_is_another_customer(tmp_path: Path)
     seen = SeenNotes(lambda: tmp_path)
     when = datetime(2026, 12, 25, 10, tzinfo=UTC)
     said: dict[str, Any] = {
-        "title": "Lan", "sender_id": "555", "sender_name": "Lan", "msg_ids": ["1"],
+        "title": "Lan", "sender_id": "555", "sender_name": "Lan", "files": [("1", 0)],
         "what": "ảnh", "when": when, "actor": "t",
     }  # fmt: skip
     assert seen.add("chatbot/nhi", "a1", "555", text="của a1", **said)
@@ -323,7 +331,7 @@ def test_erasing_a_person_in_a_group_leaves_the_others(tmp_path: Path) -> None:
     for number, who in enumerate(("lan", "hoa", "lan"), 1):
         seen.add(
             "chatbot/nhi", "a1", "-9", title="Nhóm", sender_id=who, sender_name=who,
-            msg_ids=[str(number)], what="ảnh", text=f"## Tiêu đề\nảnh {number}", when=when,
+            files=[(str(number), 0)], what="ảnh", text=f"## Tiêu đề\nảnh {number}", when=when,
             actor="t",
         )  # fmt: skip
     assert seen.drop_person("a1", "lan") == 2
@@ -408,6 +416,10 @@ def test_the_owner_sees_the_picture_until_it_is_deleted(
     desk = brain.chatbots.runtime.desk
     assert desk is not None
     desk.store.drop_chat(account, "555")
+    media = next(m for m in inbox.messages(row) if m["direction"] == "in")["media"]
+    assert (media["state"], media["src"]) == ("failed", "")  # gone early, not after 24 hours
+    with brain.db.session() as session:
+        session.execute(update(ChatbotMessage).values(at=utcnow() - timedelta(hours=25)))
     media = next(m for m in inbox.messages(row) if m["direction"] == "in")["media"]
     assert (media["state"], media["src"]) == ("expired", "")
     assert client.get(f"/api/chatbot-inbox/{row}/media/1").status_code == 404
@@ -601,3 +613,258 @@ def test_the_bot_watches_a_video_and_hears_a_voice_message(brain: AppState, tmp_
         ),
     )  # fmt: skip
     assert "KHÔNG mở được" in model.answers[-1].messages[-1].content
+
+
+# -- what the independent QA and Security rounds found ----------------------------------------
+
+
+GROUP = {"chat_id": "-9", "chat_type": "group", "title": "Nhóm"}
+LAN = {"sender_id": "1", "sender_name": "Lan"}
+HOA = {"sender_id": "2", "sender_name": "Hoa"}
+
+
+def video(msg_id: str, **kw: Any) -> dict[str, Any]:
+    files = (Attachment("video", "v"),)
+    return {"text": "", "kind": "video", "files": files, "msg_id": msg_id, **kw}
+
+
+def answer(model: Seeing) -> str:
+    """The last message the bot's Model was given."""
+    return str(model.answers[-1].messages[-1].content)
+
+
+def test_without_any_model_the_customer_gets_the_apology(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bot, account, sender = shop(brain, Seeing())
+
+    def none(*_a: Any, **_k: Any) -> Any:
+        raise EveError("no model is connected yet")
+
+    monkeypatch.setattr(brain.chatbots.runtime.providers, "route", none)
+    receive(brain, incoming(bot, account, "chào", msg_id="1"))
+    assert sender.sent
+
+
+def test_in_a_group_nobody_elses_picture_text_is_told(brain: AppState) -> None:
+    model = Seeing("Hoá đơn 7788 của Lan")
+    bot, account, sender = shop(brain, model, audience="all", risk_ack=True)
+    sender.blobs["lan"] = jpeg()
+    receive(
+        brain, incoming(bot, account, **photo("lan", msg_id="1", mentioned=True), **GROUP, **LAN)
+    )
+    receive(brain, incoming(bot, account, "@bot chào", msg_id="2", mentioned=True, **GROUP, **HOA))
+    assert "7788" not in shown(model.answers[-1])
+    receive(brain, incoming(bot, account, "@bot sao", msg_id="3", mentioned=True, **GROUP, **LAN))
+    assert "7788" in shown(model.answers[-1])
+
+
+def test_a_failed_file_is_admitted_beside_a_readable_one(brain: AppState) -> None:
+    model = Seeing("dòng chữ dài trong ảnh. " * 300)
+    bot, account, sender = shop(brain, model)
+    sender.blobs["p"] = jpeg()
+    both = (Attachment("image", "p"), Attachment("video", "gone"))
+    receive(brain, incoming(bot, account, "", kind="image", files=both, msg_id="1"))
+    assert "1 video KHÔNG mở được" in answer(model)
+    receive(brain, incoming(bot, account, "video đó thì sao?", msg_id="2"))
+    assert "1 video KHÔNG mở được" in answer(model)
+
+
+def test_an_old_picture_is_found_again_when_the_customer_points_back(brain: AppState) -> None:
+    model = Seeing("Lỗi 0x80070005")
+    bot, account, sender = shop(brain, model)
+    sender.blobs["p"] = jpeg()
+    receive(brain, incoming(bot, account, **photo("p", msg_id="1")))
+    for number in range(10):
+        receive(brain, incoming(bot, account, f"câu {number}", msg_id=str(2 + number)))
+    receive(brain, incoming(bot, account, "Trong ảnh lúc nãy mã lỗi là gì?", msg_id="50"))
+    assert "0x80070005" in shown(model.answers[-1])
+
+
+def test_a_picture_nobody_answered_is_looked_at_with_the_next_message(brain: AppState) -> None:
+    model = Seeing("Lỗi E05")
+    bot, account, sender = shop(brain, model)
+    sender.blobs["p"] = jpeg()
+    brain.chatbots.store.set_enabled(bot, False, actor="t")
+    receive(brain, incoming(bot, account, **photo("p", msg_id="1")))
+    with brain.db.session() as session:
+        session.execute(update(ChatbotMessage).values(at=utcnow() - timedelta(hours=10)))
+    brain.chatbots.store.set_enabled(bot, True, actor="t")
+    receive(brain, incoming(bot, account, "còn đó không shop", msg_id="2"))
+    assert "Lỗi E05" in answer(model)
+
+
+def test_two_questions_at_once_look_at_a_picture_once(brain: AppState) -> None:
+    class Slow(Seeing):
+        async def _stream(self, request: Any) -> Any:
+            await asyncio.sleep(0.2)
+            async for event in super()._stream(request):
+                yield event
+
+    model = Slow()
+    _, account, sender = shop(brain, model)
+    sender.blobs["p"] = jpeg()
+    desk = brain.chatbots.runtime.desk
+    assert desk is not None
+    view = brain.chatbots.store.account(account)
+    asked = [Asked("1", "image", "555", "Khách")]
+
+    async def both() -> None:
+        await desk.arrived(view, "555", "private", "1", "555", (Attachment("image", "p"),))
+        steps = await asyncio.to_thread(brain.chatbots.runtime.providers.route)
+        kw: dict[str, Any] = {
+            "bot_folder": "chatbot/nhi", "title": "Khách", "when": utcnow(), "actor": "t"
+        }  # fmt: skip
+        models = brain.chatbots.runtime._models()
+        await asyncio.gather(
+            *(desk.look(models, steps, view, "555", asked, **kw) for _ in range(2))
+        )
+
+    asyncio.run(both())
+    assert len(model.looks) == 1
+    assert notes(brain)[0].read_text("utf-8").count("<!-- tin") == 1
+
+
+def test_videos_in_a_group_do_not_use_up_the_hourly_limit(brain: AppState) -> None:
+    model = Seeing("LOI-9")
+    bot, account, sender = shop(brain, model, audience="all", risk_ack=True)
+    sender.blobs["p"] = jpeg()
+
+    async def flood() -> None:
+        for number in range(60):
+            await brain.chatbots.runtime.receive(
+                incoming(bot, account, **video(str(number + 1)), **GROUP, **HOA)
+            )
+
+    asyncio.run(flood())
+    assert sender.fetched == []
+    receive(brain, incoming(bot, account, **photo("p", msg_id="100"), **GROUP, **LAN))
+    receive(
+        brain, incoming(bot, account, "@bot lỗi gì", msg_id="101", mentioned=True, **GROUP, **LAN)
+    )
+    assert "KHÔNG mở được" not in answer(model)
+
+
+def test_an_unreadable_video_is_opened_once_and_only_the_last_one(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[int] = []
+
+    def slow(_program: str, _data: bytes) -> Any:
+        calls.append(1)
+        raise MediaReadError("too_slow")
+
+    monkeypatch.setattr("eve.chatbots.look.watch", slow)
+    model = Seeing()
+    bot, account, sender = shop(brain, model)
+    sender.blobs["v"] = b"\0\0\0\x18ftypisom" + b"\0" * 100
+    three = tuple(Attachment("video", "v") for _ in range(3))
+    receive(brain, incoming(bot, account, "", kind="video", files=three, msg_id="1"))
+    assert len(calls) == 1
+    assert "2 video cũ hơn" in answer(model)
+    assert "mất quá nhiều thời gian" in answer(model)
+    receive(brain, incoming(bot, account, **video("2")))
+    receive(brain, incoming(bot, account, "alo", msg_id="3"))
+    assert len(calls) == 2
+
+
+def test_work_on_strangers_files_waits_in_its_own_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(look, "QUEUE_TIMEOUT", 0.1)
+    line = ThreadPoolExecutor(1)
+    free = threading.Event()
+
+    async def go() -> None:
+        first = asyncio.ensure_future(look._in_turn(line, free.wait))
+        await asyncio.sleep(0)
+        with pytest.raises(MediaReadError, match="busy"):
+            await look._in_turn(line, lambda: None)
+        assert await asyncio.wait_for(asyncio.to_thread(lambda: "Eve"), 1) == "Eve"
+        free.set()
+        with contextlib.suppress(MediaReadError):
+            await first
+        assert await look._in_turn(line, lambda: "next") == "next"
+
+    try:
+        asyncio.run(go())
+    finally:
+        free.set()
+        line.shutdown()
+
+
+def test_a_huge_picture_from_a_stranger_is_refused_before_it_is_opened(tmp_path: Path) -> None:
+    bomb = tmp_path / "bomb.png"
+    Image.new("1", (6000, 4000)).save(bomb)
+    with pytest.raises(ImagePrepError):
+        prepare_image(bomb, tmp_path / "out", stranger=True)
+    assert prepare_image(bomb, tmp_path / "out").ext
+
+
+def test_what_is_being_erased_is_not_written_back(tmp_path: Path) -> None:
+    seen = SeenNotes(lambda: tmp_path)
+    args: dict[str, Any] = {
+        "title": "Lan", "sender_id": "1", "sender_name": "Lan", "files": [("1", 0)],
+        "what": "ảnh", "text": "MA-1", "when": datetime.now(UTC), "actor": "t",
+    }  # fmt: skip
+    assert seen.add("chatbot/nhi", "a", "1", still=lambda: False, **args) == ""
+    assert not list(tmp_path.rglob("*.md"))
+    assert seen.add("chatbot/nhi", "a", "1", **args)
+
+
+def test_the_picture_address_is_never_learned(brain: AppState) -> None:
+    model = Seeing()
+    bot, account, _ = shop(brain, model)
+    brain.chatbots.store.set_enabled(bot, False, actor="t")
+    address = "https://photo-stal-1.zdn.vn/jpg/ANH-CUA-LAN.jpg"
+    receive(brain, incoming(bot, account, f"[photo] {address}", kind="image", msg_id="11"))
+    receive(brain, incoming(bot, account, "áo này còn size M không shop", msg_id="12"))
+    brain.chatbots.store.set_enabled(bot, True, actor="t")
+    runtime, row = brain.chatbots.runtime, row_of(brain)
+    asyncio.run(runtime.manual_answer(row, send=False))
+    asyncio.run(runtime.send_draft(row, "Dạ áo này còn size M ạ", learn=True))
+    learned = (brain.brain.root / "chatbot/nhi/da-xac-nhan.md").read_text("utf-8")
+    assert "size M" in learned
+    assert "ANH-CUA-LAN" not in learned
+
+
+def test_erasing_a_customer_takes_the_notes_the_bot_wrote(brain: AppState) -> None:
+    bot, account, _ = shop(brain, Seeing(), level="auto", risk_ack=True)
+    receive(brain, incoming(bot, account, "đặt hàng", msg_id="1"))
+    folder = brain.chatbots.store.bot(bot).folder
+    for chat, code in (("555", "MATSO-4242"), ("777", "MATSO-7777")):
+        write_note(brain.brain, folder, chat, {"title": "Đơn", "body": code}, actor="chatbot:nhi")
+    brain.chatbots.erase_customer(bot, account, "555", actor="t")
+    left = "\n".join(p.read_text("utf-8") for p in brain.brain.root.rglob("*.md"))
+    assert "MATSO-4242" not in left
+    assert "MATSO-7777" in left
+
+
+def test_the_export_holds_what_was_read(brain: AppState) -> None:
+    model = Seeing("MA-LOI-778")
+    bot, account, sender = shop(brain, model)
+    sender.blobs["p"] = jpeg()
+    receive(brain, incoming(bot, account, **photo("p", msg_id="1")))
+    desk = brain.chatbots.runtime.desk
+    assert desk is not None
+    assert "MA-LOI-778" in desk.notes.of_person(account, "555")[0]["text"]
+    assert desk.notes.of_person(account, "777") == []
+
+
+@needs_ffmpeg
+def test_speech_not_heard_is_admitted_and_heard_later(brain: AppState, tmp_path: Path) -> None:
+    model = Seeing("Máy in")
+    bot, account, sender = shop(brain, model)
+    desk = brain.chatbots.runtime.desk
+    assert desk is not None
+    desk.hear = None
+    sender.blobs["v"] = film(tmp_path / "a.mp4")
+    receive(brain, incoming(bot, account, **video("1")))
+    assert "Video có tiếng nhưng bạn CHƯA nghe được" in answer(model)
+
+    async def hear(_sound: bytes) -> str:
+        return "máy kêu rè rè"
+
+    desk.hear = hear
+    receive(brain, incoming(bot, account, "em nói gì trong video?", msg_id="2"))
+    assert "máy kêu rè rè" in answer(model)
+    assert "CHƯA nghe" not in answer(model)
+    assert "máy kêu rè rè" in notes(brain)[0].read_text("utf-8")

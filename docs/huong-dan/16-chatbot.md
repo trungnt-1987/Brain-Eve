@@ -32,7 +32,7 @@ Thẻ **Bot** > **Tạo bot**:
 | Tên bot | Tên khách thấy và gọi (ví dụ "Nhi ơi") |
 | Trợ lý | Bot nói bằng vai trò và cách nói của Trợ lý này; sửa Trợ lý là bot đổi theo |
 | Trả lời trên kênh | Các tài khoản bot dùng |
-| Ai được bot trả lời | **Mọi chat riêng, và các nhóm được cho phép** (mặc định); **Chỉ người và nhóm được cho phép**; **Mọi cuộc chat, kể cả mọi nhóm** (cần xác nhận rủi ro) |
+| Ai được bot trả lời | **Mọi chat riêng và các nhóm được cho phép** (mặc định); **Chỉ người và nhóm được cho phép**; **Mọi cuộc chat, kể cả mọi nhóm** (cần xác nhận rủi ro) |
 | Trong nhóm, bot nói khi | **Được gọi tên, tag hoặc trả lời tin của bot** (mặc định); **Mọi tin trong nhóm**; **Tự đánh giá** (Bộ phán xử quyết khi nào nên lên tiếng, xem dưới) |
 | Mức quyền | Xem bảng dưới |
 | Giờ trực | Ngoài giờ bot im lặng. Để **Cả ngày** nếu không cần |
@@ -121,13 +121,16 @@ Từ v0.1.32, bot xem được ảnh, xem được video ngắn và nghe đượ
 | Khách gửi | Bot làm gì |
 |---|---|
 | Ảnh | Xem tối đa 4 ảnh mới nhất của một lượt. Đọc chữ, mã lỗi, giá, tên thiết bị trong ảnh rồi tìm tài liệu phù hợp |
-| Video | Xem các khung hình trải đều trong **3 phút đầu** và nghe lời nói trong video. Video dài hơn 3 phút thì bot nói rõ mới xem 3 phút đầu |
+| Video | Xem các khung hình trải đều trong **3 phút đầu** và nghe lời nói trong video. Video dài hơn 3 phút thì bot nói rõ mới xem 3 phút đầu. Gửi nhiều video một lúc thì bot xem video mới nhất |
 | Tin thoại | Chuyển thành chữ bằng Model đã chọn ở **Giọng nói**, tối đa 10 phút |
 
 - **Chat riêng:** khách hỏi tiếp trong 10 phút hoặc nhắc tới "ảnh", "video" trong 24 giờ thì bot xem lại đúng ảnh đó.
-- **Trong nhóm:** bot chỉ xem ảnh, video của **chính người gọi bot**, gửi trong 3 phút trước đó. Không xem ảnh của người khác.
+- **Trong nhóm:** bot chỉ xem ảnh, video của **chính người gọi bot**, gửi trong 3 phút trước đó. Không xem ảnh của người khác,
+  không nhắc lại nội dung ảnh của người khác.
 - **Model của bot không xem được ảnh:** Eve nhờ Model khác đã kết nối đọc ảnh thành chữ. Không có Model nào xem
   được thì bot nói thật là chưa xem được, nhờ khách mô tả; bot được dặn không đoán.
+- **Video có tiếng nhưng chưa có Model nào nghe được:** bot trả lời theo hình và nói rõ là chưa nghe được phần tiếng.
+- Máy chủ mở lần lượt từng video; nhiều khách cùng gửi video thì bot trả lời chậm hơn, tin chữ không bị ảnh hưởng.
 - Ảnh trong **bình luận công khai** không được tải về.
 - Bot chỉ xem khi sắp trả lời. Cuộc chat bạn đã tiếp quản thì ảnh vẫn hiện ở Hội thoại nhưng chưa có phần chữ.
 
@@ -139,7 +142,8 @@ Từ v0.1.32, bot xem được ảnh, xem được video ngắn và nghe đượ
 | Nội dung đọc được (chữ) | Second Brain, `chatbot/<tên-bot>/anh-video/<khách>/<ngày>.md`; có trong bản sao lưu | Tới khi bạn xoá |
 
 Bot chỉ dùng nội dung này trong **đúng cuộc chat đó**: không khách nào thấy được nội dung khách khác gửi. Hai loại dữ
-liệu trên **không bao giờ lên GitHub**. **Xoá mọi dữ liệu của khách**, xoá cuộc chat hoặc xoá kênh là xoá cả tệp lẫn chữ.
+liệu trên **không bao giờ lên GitHub**. **Xoá mọi dữ liệu của khách**, xoá cuộc chat hoặc xoá kênh là xoá cả tệp lẫn chữ
+(xoá dữ liệu khách xoá luôn ghi chép bot đã lưu cho cuộc chat đó trong `ghi-chep/`).
 Trong Hội thoại, bạn xem ảnh, phát video và tin thoại ngay trong khung chat; sau 24 giờ chỗ đó ghi "Ảnh đã xoá sau 24
 giờ" (riêng ảnh Zalo cũ có thể vẫn hiện vì được đọc lại từ Zalo).
 
@@ -214,16 +218,15 @@ nhật ký thay đổi (thay đổi đó thôi hoàn lại được). Xuất d�
 Chat riêng không qua bộ phán xử.
 
 **Bản sao "đã học" trong bộ não** (như mẫu): mỗi 10 phút Eve ghi `memory/learned/bots/<bot>.json`
-(hồ sơ vai, núm chỉnh, bài học, ngưỡng từng nhóm, ca khởi đầu; không có chữ khách; đi theo bộ não
-lên GitHub) và `memory/learned/bots/<bot>.private.json` (ca học từ chat của khách; không vào lịch sử
-git, không lên GitHub, chỉ đi theo khi chép cả thư mục bộ não). Chép bộ não sang máy khác hoặc khôi
+(hồ sơ vai, núm chỉnh, bài học, ngưỡng từng nhóm, ca khởi đầu; không có chữ khách) và `memory/learned/bots/<bot>.private.json` (ca học từ chat của khách; không vào lịch sử git).
+Từ v0.1.32 cả hai tệp không lên GitHub, chỉ đi theo khi chép cả thư mục bộ não hoặc khôi phục bản sao lưu. Chép bộ não sang máy khác hoặc khôi
 phục: bot cùng tên nhận lại những phần đang trống (bot đã có bài học thì giữ bài học của nó). Xoá dữ
 liệu khách, **Quên hết** và xoá bot cập nhật hai tệp này ngay.
 
 ## Lưu ý an toàn
 
 - Bot trả lời người ngoài thay mặt tài khoản của bạn. Người ngoài có thể cố lừa bot; vì vậy bot
-  không đọc ghi chú khác, không tự gửi ra ngoài, và mọi việc ngoài phạm vi phải qua **Phê duyệt**.
+  không đọc ghi chú khác, không tự gửi ra ngoài; mọi việc ngoài phạm vi phải qua **Phê duyệt**.
   Lời nhắn trong chat không bao giờ duyệt thay bạn.
 - Tin nhắn, hồ sơ khách, ghi chú, câu A.I. soạn và câu "Bot bí" được mã hoá trong cơ sở dữ liệu
   của bộ não. Xoá bot thì hội thoại vẫn ở Hội thoại (chỉ ghi lại), thư mục tài liệu giữ lại. Xoá

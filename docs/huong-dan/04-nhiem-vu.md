@@ -59,7 +59,7 @@ Màn **Webhook** (Kết nối > Webhook) tạo địa chỉ để hệ thống k
 gửi sự kiện vào Eve.
 
 1. **Tạo webhook** > đặt **Tên** (ví dụ "Cảnh báo Grafana").
-2. Chọn **Cách xác thực**: **Chữ ký Eve** (nên dùng) hoặc **Chữ ký GitHub** (khi gửi từ GitHub), và
+2. Chọn **Cách xác thực**: **Chữ ký Eve** (nên dùng) hoặc **Chữ ký GitHub** (khi gửi từ GitHub) và
    **Gửi tới**: **Thông báo** hoặc **Nhiệm vụ (cột Để sau)**.
 3. Chép **Đường dẫn** và khoá vào hệ thống gửi. **Chi tiết kỹ thuật** có ví dụ ký.
 4. Khi lộ khoá: **Đổi khoá**. Tạm dừng: **Tắt**.

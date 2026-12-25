@@ -163,7 +163,7 @@ const vi = {
         export: "Xuất JSON",
         erase: "Xoá mọi dữ liệu của khách",
         eraseConfirm:
-          "Xoá hồ sơ, chat riêng và tin trong nhóm của khách này khỏi Eve? Không hoàn tác được.",
+          "Xoá hồ sơ, chat riêng, tin trong nhóm, ảnh cùng nội dung đã đọc và ghi chép bot lưu cho khách này khỏi Eve? Không hoàn tác được.",
         pinMessage: "Ghim tin",
         unpinMessage: "Bỏ ghim tin",
       },
@@ -730,7 +730,7 @@ const en = {
         export: "Export JSON",
         erase: "Erase the customer's data",
         eraseConfirm:
-          "Erase this customer's profile, private chat and group messages from Eve? This cannot be undone.",
+          "Erase this customer's profile, private chat, group messages, pictures with what was read from them, and the bot's notes for them from Eve? This cannot be undone.",
         pinMessage: "Pin message",
         unpinMessage: "Unpin message",
       },

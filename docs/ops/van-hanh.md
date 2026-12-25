@@ -238,7 +238,7 @@ image máy chủ.
 `sudo du -sh volumes/data/brains/*/vault/attachments/20*` (chạy trong `deploy/`). Muốn dọn thì xoá
 cuộc trò chuyện cũ trong giao diện (ảnh của nó bị xoá theo), không xoá tay trong thư mục. Eve tự
 dọn ảnh quá 30 ngày hoặc khi ảnh của một bộ não vượt 300 MB (tối đa 6 giờ một lần, khi có ảnh mới),
-trừ khi bật đồng bộ ảnh lên GitHub.
+trừ khi bật **Đồng bộ cả ảnh** (ảnh trong chat vẫn không lên GitHub, chỉ là không bị dọn).
 
 ## 5. Cập nhật phiên bản và rollback
 

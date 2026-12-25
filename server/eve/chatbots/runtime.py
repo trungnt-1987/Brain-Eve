@@ -342,6 +342,8 @@ class TurnResult:
     docs: list[str] = field(default_factory=list)
     approvals: list[str] = field(default_factory=list)
     refused: list[str] = field(default_factory=list)
+    #: A tool that writes ran: the turn is never asked a second time.
+    wrote: bool = False
     #: At least the first part reached the customer.
     sent: bool = False
     #: The private message the bot wants to send to a commenter.
@@ -1324,7 +1326,9 @@ class ChatbotRuntime:
             return _data(m.text, limit)
         text = _data(self._words(m.text, m.kind), limit)
         note = " ".join(_data(seen.get(m.msg_id, ""), SEEN_LINE).split())
-        what = f"[gửi {WORDS[shape]}" + (f"; nội dung đọc được: {note}]" if note else "]")
+        what = f"[gửi {WORDS[shape]}; " + (
+            f"nội dung đọc được: {note}]" if note else "bot chưa xem nội dung]"
+        )
         return f"{what} {text}".strip()
 
     def _messages(
@@ -1517,7 +1521,9 @@ class ChatbotRuntime:
             pin, model = None, None
         sight, seen = Sight(), dict[str, str]()
         if not trial and item.chat_type != "comment":
-            steps = await asyncio.to_thread(self.providers.route, pin=pin, model=model)
+            # No Model to be found: said below, where the customer gets the apology.
+            with contextlib.suppress(EveError):
+                steps = await asyncio.to_thread(self.providers.route, pin=pin, model=model)
             sight, seen = await self._look(bot, items, history, steps)
         question = "\n".join([*(self._words(i.text, i.kind) for i in items), sight.words]).strip()
         passages = await asyncio.to_thread(
@@ -1605,8 +1611,18 @@ class ChatbotRuntime:
         """The messages of THIS chat whose files belong to the question, oldest first."""
         item = items[-1]
         now = utcnow()
+        group = item.chat_type == "group"
         batch = {i.msg_id for i in items if i.msg_id}
-        theirs = [m for m in history if m.direction == "in" and m.msg_id and m.kind in SHAPES]
+        # Asked of the database, not of ``history``: twenty lines may be a minute in a group.
+        theirs = self.store.sent_files(
+            item.bot_id,
+            item.account_id,
+            item.chat_id,
+            SHAPES,
+            now - (GROUP_LOOK_BACK if group else LOOK_BACK),
+            # Only the caller's own pictures, never somebody else's in the group.
+            sender_id=item.sender_id if group else "",
+        )
         current = [
             Asked(i.msg_id, i.kind, i.sender_id, i.sender_name, self._words(i.text, i.kind))
             for i in items
@@ -1616,22 +1632,17 @@ class ChatbotRuntime:
         def asked(m: Any) -> Asked:
             return Asked(m.msg_id, m.kind, m.sender_id, m.sender_name, self._words(m.text, m.kind))
 
-        if item.chat_type == "group":
-            # Only the caller's own pictures, never somebody else's in the group.
-            return [
-                asked(m)
-                for m in theirs
-                if m.msg_id not in batch
-                and m.sender_id == item.sender_id
-                and now - m.at <= GROUP_LOOK_BACK
-            ] + current
+        theirs = [m for m in theirs if m.msg_id not in batch]
+        if group:
+            return [asked(m) for m in theirs] + current if item.sender_id else current
+        # Sent while nobody answered (bot off, outside its hours, the owner had taken over).
+        replied = max((m.at for m in history if m.direction in ("out", "owner")), default=None)
+        current = [asked(m) for m in theirs if replied is None or m.at > replied] + current
         if current or not theirs:
             return current
         last = theirs[-1]
         words = " ".join(i.text for i in items)
-        if now - last.at <= STAY_IN_VIEW or (
-            now - last.at < LOOK_BACK and _POINTS_BACK.search(words)
-        ):
+        if now - last.at <= STAY_IN_VIEW or _POINTS_BACK.search(words):
             # The last ones sent together.
             return [asked(m) for m in theirs if last.at - m.at <= timedelta(minutes=2)]
         return []
@@ -1646,8 +1657,8 @@ class ChatbotRuntime:
         if desk is None or account is None:
             return Sight(), {}
         sight, seen = Sight(), dict[str, str]()
-        wanted = self._to_look_at(items, history)
         try:
+            wanted = await asyncio.to_thread(self._to_look_at, items, history)
             if wanted:
                 sight = await desk.look(
                     self._models(),
@@ -1665,7 +1676,10 @@ class ChatbotRuntime:
             earlier = [
                 m.msg_id
                 for m in history
-                if m.direction == "in" and m.kind in SHAPES and m.msg_id not in now_shown
+                if m.direction == "in"
+                and m.kind in SHAPES
+                and m.msg_id not in now_shown
+                and (item.chat_type != "group" or m.sender_id == item.sender_id)
             ]
             notes = await asyncio.to_thread(desk.notes.read, account.id, item.chat_id, earlier)
             room = SEEN_TOTAL
@@ -1702,7 +1716,7 @@ class ChatbotRuntime:
                     bot, item, with_pictures, seeing, level, result, trial=trial
                 )
             except EveError as exc:
-                if result.approvals or result.refused:
+                if result.approvals or result.refused or result.wrote:
                     raise  # tools ran already: never twice
                 if isinstance(exc, ProviderError) and exc.kind not in SWITCH_KINDS:
                     refused = [s for s in seeing if s.provider == exc.details.get("provider")]
@@ -1798,6 +1812,7 @@ class ChatbotRuntime:
                     call.arguments,
                     actor=f"chatbot:{bot.slug}",
                 )
+                result.wrote = True
                 return text, "ok"
             if self.hub is None or level not in ("auto", "full") or trial:
                 result.refused.append(call.name)
@@ -2284,7 +2299,8 @@ class ChatbotRuntime:
         if learn:
             order = str(draft.get("instruction") or "")
             if should_learn(body, order, str(draft.get("text") or "")):
-                question = "\n".join(i.text for i in items)
+                # A picture has no question in words, and its address is the customer's.
+                question = "\n".join(w for i in items if (w := self._words(i.text, i.kind).strip()))
                 learned = await asyncio.to_thread(
                     functools.partial(
                         write_learned,

@@ -30,7 +30,7 @@ from urllib.parse import quote
 
 from sqlalchemy import delete, func, or_, select
 
-from eve.chatbots.media import MediaRecord, MediaStore
+from eve.chatbots.media import KEEP_SECONDS, MediaRecord, MediaStore, SeenNotes
 from eve.chatbots.models import (
     ChatbotAccount,
     ChatbotAgentNote,
@@ -246,6 +246,7 @@ class Inbox:
         self.deleted: list[Callable[[str, str], None]] = []
         #: What customers sent, kept 24 hours (v0.1.32); set by the Chatbot page.
         self.files: MediaStore | None = None
+        self.notes: SeenNotes | None = None
 
     # ------------------------------------------------------------------ helpers
     def _context(self) -> tuple[dict[str, BotView], dict[str, AccountView], dict[str, bool]]:
@@ -604,6 +605,9 @@ class Inbox:
         if far is not None and not ready:
             return {"media": far, "more": []}
         kept = kept_media(record, row.kind, text, chat_row_id, row.id) or []
+        if record is None and utcnow() - row.at < timedelta(seconds=KEEP_SECONDS):
+            # Never fetched (a blocked chat), or removed early to make room: not "24 hours".
+            kept = [{**k, "state": "failed"} for k in kept]
         return {"media": kept[0] if kept else far, "more": kept[1:]}
 
     def message(self, chat_row_id: int, message_row_id: int) -> dict[str, Any]:
@@ -1132,7 +1136,26 @@ class Inbox:
     def export_rows(self, chat_row_id: int) -> dict[str, Any]:
         """A conversation as JSON-ready data (owner's download)."""
         detail = self.detail(chat_row_id)
-        detail["messages"] = self.messages(chat_row_id, limit=MESSAGES_MAX)
+        messages = self.messages(chat_row_id, limit=MESSAGES_MAX)
+        detail["messages"] = messages
+        if self.notes is not None:
+            # What the bot read in the pictures, videos and voice messages is their data too.
+            with self._db.session() as session:
+                chat = self._chat_row(session, chat_row_id)
+                account_id, chat_id = chat.account_id, chat.chat_id
+                ids = {
+                    r.id: r.msg_id
+                    for r in session.scalars(
+                        select(ChatbotMessage).where(
+                            ChatbotMessage.id.in_([m["id"] for m in messages]),
+                            ChatbotMessage.kind.in_(sorted(SCREEN_SHAPES)),
+                        )
+                    )
+                }
+            seen = self.notes.read(account_id, chat_id, ids.values())
+            for m in messages:
+                if ids.get(m["id"], "") in seen:
+                    m["media_text"] = seen[ids[m["id"]]]
         out: dict[str, Any] = json.loads(json.dumps(detail, default=str))
         return out
 

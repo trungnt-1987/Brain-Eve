@@ -22,7 +22,13 @@ from eve.agents.lessons import CUSTOMER_SCOPE
 from eve.approvals.service import ApprovalService
 from eve.channels.service import ChannelService
 from eve.channels.telegram import BOT_CODE_HELP, token_format_ok
-from eve.chatbots.docs import BotDocs, forget_learned, learned_source, strip_markers
+from eve.chatbots.docs import (
+    BotDocs,
+    forget_bot_notes,
+    forget_learned,
+    learned_source,
+    strip_markers,
+)
 from eve.chatbots.inbox import Inbox
 from eve.chatbots.media import SHAPES, SWEEP_EVERY_S
 from eve.chatbots.messenger import MessengerApi, MessengerChatbots, app_secret_name
@@ -107,6 +113,7 @@ class Chatbots:
         self.inbox.deleted.append(self._chat_deleted)
         if self.runtime.desk is not None:
             self.inbox.files = self.runtime.desk.store
+            self.inbox.notes = self.runtime.desk.notes
 
     def _chat_deleted(self, account_id: str, chat_id: str) -> None:
         self._judge_forget(account_id, chat_id)
@@ -432,6 +439,7 @@ class Chatbots:
                 counts["learned"] = forget_learned(
                     self.store.brain, folder, learned_source(account_id, sender_id), actor=actor
                 )
+                counts["notes"] = forget_bot_notes(self.store.brain, folder, sender_id, actor=actor)
         # Private chat id = the person's id on both channels.
         counts["judge"] = self._judge_forget(account_id, sender_id, sender_id)
         counts["media"] = self._media_forget(account_id, sender_id, sender_id)

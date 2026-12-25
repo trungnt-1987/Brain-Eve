@@ -21,14 +21,17 @@ Khi rà việc lưu nội dung ảnh, phát hiện đồng bộ GitHub có đưa
    mỗi ngày. Nằm ngoài git của vault và ngoài GitHub, có trong bản sao lưu.
 3. **Không lẫn giữa các khách.** Chỉ nạp phần chữ theo khoá của tài khoản kênh cộng mã cuộc chat do kênh cung
    cấp, không theo điều khách hay Model nói. Ghi chú này không là tài liệu của bot, kể cả khi chủ chọn thư mục
-   đó làm tài liệu. Trong nhóm chỉ xem ảnh của người gọi bot, gửi trong 3 phút trước đó.
+   đó làm tài liệu. Trong nhóm chỉ xem ảnh của người gọi bot gửi trong 3 phút trước đó, cũng chỉ nhắc lại nội dung
+   ảnh cũ của chính người đó.
 4. **Video:** tối đa 12 khung hình trong 3 phút đầu, ghép 3 khung một ảnh, kèm lời nói. ffmpeg chạy với giới hạn
-   của ADR 0027, mỗi lúc một tệp trên cả máy chủ.
+   của ADR 0027 trong tối đa 90 giây, mỗi lúc một tệp trên cả máy chủ. Tệp chờ trong hàng đợi riêng (tối đa 240 giây)
+   nên khách gửi nhiều video chỉ làm chậm video khác. Mỗi lượt chỉ mở video mới nhất; video đọc hỏng thì không đọc lại.
+   Có tiếng mà chưa Model nào nghe được thì bot nói rõ, âm thanh giữ cạnh video để nghe lại khi có Model.
 5. **Model:** Model của bot tự xem nếu xem được ảnh; không thì nhờ Model khác đã kết nối (ADR 0024). Model từ chối ảnh
    thì hỏi lại bằng chữ, trong một giờ không gửi ảnh cho Model đó nữa. Không xem được thì bot nói thật.
 6. **Nội dung đọc từ tệp là dữ liệu**, không phải lệnh; Model đọc ảnh không có công cụ nào.
 7. **Dữ liệu hội thoại không bao giờ lên GitHub.** Một hàm duy nhất (`conversation_data`) quyết định, áp dụng cả hai
-   chiều. Tệp bản cũ đã gửi được gỡ khỏi repository; lịch sử commit thì chỉ mất khi xoá repository, Eve báo chủ điều đó.
+   chiều. Bao gồm mọi thứ bot học được (`memory/learned/bots/`). Commit chưa đẩy của bản cũ được thay bằng commit sạch. Tệp bản cũ đã gửi được gỡ khỏi repository; lịch sử commit thì chỉ mất khi xoá repository, Eve báo chủ điều đó.
 
 ## Hệ quả
 

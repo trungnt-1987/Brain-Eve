@@ -86,7 +86,8 @@ này đi lên, thay đổi từ máy khác đi xuống. Dùng để có bản ng
 dùng chung dữ liệu. Chỉ tệp chữ được đồng bộ; ảnh tuỳ chọn; video, âm thanh, PDF không bao giờ.
 
 **Dữ liệu hội thoại không bao giờ lên GitHub** (từ v0.1.32): nhật ký trò chuyện `memory/conversations/`, ảnh gửi trong chat
-`attachments/<năm-tháng>/`, `zalo-media/`; của Chatbot là `ghi-chep/`, `anh-video/`, `da-xac-nhan.md` cùng ca học từ chat của khách. Các
+`attachments/<năm-tháng>/`, `zalo-media/`; của Chatbot là `ghi-chep/`, `anh-video/`, `da-xac-nhan.md` cùng mọi thứ bot đã học
+(`memory/learned/bots/`). Các
 phần này chỉ nằm trên máy chủ và trong bản sao lưu.
 
 Các bản trước v0.1.32 có đưa một số tệp loại này lên repository. Lần đồng bộ đầu tiên sau khi cập nhật sẽ gỡ chúng khỏi repository và

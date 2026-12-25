@@ -61,7 +61,7 @@ ENTRY_MAX_CHARS = 6000
 _META = "meta.json"
 _PART = re.compile(r"^[a-z0-9_-]{1,40}$")
 _ENTRY = re.compile(
-    r"^## [^\n]*\n<!-- tin:(?P<ids>[0-9a-f,]+) nguoi:(?P<who>[0-9a-f]+) -->\n"
+    r"^## [^\n]*\n<!-- tin:(?P<ids>[0-9a-f.,]+) nguoi:(?P<who>[0-9a-f]+) -->\n"
     r"(?P<text>.*?)(?=^## [^\n]*\n<!-- tin:|\Z)",
     re.M | re.S,
 )
@@ -96,6 +96,9 @@ class MediaFile:
     done: bool = False
     #: What was said in it (a voice message, or the sound of a video).
     heard: str = ""
+    #: The sound (MP3) beside the file, and whether a Model listened to it already.
+    sound: str = ""
+    listened: bool = False
 
 
 @dataclass
@@ -121,6 +124,11 @@ def chat_key(account_id: str, chat_id: str) -> str:
 
 def message_key(msg_id: str) -> str:
     return _key(msg_id)[:24]
+
+
+def file_key(msg_id: str, number: int) -> str:
+    """One file of a message: an album or a picture with a video is one message."""
+    return message_key(msg_id) + (f".{number}" if number else "")
 
 
 def person_key(account_id: str, sender_id: str) -> str:
@@ -347,15 +355,18 @@ class SeenNotes:
         title: str,
         sender_id: str,
         sender_name: str,
-        msg_ids: list[str],
+        files: list[tuple[str, int]],
         what: str,
         text: str,
         when: datetime,
         actor: str,
+        still: Callable[[], bool] = lambda: True,
     ) -> str:
-        """Write one entry; returns the note's path in the vault ("" when it could not)."""
+        """Write one entry about ``files`` (message id, number of the file in it); returns the
+        note's path in the vault ("" when it could not). ``still`` is asked right before
+        writing, under the lock an erase takes: what is being erased is not written back."""
         body = clean_seen(text)
-        ids = [message_key(m) for m in msg_ids if m]
+        ids = [file_key(m, n) for m, n in files if m]
         if not body or not ids:
             return ""
         key = chat_key(account_id, chat_id)
@@ -366,6 +377,8 @@ class SeenNotes:
             f"<!-- tin:{','.join(ids)} nguoi:{person_key(account_id, sender_id)} -->\n{body}\n\n"
         )
         with self._lock:
+            if not still():
+                return ""
             root = self._vault()
             base = root / bot_folder / NOTES_FOLDER
             folder = next((f for f in self._folders(key) if f.parent == base), None)
@@ -395,8 +408,9 @@ class SeenNotes:
                         entry,
                     )
                 self._save(path, whole)
-            except OSError:
-                logger.warning("what a customer sent was not noted", exc_info=True)
+            except OSError as exc:
+                # No traceback: the path holds the customer's name.
+                logger.warning("what a customer sent was not noted: %s", type(exc).__name__)
                 return ""
             return path.relative_to(root).as_posix()
 
@@ -413,8 +427,19 @@ class SeenNotes:
 
     def read(self, account_id: str, chat_id: str, msg_ids: Iterable[str]) -> dict[str, str]:
         """``{message id: what it showed}`` for messages of THIS chat only."""
-        wanted = {message_key(m): m for m in msg_ids if m}
         out: dict[str, str] = {}
+        for (msg_id, _), text in sorted(self.read_files(account_id, chat_id, msg_ids).items()):
+            old = out.get(msg_id, "")
+            if text not in old:  # an album is described in one entry
+                out[msg_id] = f"{old}\n{text}" if old else text
+        return out
+
+    def read_files(
+        self, account_id: str, chat_id: str, msg_ids: Iterable[str]
+    ) -> dict[tuple[str, int], str]:
+        """The same per file: ``{(message id, number of the file): what it showed}``."""
+        wanted = {message_key(m): m for m in msg_ids if m}
+        out: dict[tuple[str, int], str] = {}
         if not wanted:
             return out
         with self._lock:
@@ -425,14 +450,30 @@ class SeenNotes:
                     except OSError:
                         continue
                     for found in _ENTRY.finditer(text):
-                        for key in found["ids"].split(","):
-                            if key in wanted:
-                                # A message may hold a picture and a video: two entries.
-                                old = out.get(wanted[key])
-                                new = found["text"].strip()
-                                out[wanted[key]] = f"{old}\n{new}" if old else new
-                    if len(out) == len(wanted):
-                        return out
+                        for one in found["ids"].split(","):
+                            key, _, number = one.partition(".")
+                            if key in wanted and (not number or number.isdecimal()):
+                                # What was said in a video may be a second entry.
+                                at = (wanted[key], int(number or 0))
+                                old, new = out.get(at), found["text"].strip()
+                                out[at] = f"{old}\n{new}" if old else new
+        return out
+
+    def of_person(self, account_id: str, sender_id: str) -> list[dict[str, str]]:
+        """What one person's files showed, in every chat (the export of a customer's data)."""
+        who = person_key(account_id, sender_id)
+        out: list[dict[str, str]] = []
+        with self._lock:
+            for path in sorted((self._vault() / DOCS_ROOT).glob(f"*/{NOTES_FOLDER}/*/*.md")):
+                if path.is_symlink() or not path.is_file():
+                    continue
+                with contextlib.suppress(OSError):
+                    text = path.read_text(encoding="utf-8", errors="replace")
+                    out += [
+                        {"day": path.stem[:10], "text": m["text"].strip()}
+                        for m in _ENTRY.finditer(text)
+                        if m["who"] == who
+                    ]
         return out
 
     def drop_chat(self, account_id: str, chat_id: str) -> int:
@@ -471,6 +512,6 @@ class SeenNotes:
                         with contextlib.suppress(OSError):
                             path.parent.rmdir()
                     gone += len(mine)
-                except OSError:
-                    logger.warning("a customer's notes were not erased", exc_info=True)
+                except OSError as exc:
+                    logger.warning("a customer's notes were not erased: %s", type(exc).__name__)
         return gone

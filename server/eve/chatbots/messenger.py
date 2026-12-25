@@ -538,6 +538,10 @@ def _event_text(message: dict[str, Any], postback: dict[str, Any] | None) -> tup
         if isinstance(quick, dict) and isinstance(quick.get("payload"), str):
             return quick["payload"][:2000], "text"
     kind = "text"
+    seen = _attachments(message)
+    if seen:  # a picture sent together with a file or a link counts as the picture
+        shape = {"image": "photo"}.get(seen[0].shape, seen[0].shape)
+        return out[:2000], shape
     for attachment in _attachment_rows(message):
         if not isinstance(attachment, dict):
             continue

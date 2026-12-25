@@ -147,15 +147,17 @@ def conversation_data(rel: str) -> bool:
     dirs, name = parts[:-1], parts[-1]
     if dirs[:2] == ["memory", "conversations"] or dirs[:1] == ["zalo-media"]:
         return True
-    if dirs[:3] == ["memory", "learned", "bots"] and ".private." in name:
-        return True  # cases learned from customers' chats (bảng 3C, C8)
+    if dirs[:3] == ["memory", "learned", "bots"]:
+        # Cases learned from customers' chats (bảng 3C, C8); the other file holds chat ids and
+        # lessons drawn from group chats.
+        return True
     if len(dirs) >= 2 and dirs[0] == "attachments" and _MONTH.fullmatch(dirs[1]):
         return True  # pictures sent in chat
     if len(dirs) >= 2 and dirs[0] == "chatbot":
-        # Notes a bot wrote, what it saw in pictures, and the replies it learned (a conflict
-        # copy has a longer name).
+        # Notes a bot wrote, what it saw in pictures, and the replies it learned (copies of that
+        # file have longer names).
         return (len(dirs) >= 3 and dirs[2] in BOT_CHAT_DIRS) or (
-            len(dirs) == 2 and name.startswith("da-xac-nhan.")
+            len(dirs) == 2 and name.startswith("da-xac-nhan")
         )
     return False
 
@@ -704,13 +706,27 @@ class Mirror:
             return set()
         return set(self.git.lines("ls-tree", "-r", "--name-only", "-z", "HEAD"))
 
+    def carries(self, remote_exists: bool) -> bool:
+        """Whether a commit GitHub does not have yet holds conversation data, whatever the
+        current files are."""
+        new = "FETCH_HEAD..HEAD" if remote_exists else "HEAD"
+        # -m: what a merge itself brought in, too. A deletion carries no content.
+        past = self.git.run(
+            "log", "-m", "--format=", "--name-only", "--no-renames", "--diff-filter=d", "-z", new,
+            timeout=GIT_TIMEOUT,
+        )  # fmt: skip
+        if past.returncode != 0:
+            raise SyncError(self.git.error("log", past))  # unsure: nothing is sent
+        names = (p.strip("\n") for p in past.stdout.split("\0"))
+        return any(conversation_data(p.partition("/")[2]) for p in names if p)
+
     def strip(self, remote_exists: bool, report: Report) -> str:
         """Take conversation data out of the merged tree. Returns an error, or ``""``.
 
         Earlier versions sent some of it. Removing it here removes it from the repository's
-        current files; the commits already on GitHub keep it, which the owner is told. While the
-        remote is still empty nothing of the old local history has to go up: it starts again
-        from the clean tree.
+        current files; the commits already on GitHub keep it, which the owner is told. Commits
+        that are only on this machine (a push that failed, a repository made anew) must not
+        carry it there either: they are replaced by one commit of the clean tree.
         """
         git = self.git
         if git.head() is None:
@@ -726,17 +742,15 @@ class Mirror:
             result = git.run("commit", "--quiet", "-m", "eve: gỡ dữ liệu hội thoại")
             if result.returncode != 0:
                 return git.error("commit", result)
-        if remote_exists:
-            if found:
-                report.warnings.append(
-                    f"Đã gỡ {len(found)} tệp hội thoại khỏi repository. Bản cũ vẫn còn trong "
-                    "lịch sử commit trên GitHub: muốn xoá hẳn thì tạo repository mới, đổi địa "
-                    "chỉ ở đây rồi xoá repository cũ."
-                )
-            return ""
-        past = git.lines("log", "--format=", "--name-only", "-z", timeout=GIT_TIMEOUT)
-        if any(conversation_data(p.strip("\n").partition("/")[2]) for p in past):
-            fresh = git.run("commit-tree", "HEAD^{tree}", "-m", "eve: bắt đầu lịch sử mới")
+        if remote_exists and found:
+            report.warnings.append(
+                f"Đã gỡ {len(found)} tệp hội thoại khỏi repository. Bản cũ vẫn còn trong lịch sử "
+                "commit trên GitHub: muốn xoá hẳn thì tạo repository mới, đổi địa chỉ ở đây rồi "
+                "xoá repository cũ."
+            )
+        if self.carries(remote_exists):
+            parent = ("-p", "FETCH_HEAD") if remote_exists else ()
+            fresh = git.run("commit-tree", "HEAD^{tree}", *parent, "-m", "eve: gộp thay đổi")
             if fresh.returncode != 0:
                 return git.error("commit-tree", fresh)
             result = git.run("update-ref", "HEAD", fresh.stdout.strip())
@@ -1167,6 +1181,9 @@ class GitHubSync:
                 return report
             if mirror.git.head() is None:
                 report.ok = True  # both sides empty
+                return report
+            if await asyncio.to_thread(mirror.carries, found):
+                report.error = "Lượt này còn chứa dữ liệu hội thoại nên không gửi gì lên GitHub."
                 return report
             pushed, overtaken, error = await asyncio.to_thread(mirror.push)
             if pushed:

@@ -138,6 +138,7 @@ CONVERSATIONS = (
     "chatbot/bot-a/da-xac-nhan.md",
     "chatbot/bot-a/da-xac-nhan.conflict-local-20261225-010203.md",
     "memory/learned/bots/bot-a.private.json",
+    "memory/learned/bots/bot-a.json",
     "attachments/2026-12/a.png",
 )
 
@@ -149,7 +150,6 @@ def test_conversation_data_never_travels() -> None:
     for rel in (
         "chatbot/bot-a/bang-gia.md",
         "chatbot/bot-a/rieng-theo-nhom/1/hop-dong.md",
-        "memory/learned/bots/bot-a.json",
         "notes/ghi-chep/a.md",
         "attachments/so-do.png",
     ):
@@ -592,3 +592,22 @@ def test_routes_are_owner_only_and_never_show_the_token(
     with state.core.db.session() as session:
         actions = {e.action for e in session.query(AuditEvent)}
     assert {"github_sync.configure", "github_sync.disconnect"} <= actions
+
+
+def test_an_unpushed_commit_of_an_older_version_never_leaves(
+    machines: tuple[Machine, Machine], remote: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The old version committed a conversation, could not push, then Eve was updated."""
+    a, _ = machines
+    put(a.vault(), "notes/n.md", "ghi chú\n")
+    assert a.run().ok
+    put(a.vault(), "memory/conversations/2026-12-25.md", "KHACH-0901\n")
+    with monkeypatch.context() as before:
+        before.setattr(gs, "conversation_data", lambda _rel: False)
+        before.setattr(gs.Mirror, "fetch", lambda _self: (False, "fetch: offline"))
+        assert not a.run().ok
+    put(a.vault(), "notes/m.md", "ghi chú mới\n")
+    assert a.run().ok
+    history = remote_history(remote)
+    assert "KHACH-0901" not in history
+    assert "ghi chú mới" in history

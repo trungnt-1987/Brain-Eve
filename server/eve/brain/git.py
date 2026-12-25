@@ -123,7 +123,15 @@ class GitRepo:
 
     def commit_paths(self, paths: list[str], message: str) -> str | None:
         """Stage the given paths (adds, edits, deletions) and commit. ``None`` if no change."""
-        self.run("add", "--all", "--", *paths)
+        try:
+            self.run("add", "--all", "--", *paths)
+        except GitError:
+            # A path the vault keeps out of its history (.gitignore) is saved, not committed.
+            out = self.run("check-ignore", "-z", "--", *paths, check=False).split("\0")
+            paths = [p for p in paths if p not in out]
+            if not paths:
+                return None
+            self.run("add", "--all", "--", *paths)
         if not self.run("status", "--porcelain", "--", *paths).strip():
             return None
         self.run("commit", "--quiet", "-m", message, "--", *paths)
