@@ -113,6 +113,8 @@ export interface WindowsUpdate {
   version: string | null;
   size_mb: number;
   done_mb: number;
+  /** Downloaded: it goes on when the meeting being recorded is over. */
+  waiting: boolean;
   when: 'now' | 'tonight' | null;
   phase: 'idle' | 'downloading' | 'installing' | 'failed';
   problem: 'disk' | 'network' | 'damaged' | 'setup' | 'in_use' | 'terms' | null;

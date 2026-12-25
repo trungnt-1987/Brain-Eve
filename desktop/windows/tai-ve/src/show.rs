@@ -157,8 +157,8 @@ fn again(problem: Problem) -> bool {
         Problem::Full => "Ổ đĩa không đủ chỗ. Dọn bớt rồi thử lại.\nThe disk is full. Free some space and try again.",
         Problem::Damaged => "Tệp tải về không đúng nên không dùng được. Hãy thử lại.\nThe downloaded file is not the right one. Try again.",
         Problem::Blocked => "Windows hoặc phần mềm diệt virus không cho lưu hay mở bộ cài.\nWindows or a virus scanner does not let the setup be saved or opened.",
-        Problem::Gone => "Máy chủ không còn tệp của phiên bản này. Tải bản mới ở github.com/trungnt-1987/Brain-Eve/releases\nThe server no longer has this version. Get the new one from the page above.",
-        _ => "Kiểm tra mạng rồi thử lại, phần đã tải được giữ nguyên.\nCheck the network and try again. What has arrived is kept.",
+        Problem::Gone => "Tệp của phiên bản này không còn nữa. Tải bản mới ở github.com/trungnt-1987/Brain-Eve/releases\nThis version is no longer there. Get the new one from the page above.",
+        _ => "Kiểm tra mạng rồi thử lại, phần đã tải được giữ nguyên. Vẫn không được thì tải tệp đủ EveBrain-Setup.exe bằng trình duyệt ở github.com/trungnt-1987/Brain-Eve/releases\nCheck the network and try again. What has arrived is kept. If it still fails, get the complete EveBrain-Setup.exe with a browser from the page above.",
     };
     dialog(title, why, TASKDIALOG_FLAGS(0), &[(IDRETRY.0, "Thử lại (Try again)")], None) == Some(IDRETRY.0)
 }

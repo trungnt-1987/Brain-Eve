@@ -77,14 +77,15 @@ public static class Eve {
   public static bool Answers(IntPtr h) { IntPtr said; return SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 2, 3000, out said) != IntPtr.Zero; }
   public static string State(IntPtr h) { return !IsWindowVisible(h) ? "hidden" : IsIconic(h) ? "minimized" : IsZoomed(h) ? "maximized" : "normal"; }
   public static List<string> All = new List<string>();
-  public static IntPtr Front;
+  public static IntPtr Front, Question;
   public static IntPtr Main(uint eve) {
-    IntPtr found = IntPtr.Zero; Front = IntPtr.Zero;
+    IntPtr found = IntPtr.Zero; Front = IntPtr.Zero; Question = IntPtr.Zero;
     EnumWindows((h, x) => {
       uint pid; GetWindowThreadProcessId(h, out pid);
       var title = new StringBuilder(200); GetWindowText(h, title, 200);
       var kind = new StringBuilder(200); GetClassName(h, kind, 200);
       if (pid == eve || title.ToString().Contains("EveBrain")) All.Add(pid + " [" + kind + "] '" + title + "' " + State(h));
+      if (pid == eve && kind.ToString() == "#32770" && IsWindowVisible(h)) Question = h;
       if (pid == eve && kind.ToString() == "Tauri Window" && title.ToString() == "EveBrain") {
         if (Front == IntPtr.Zero) Front = h;
         found = h; // the last one: a file opens in front of it
@@ -281,6 +282,13 @@ if (part === 'first') {
     await sleep(15_000);
     again();
     await until(() => placed() === 'normal');
+    // Quitting now asks first. "No" (IDNO, 7): Eve stays and the recording goes on.
+    const asked = () => ask('[Eve]::Question -ne [IntPtr]::Zero') === 'True';
+    await page.evaluate(() => window.location.assign('eve-window:quit'));
+    await until(asked, 20_000, 'the question before Eve ends');
+    screen('4b-hoi-truoc-khi-thoat');
+    ask('[void][Eve]::PostMessage([Eve]::Question, 0x111, [IntPtr]7, [IntPtr]::Zero)');
+    await until(() => !asked());
     await page.getByRole('button', { name: 'Kết thúc họp' }).click();
     await page.getByRole('button', { name: 'Kết thúc', exact: true }).click();
     const done = await until(async () => {

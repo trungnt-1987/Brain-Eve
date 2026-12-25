@@ -19,7 +19,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINF
 use windows::Win32::UI::Shell::{SetCurrentProcessExplicitAppUserModelID, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MessageBoxW, RegisterClassW,
-    MB_ICONWARNING, MB_OK, MSG, SW_SHOWNORMAL, WINDOW_EX_STYLE, WM_ENDSESSION, WM_WTSSESSION_CHANGE,
+    IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MSG, SW_SHOWNORMAL, WINDOW_EX_STYLE, WM_ENDSESSION, WM_WTSSESSION_CHANGE,
     WNDCLASSW, WS_POPUP, WTS_SESSION_LOCK,
 };
 use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
@@ -197,6 +197,12 @@ pub fn normal_priority() {
 
 pub fn warn(text: &str) {
     unsafe { MessageBoxW(None, &HSTRING::from(text), w!("EveBrain"), MB_OK | MB_ICONWARNING) };
+}
+
+/// Yes or no; Enter alone says no. Waits: never on the window's own thread.
+pub fn sure(text: &str) -> bool {
+    let how = MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST;
+    unsafe { MessageBoxW(None, &HSTRING::from(text), w!("EveBrain"), how) == IDYES }
 }
 
 pub enum Session {

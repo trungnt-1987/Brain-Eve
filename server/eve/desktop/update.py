@@ -46,6 +46,8 @@ FIRST_CHECK_S = 60.0
 CHECK_S = 12 * 3600.0
 #: After a check without an answer, and between two looks whether the night has come.
 AGAIN_S = 3600.0
+#: How often "now" looks whether the meeting being recorded is over.
+RECORDING_LOOK_S = 5.0
 LOOK_S = 60.0
 #: Pressing "Kiểm tra" more often than this shows the last answer.
 CHECK_GAP_S = 20.0
@@ -87,6 +89,7 @@ class WindowsUpdates:
         *,
         run_setup: Callable[[Path, bool], None],
         quiet: Callable[[], Awaitable[bool]],
+        recording: Callable[[], Awaitable[bool]],
         transport: httpx.AsyncBaseTransport | None = None,
         now: Callable[[], datetime] = lambda: datetime.now().astimezone(),
         keys: tuple[str, ...] = signed.KEYS,
@@ -95,6 +98,7 @@ class WindowsUpdates:
         self.app = app
         self._run_setup = run_setup
         self._quiet = quiet
+        self._recording = recording
         self._transport = transport
         self._now = now
         self._keys = keys
@@ -106,6 +110,8 @@ class WindowsUpdates:
         self.check_ok: bool | None = None
         self.phase: Phase = "idle"
         self.problem: Problem | None = None
+        #: Everything is here; a meeting is still being recorded.
+        self.waiting = False
         self.done = 0
         self.setup = self._kept()
         self.when: When | None = self._plan()
@@ -265,6 +271,10 @@ class WindowsUpdates:
             if tonight and not await self._good_moment():
                 self.phase = "idle"  # the file stays, for the next quiet hour
                 return
+            while await self._recording():
+                self.waiting = True
+                await asyncio.sleep(RECORDING_LOOK_S)
+            self.waiting = False
             # The file that runs is the signed one, not only the one that arrived.
             if (await asyncio.to_thread(digest, path)).hexdigest() != setup.sha256:
                 path.unlink(missing_ok=True)

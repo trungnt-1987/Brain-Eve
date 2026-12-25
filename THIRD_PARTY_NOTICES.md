@@ -110,7 +110,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   https://github.com/git-for-windows/build-extra), **Node.js** 24.24.0 (MIT and the licenses in
   `licenses/node-LICENSE.txt`) for the Zalo personal helper, **rclone** 1.76.1 (MIT) for
   cloud backups, **cloudflared** 2026.12.2 (Apache-2.0) for Remote access, **FFmpeg** 9.1
-  (LGPL-2.1-or-later; the build `n9.1-7-gb19b76de55-win64-lgpl` of
+  (LGPL-3.0-or-later, as it is built with `--enable-version3`; the build `n9.1-7-gb19b76de55-win64-lgpl` of
   https://github.com/BtbN/FFmpeg-Builds, tag `autobuild-2026-11-30-12-45`, whose scripts name the
   source of every library in it; FFmpeg itself:
   https://github.com/FFmpeg/FFmpeg/commit/b19b76de55) as a separate program that reads

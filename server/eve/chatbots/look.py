@@ -45,6 +45,7 @@ from eve.chatbots.media import (
     clean_seen,
 )
 from eve.chatbots.video import MediaReadError, read_voice, watch
+from eve.core import hostos
 from eve.core.errors import EveError
 from eve.media.eyes import BorrowedEyes
 from eve.media.image_prep import ImagePrepError
@@ -65,6 +66,9 @@ _LINES = {
     "voice": ThreadPoolExecutor(1, thread_name_prefix="eve-chatbot-voice"),
     "image": ThreadPoolExecutor(2, thread_name_prefix="eve-chatbot-picture"),
 }
+if hostos.WINDOWS:
+    # There the server and every program it starts share one memory limit: one file at a time.
+    _LINES = dict.fromkeys(_LINES, ThreadPoolExecutor(1, thread_name_prefix="eve-chatbot-file"))
 #: How long a turn waits for its file, the files before it included.
 QUEUE_TIMEOUT = 240.0
 
@@ -99,13 +103,13 @@ REASONS = {
     "too_large": "tệp quá lớn",
     "too_many": "khách gửi quá nhiều tệp hoặc tệp quá nặng trong một giờ",
     "too_slow": "tệp mất quá nhiều thời gian để đọc",
-    "busy": "máy chủ đang đọc nhiều tệp khác, chưa tới lượt",
+    "busy": "Eve đang đọc nhiều tệp khác, chưa tới lượt",
     "unreadable": "tệp hỏng hoặc không đúng định dạng",
     "unavailable": "không tải được từ kênh",
     "no_ears": "chưa có Model nào nghe được",
     "no_eyes": "chưa có Model nào xem được",
     "missing": "Eve không lưu được tệp này",
-    "gone": "tệp không còn trên máy chủ, tệp chỉ giữ 24 giờ",
+    "gone": "tệp không còn trong Eve, tệp chỉ giữ 24 giờ",
 }
 
 

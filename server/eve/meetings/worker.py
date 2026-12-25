@@ -20,6 +20,7 @@ import contextlib
 import logging
 import time
 from collections.abc import Callable, Iterable
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from eve.meetings.audio import Converter, StoppedError
@@ -65,6 +66,10 @@ class MeetingWorker:
         # Now, not in the thread that converts: the server may be gone before that one is.
         for service in self._services():
             service.give_back()
+
+    def arriving(self, *within: timedelta) -> bool:
+        """Whether a meeting of any Brain is being recorded or uploaded right now."""
+        return any(service.arriving(*within) for service in self._services())
 
     def work(self) -> None:
         """Process every waiting meeting."""

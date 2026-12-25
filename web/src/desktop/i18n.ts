@@ -105,6 +105,7 @@ const vi = {
       hide: 'Ẩn thông báo của bản này',
       closeNews: 'Đóng',
       downloading: 'Đang tải Eve {{version}}: {{done}} trên {{size}} MB',
+      recording: 'Đã tải xong Eve {{version}}. Eve đang ghi âm cuộc họp nên sẽ cài sau khi ghi xong.',
       installing: 'Đang cài Eve {{version}}. Eve sẽ đóng rồi tự mở lại.',
       failed: 'Chưa cập nhật được lên Eve {{version}}. Bản đang dùng vẫn chạy bình thường.',
       problem: {
@@ -261,6 +262,7 @@ const en: typeof vi = {
       hide: 'Hide this notice for this version',
       closeNews: 'Close',
       downloading: 'Downloading Eve {{version}}: {{done}} of {{size}} MB',
+      recording: 'Eve {{version}} is downloaded. A meeting is being recorded: Eve installs it once that is over.',
       installing: 'Installing Eve {{version}}. Eve will close and open again by itself.',
       failed: 'Could not update to Eve {{version}}. The current version still works as before.',
       problem: {

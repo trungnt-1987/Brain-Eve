@@ -38,6 +38,8 @@ pub struct Eve {
     /// Set while the server answers.
     pub address: Mutex<Option<http::Address>>,
     pub quitting: AtomicBool,
+    /// Asked whether to end; a second press meanwhile does nothing.
+    pub leaving: AtomicBool,
     /// The error page shows: only there "Thử lại" and "Khôi phục" mean something.
     pub failed: AtomicBool,
     /// Eve's page runs and listens; until then what it must know waits in `news`.
@@ -107,7 +109,7 @@ pub fn order(app: &AppHandle, word: &str) {
         "maximize" => window::maximize(app),
         "close" => window::close(app),
         // The answer to "what does closing mean" when the server could not write it down.
-        "quit" => quit(app),
+        "quit" => leave(app),
         "tray" => window::to_tray(app),
         "locked" => window::close_views(app),
         // The first steps are done. From another thread: not in the middle of this word.
@@ -157,6 +159,21 @@ pub fn lock(app: &AppHandle, reason: &'static str) {
             window::show(app);
             tell(app, json!({ "kind": "pin" }));
         }
+    });
+}
+
+/// The owner wants Eve to end: asked once more while a meeting is being recorded.
+pub fn leave(app: &AppHandle) {
+    aside(app, |app, eve| {
+        if eve.leaving.swap(true, SeqCst) {
+            return; // the question is on the screen
+        }
+        let address = eve.address.lock().unwrap().clone();
+        let answer = address.and_then(|address| address.post("/api/desktop/shell/leaving", json!({})).ok());
+        if answer.is_none_or(|a| a.body["recording"] != true) || win::sure(eve.words().recording) {
+            quit(app);
+        }
+        eve.leaving.store(false, SeqCst);
     });
 }
 
@@ -223,6 +240,7 @@ fn main() {
         core: Mutex::new(None),
         address: Mutex::new(None),
         quitting: AtomicBool::new(false),
+        leaving: AtomicBool::new(false),
         failed: AtomicBool::new(false),
         page_ready: AtomicBool::new(false),
         news: Mutex::new(Vec::new()),

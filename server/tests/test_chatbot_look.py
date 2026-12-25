@@ -39,6 +39,7 @@ from eve.chatbots.runtime import APOLOGY
 from eve.chatbots.store import AccountView
 from eve.chatbots.telegram import TelegramApi, TelegramError, parse_update
 from eve.chatbots.video import MediaReadError, Watched, frame_plan, read_voice, watch
+from eve.core import hostos
 from eve.core.db import utcnow
 from eve.core.errors import EveError
 from eve.media import stranger
@@ -159,8 +160,9 @@ def test_the_bot_sees_a_picture_and_what_it_shows_is_noted(brain: AppState) -> N
     assert "0x80070005" in note[0].read_text(encoding="utf-8")
     kept = files(brain)
     assert sorted(p.suffix for p in kept) == [".jpg", ".json"]
-    assert all(p.stat().st_mode & 0o077 == 0 for p in kept)
-    assert all(p.stat().st_mode & 0o077 == 0 for p in [k.parent for k in kept])
+    if not hostos.WINDOWS:  # there the whole data folder is closed
+        assert all(p.stat().st_mode & 0o077 == 0 for p in kept)
+        assert all(p.stat().st_mode & 0o077 == 0 for p in [k.parent for k in kept])
     assert "Lan" not in str(kept[0])
     # The platform's own id of the file is not kept once it was fetched.
     assert '"ref": ""' in next(p for p in kept if p.suffix == ".json").read_text()

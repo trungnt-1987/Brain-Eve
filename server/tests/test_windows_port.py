@@ -97,6 +97,31 @@ def test_limit_self(code: str) -> None:
     assert done.stdout.split() == ["in"]
 
 
+@pytest.mark.skipif(not hostos.WINDOWS, reason="only there one limit is shared")
+def test_a_program_that_opens_files_leaves_room_for_eve(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(hostos.FILE_MEMORY, "256")
+    monkeypatch.setenv("EVE_SECRET", "x")
+    assert "EVE_SECRET" not in hostos.bare_env()
+    for code, fine in (("print(1)", True), ("bytearray(600 * 1048576)", False)):
+        done = subprocess.run(  # noqa: S603
+            limited(code), capture_output=True, env={**os.environ, **hostos.bare_env()}, check=False
+        )
+        assert (done.returncode == 0) is fine
+
+
+@pytest.mark.skipif(not hostos.WINDOWS, reason="only there a job counts them")
+def test_a_limited_program_starts_no_others() -> None:
+    more = "import subprocess, sys; a = [sys.executable, '-c', 'import time; time.sleep(9)']"
+    code = f"{more}; [subprocess.Popen(a) for _ in range(4)]"
+    done = subprocess.run(limited(code), capture_output=True, timeout=60, check=False)  # noqa: S603
+    assert done.returncode != 0
+
+
+def test_what_a_limit_ended() -> None:
+    assert hostos.ended_by_limit(1816 if hostos.WINDOWS else -9)
+    assert not hostos.ended_by_limit(1)
+
+
 def limited(code: str) -> list[str]:
     return [sys.executable, "-B", "-m", "eve.meetings.limited", sys.executable, "-c", code]
 

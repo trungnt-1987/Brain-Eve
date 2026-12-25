@@ -10,7 +10,8 @@ the rest.
 ffmpeg reads files strangers made, so it runs with hard limits (:mod:`eve.meetings.limited`), no
 environment, no network protocol and only the format Eve recognised itself. Sound goes in and
 out through pipes; a format whose index is at the end needs a file it can seek in, which then
-lives in memory only (``memfd``), never on the disk.
+lives in memory only (``memfd``), never on the disk. Windows has no such file: see
+:func:`_in_memory`.
 """
 
 from __future__ import annotations
@@ -274,7 +275,7 @@ def _in_memory(pieces: Iterable[bytes], size: int) -> Iterator[int]:
     if size > MAX_IN_MEMORY or (free is not None and size + _SPARE_MEMORY > free):
         raise SoundError("no_memory")
     if sys.platform == "win32":
-        where = tempfile.gettempdir()
+        where = hostos.private_temp or tempfile.gettempdir()
         name = os.path.join(where, f"eve-{os.urandom(8).hex()}.tmp")
         if shutil.disk_usage(where).free < size + _SPARE_MEMORY:
             raise SoundError("no_memory")

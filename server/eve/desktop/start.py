@@ -47,6 +47,7 @@ STATE_FILE = "start.json"
 VERSION_FILE = "version.json"
 #: Says that the folder was closed to other accounts.
 PRIVATE_FILE = ".rieng"
+TEMP_FOLDER = "tam"
 RECOVERY_FILES = "eve-tep-khoa-khoi-phuc-*.json"
 FOLDERS = ("data", "keys", "backups", "logs", "tunnel", "zalo-link", "zalo-data", "work")
 UPDATES_FOLDER = "updates"
@@ -158,6 +159,14 @@ def prepare(home: Path) -> None:
     free = shutil.disk_usage(home).free // 1_048_576
     if free < MIN_FREE_MB:
         raise CannotStartError("disk", free_mb=free, need_mb=MIN_FREE_MB)
+
+
+def own_temp(home: Path) -> Path:
+    """An empty folder for files with somebody's data in them, as closed as the data itself."""
+    folder = home / TEMP_FOLDER
+    hostos.rmtree(folder, ignore_errors=True)  # what a power cut left behind
+    folder.mkdir(exist_ok=True)
+    return folder
 
 
 def _number(version: str) -> tuple[int, ...]:
@@ -423,10 +432,11 @@ def run(args: Namespace) -> int:
     os.umask(0o077)
     with _failures(home):
         prepare(home)
+        hostos.private_temp = str(own_temp(home))
         write_state(home, "starting")
         door = listen(args.port)
         from eve.desktop.helpers import Helpers, tunnel_helper, zalo_helper
-        from eve.desktop.host import LEVEL_CODEX_MB, LEVEL_TURNS, read_settings
+        from eve.desktop.host import LEVEL_CODEX_MB, LEVEL_FILE_MB, LEVEL_TURNS, read_settings
 
         port = int(door.getsockname()[1])
         os.environ.update(environment(home, app, port=port))
@@ -435,6 +445,7 @@ def run(args: Namespace) -> int:
         load.background.limit = LEVEL_TURNS[level]
         load.slower = SLOWER
         os.environ["EVE_CODEX_POOL_MB"] = str(LEVEL_CODEX_MB[level])
+        os.environ[hostos.FILE_MEMORY] = str(LEVEL_FILE_MB[level])
         add_programs(app)
         from eve.core.config import get_settings
 
@@ -477,11 +488,13 @@ def run(args: Namespace) -> int:
     core = state.core
     core.desktop = desktop = Desktop(key, home, core.auth, port=port, start_locked=restored)
     core.push.on_this_computer = desktop.notice
+    desktop.arriving = core.meetings.arriving
     desktop.updates = WindowsUpdates(
         home,
         app,
         run_setup=lambda path, night: desktop.emit("update", file=path.name, night=night),
         quiet=desktop.quiet,
+        recording=desktop.recording,
     )
     about = read_about(app)
     if about is not None:

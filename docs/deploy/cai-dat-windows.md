@@ -126,8 +126,8 @@ Eve hỏi GitHub hai lần mỗi ngày. Có bản mới thì một dòng hiện 
 | Nút | Việc Eve làm |
 |---|---|
 | Có gì mới | Hiện các thay đổi của bản mới |
-| Tối nay | Tải và cài sau 22:00, khi không ai dùng máy trong 10 phút và Eve không có việc đang chạy. Bản có điều khoản mới thì Eve chờ người dùng bấm **Cập nhật ngay** để đọc và đồng ý |
-| Cập nhật ngay | Tải, đóng Eve, cài rồi tự mở lại |
+| Tối nay | Tải và cài sau 22:00, khi không ai dùng máy trong 10 phút, Eve không có việc đang chạy và không ghi âm cuộc họp. Bản có điều khoản mới thì Eve chờ người dùng bấm **Cập nhật ngay** để đọc và đồng ý |
+| Cập nhật ngay | Tải, đóng Eve, cài rồi tự mở lại. Đang ghi âm cuộc họp thì Eve chờ ghi xong mới cài |
 | X | Ẩn dòng này cho tới bản sau |
 
 Không bấm thì Eve không tải bản mới. **Kiểm tra bản mới** nằm ở **Cài đặt hệ thống > Eve trên Windows**. Eve chỉ cài
@@ -166,6 +166,6 @@ Eve tự khởi động lại phần lõi tối đa ba lần. Vẫn lỗi thì c
 - **Chưa chạy script của kỹ năng do người khác viết.** Bản sau mới có.
 - Máy tắt hoặc ngủ thì Eve cũng dừng. Chatbot cần trực cả ngày nên đặt trên máy chủ.
 - **Ghi âm Cuộc họp** chạy tiếp khi cửa sổ thu xuống khay. Máy ngủ hoặc thoát hẳn Eve thì dừng ghi; phần
-  đã ghi được giữ lại. Lần đầu bấm **Bắt đầu ghi**, Windows hỏi quyền dùng micro: chọn cho phép.
+  đã ghi được giữ lại. Đang ghi mà bấm thoát thì Eve hỏi lại. Lần đầu bấm **Bắt đầu ghi**, Windows hỏi quyền dùng micro: chọn cho phép.
 - **Zalo cá nhân** mặc định tắt. Đây là kết nối chưa chính thức: Zalo có thể khoá tài khoản, chỉ nên
   dùng tài khoản phụ.

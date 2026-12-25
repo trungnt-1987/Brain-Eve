@@ -156,6 +156,14 @@ const AGAIN: Record<string, Pair> = {
     'Chưa được phép dùng micro. Mở Settings > Privacy & security > Microphone trong Windows để cho phép rồi thử lại.',
     'The microphone is not allowed. Allow it in Windows under Settings > Privacy & security > Microphone, then try again.',
   ],
+  'meetings.rec.otherTab': [
+    'Cuộc họp đang được ghi ở một cửa sổ khác. Mở cửa sổ đó để dừng hoặc kết thúc.',
+    'The meeting is being recorded in another window. Open that window to pause or end it.',
+  ],
+  'meetings.up.stay': [
+    'Có thể mở trang khác của Eve trong lúc chờ. Đừng thoát hẳn Eve.',
+    'Other pages of Eve can be used meanwhile. Do not quit Eve.',
+  ],
   'meetings.rec.finishing': [
     'Đang lưu phần cuối',
     'Saving the last part',
@@ -230,6 +238,7 @@ const PHRASES: { vi: Rule[]; en: Rule[] } = {
     [/trình duyệt này/g, 'máy này'],
   ],
   en: [
+    [/in this browser/g, 'on this computer'],
     [/kept in (the|this) (Eve )?(server|browser)/g, 'kept on this computer'],
     [/on (the|this|its own) (Eve )?server/g, 'on this computer'],
     [/from the server/g, 'from this computer'],

@@ -230,7 +230,7 @@ def _limit_self() -> None:
     try:
         import resource  # POSIX only
     except ImportError:  # pragma: no cover - Windows
-        hostos.limit_self(WORKER_MEMORY_BYTES, WORKER_CPU_SECONDS)
+        hostos.limit_self(WORKER_MEMORY_BYTES, WORKER_CPU_SECONDS, processes=1)
         return
     resource.setrlimit(resource.RLIMIT_AS, (WORKER_MEMORY_BYTES, WORKER_MEMORY_BYTES))
     resource.setrlimit(resource.RLIMIT_CPU, (WORKER_CPU_SECONDS, WORKER_CPU_SECONDS))

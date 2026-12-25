@@ -33,6 +33,7 @@ import time
 import unicodedata
 from collections import deque
 from collections.abc import Callable, Mapping
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import parse_qs
@@ -60,6 +61,8 @@ EVENTS_KEPT = 200
 SETTINGS_FILE = "windows.json"
 #: "Tối nay" waits until nobody has touched the computer for this long.
 QUIET_S = 600
+#: ... and until no meeting has sent sound for this long: one that is paused goes on later.
+MEETING_OVER = timedelta(hours=1)
 LOCKED_TITLES = {"vi": "Eve có thông báo mới", "en": "Eve has something new"}
 
 Level = Literal["save", "balanced", "strong"]
@@ -69,6 +72,9 @@ LEVEL_MB: dict[str, int] = {"save": 1024, "balanced": 2048, "strong": 4096}
 #: keep while they wait for the next question.
 LEVEL_TURNS: dict[str, int] = {"save": 1, "balanced": 2, "strong": 0}
 LEVEL_CODEX_MB: dict[str, int] = {"save": 300, "balanced": 700, "strong": 1200}
+#: Most memory one program that opens a recording or a stranger's file may use: two of them
+#: leave room for the server, which shares the limit of the level with them.
+LEVEL_FILE_MB: dict[str, int] = {"save": 384, "balanced": 680, "strong": 1024}
 
 
 class DesktopSettings(BaseModel):
@@ -127,6 +133,8 @@ class Desktop:
         #: Set by the start command: nowhere else is there a program folder to replace.
         self.updates: WindowsUpdates | None = None
         self.claude: ClaudeCode | None = None
+        #: Whether a meeting is being recorded or uploaded (``MeetingWorker.arriving``).
+        self.arriving: Callable[..., bool] = lambda *within: False
         self._reported = asyncio.Event()
         self._ending = False
         self._first = True
@@ -270,7 +278,13 @@ class Desktop:
             task.get_name() == load.ANSWER_TASK for task in asyncio.all_tasks()
         ):
             return False
+        if await asyncio.to_thread(self.arriving, MEETING_OVER):
+            return False
         return (await self.report()).idle_s >= QUIET_S
+
+    async def recording(self) -> bool:
+        """Closing Eve now would cut a meeting off."""
+        return await asyncio.to_thread(self.arriving)
 
     # -- settings --------------------------------------------------------------------------------
 

@@ -119,6 +119,17 @@ async def report(body: DesktopReport, desktop: ShellDep) -> None:
     desktop.reported(body)
 
 
+class LeavingOut(BaseModel):
+    #: A meeting is being recorded: the window asks before it ends Eve.
+    recording: bool
+
+
+@router.post("/shell/leaving")
+async def leaving(desktop: ShellDep) -> LeavingOut:
+    """The owner wants to quit Eve."""
+    return LeavingOut(recording=await desktop.recording())
+
+
 class SetupEndIn(BaseModel):
     #: Exit code of the setup.
     code: int
@@ -243,6 +254,8 @@ class DesktopUpdateOut(BaseModel):
     version: str | None
     size_mb: int
     done_mb: int
+    #: Downloaded; "now" waits for the end of a meeting that is being recorded.
+    waiting: bool
     when: When | None
     phase: Phase
     problem: Problem | None
@@ -267,6 +280,7 @@ def _update_out(updates: WindowsUpdates, core: CoreState) -> DesktopUpdateOut:
         version=setup.version if setup else None,
         size_mb=round(setup.size / 1e6) if setup else 0,
         done_mb=round(updates.done / 1e6),
+        waiting=updates.waiting,
         when=updates.when,
         phase=updates.phase,
         problem=updates.problem,

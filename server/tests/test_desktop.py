@@ -1139,6 +1139,22 @@ def test_only_the_owner_row_changes(state: AppState, tmp_path: Path) -> None:
         assert users[0].pin_hash is None
 
 
+def test_what_a_power_cut_left_behind_is_removed(tmp_path: Path) -> None:
+    (tmp_path / "tam").mkdir()
+    (tmp_path / "tam" / "eve-1.tmp").write_bytes(b"x")
+    folder = start.own_temp(tmp_path)
+    assert folder.is_dir()
+    assert list(folder.iterdir()) == []
+
+
+def test_the_window_asks_before_it_cuts_a_meeting_off(window: TestClient, desktop: Desktop) -> None:
+    url = "/api/desktop/shell/leaving"
+    assert window.post(url, json={}).status_code == 404
+    assert window.post(url, json={}, headers=SHELL).json() == {"recording": False}
+    desktop.arriving = lambda *within: True
+    assert window.post(url, json={}, headers=SHELL).json() == {"recording": True}
+
+
 def test_environment_points_into_the_two_folders(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

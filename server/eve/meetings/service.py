@@ -84,6 +84,8 @@ OVERTIME_SECONDS = 1800
 #: A meeting whose sound stops the server this many times is not tried again by itself.
 MAX_ATTEMPTS = 3
 _OPEN = ("recording", "uploading")
+#: A page that records or uploads sends a piece every few seconds.
+SILENT = timedelta(minutes=2)
 
 
 class InvalidMeetingError(EveError):
@@ -875,6 +877,20 @@ class MeetingService:
             level=Level.WARNING,
             source_ref=f"meeting:{meeting_id}",
         )
+
+    def arriving(self, within: timedelta = SILENT) -> bool:
+        """Whether sound is being recorded or uploaded: something came ``within`` this time."""
+        with self._db.session() as session:
+            found = session.scalar(
+                select(Meeting.id)
+                .where(
+                    Meeting.status.in_(_OPEN),
+                    Meeting.deleted_at.is_(None),
+                    Meeting.updated_at > self._clock() - within,
+                )
+                .limit(1)
+            )
+        return found is not None
 
     # --------------------------------------------------------------------------- removing
     def sweep(self) -> int:

@@ -49,6 +49,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from eve.backup.archive import PREFIX
 from eve.backup.rclone import PushResult, Rclone, Runner
+from eve.core import hostos
 from eve.core.config import Settings
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.security.audit import AuditLog
@@ -866,7 +867,7 @@ class CloudBackup:
                 with contextlib.suppress(EveError):
                     tokens[key] = self.secrets.get(self._secret(key))
         parser = self._sections(self.code() if code is None else code, tokens, data)
-        fd, name = tempfile.mkstemp(prefix="eve-rclone-", suffix=".conf")
+        fd, name = tempfile.mkstemp(prefix="eve-rclone-", suffix=".conf", dir=hostos.private_temp)
         path = Path(name)
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:

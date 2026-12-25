@@ -249,6 +249,7 @@ const update = {
   version: null,
   size_mb: 0,
   done_mb: 0,
+  waiting: false,
   when: null,
   phase: 'idle',
   problem: null,
@@ -302,6 +303,8 @@ describe('a newer version', () => {
     await waitFor(() => expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('25'));
     expect(sent('POST /api/desktop/update')).toEqual([{ when: 'now' }]);
     expect(screen.queryByRole('button', { name: 'Tối nay' })).toBeNull();
+    answers['GET /api/desktop/update'] = { ...newer, when: 'now', phase: 'downloading', done_mb: 640, waiting: true };
+    expect(await screen.findByText(/đang ghi âm cuộc họp/, {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
   it('"Tối nay" is said once and can be taken back', async () => {

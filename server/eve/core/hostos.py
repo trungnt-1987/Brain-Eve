@@ -223,12 +223,25 @@ def rmtree(path: str | os.PathLike[str], *, ignore_errors: bool = False) -> None
     shutil.rmtree(path, onexc=retry)
 
 
-def limit_self(memory_bytes: int, cpu_seconds: int) -> None:
+#: Most memory (MB) of one program that opens a recording or a stranger's file, where Eve and
+#: all it starts share one limit (Windows). Set by ``eve.desktop.start``.
+FILE_MEMORY = "EVE_FILE_MEMORY_MB"
+#: How Windows ends a process that used up its CPU time (ERROR_NOT_ENOUGH_QUOTA).
+_OUT_OF_TIME = 1816
+
+
+def ended_by_limit(returncode: int) -> bool:
+    """Whether a program did not end by itself: a limit, or whoever stopped it."""
+    return returncode == _OUT_OF_TIME if WINDOWS else returncode < 0
+
+
+def limit_self(memory_bytes: int, cpu_seconds: int, processes: int = 0) -> None:
     """Cap this process's own memory and CPU time on Windows. Does nothing on Linux.
 
     The process joins a new job object that nothing else can open. The limits stay for as long
     as it lives; a process over the CPU time is ended by Windows. What it starts lives under the
-    same limits and ends with it.
+    same limits and ends with it. ``processes``: how many may live at once, this one included
+    (0: any number).
     """
     if sys.platform != "win32":
         return
@@ -258,11 +271,15 @@ def limit_self(memory_bytes: int, cpu_seconds: int) -> None:
             ("peak_job_memory", ctypes.c_size_t),
         ]
 
-    process_time, process_memory, with_me, extended_info = 0x2, 0x100, 0x2000, 9
+    process_time, active_process, process_memory, with_me = 0x2, 0x8, 0x100, 0x2000
+    extended_info = 9
     limits = Extended()
     limits.basic.flags = process_time | process_memory | with_me
     limits.basic.process_time = cpu_seconds * 10_000_000
     limits.process_memory = memory_bytes
+    if processes:
+        limits.basic.flags |= active_process
+        limits.basic.active_processes = processes
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateJobObjectW.restype = wintypes.HANDLE
     kernel32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
@@ -285,9 +302,18 @@ def limit_self(memory_bytes: int, cpu_seconds: int) -> None:
         raise ctypes.WinError(ctypes.get_last_error())
 
 
+#: Where files with a person's own data wait while a program reads them. ``None``: the usual
+#: place of the system. Eve for Windows sets a folder only this account may open, emptied at
+#: every start: TEMP may be shared there and Windows never tidies it.
+private_temp: str | None = None
+
+
 def bare_env() -> dict[str, str]:
     """For a program that opens a stranger's file: nothing of Eve's own environment."""
-    return {"PATH": default_path(), "LC_ALL": "C.UTF-8", **system_env()}
+    env = {"PATH": default_path(), "LC_ALL": "C.UTF-8", **system_env()}
+    if WINDOWS and (most := os.environ.get(FILE_MEMORY)):
+        env[FILE_MEMORY] = most
+    return env
 
 
 def bare_folder() -> str:

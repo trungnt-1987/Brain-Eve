@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 
 from eve.core import load
 from eve.desktop import signed, update
-from eve.desktop.host import Desktop, DesktopReport
+from eve.desktop.host import MEETING_OVER, Desktop, DesktopReport
 from eve.desktop.update import SETUP_FILE, SIGNED_FILE, WindowsUpdates
 from eve.state import AppState
 from eve.system.updates import UpdateService
@@ -132,7 +132,15 @@ def make(tmp_path: Path, signer: Signer) -> Callable[..., WindowsUpdates]:
         async def quiet() -> bool:
             return True
 
-        given = {"run_setup": lambda path, night: None, "quiet": quiet, "keys": (signer.public,)}
+        async def recording() -> bool:
+            return False
+
+        given = {
+            "run_setup": lambda path, night: None,
+            "quiet": quiet,
+            "recording": recording,
+            "keys": (signer.public,),
+        }
         return WindowsUpdates(
             home, app, transport=httpx.MockTransport(github), **{**given, **values}
         )
@@ -419,6 +427,32 @@ async def test_tonight_waits_for_the_night_and_a_quiet_computer(
 
 
 @awaited
+async def test_now_waits_for_the_end_of_a_meeting(
+    make: Callable[..., WindowsUpdates], signer: Signer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran: list[Path] = []
+    meeting = [True]
+
+    async def recording() -> bool:
+        return meeting[0]
+
+    monkeypatch.setattr(update, "RECORDING_LOOK_S", 0.02)
+    updates = make(
+        GitHub(signer.tag()), run_setup=lambda path, night: ran.append(path), recording=recording
+    )
+    await updates.check()
+    updates.choose("now")
+    looking = asyncio.create_task(updates.run())
+    await until(lambda: updates.waiting)
+    await asyncio.sleep(0.1)
+    assert (ran, updates.phase, updates.done) == ([], "downloading", len(SETUP))
+    meeting[0] = False
+    await until(lambda: bool(ran))
+    assert not updates.waiting
+    looking.cancel()
+
+
+@awaited
 async def test_somebody_comes_back_during_the_download(
     make: Callable[..., WindowsUpdates], signer: Signer
 ) -> None:
@@ -581,6 +615,10 @@ async def test_quiet_means_nobody_there_and_nothing_running(
     assert await desktop.quiet()
     async with load.background.turn():
         assert not await desktop.quiet()
+    desktop.arriving = lambda *within: within == (MEETING_OVER,)  # paused, or still recorded
+    assert not await desktop.quiet()
+    assert not await desktop.recording()
+    desktop.arriving = lambda *within: False
     answer = asyncio.create_task(asyncio.sleep(5), name=load.ANSWER_TASK)
     assert not await desktop.quiet()
     answer.cancel()

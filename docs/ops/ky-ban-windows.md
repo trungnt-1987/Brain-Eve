@@ -7,6 +7,12 @@ Bộ cài `.exe` không có chứng chỉ ký mã của Windows. Vì vậy Eve c
 `windows-vX.Y.Z` ký bằng **khoá phát hành sẵn có** ([ky-tag-phat-hanh.md](ky-tag-phat-hanh.md)). Khoá bí mật chỉ
 nằm trên máy của chủ dự án, GitHub không có.
 
+## 0. Trước khi phát hành
+
+Bản Docker nhận bản vá của ffmpeg, Git, Node.js khi dựng lại image. Bản Windows dùng các bản **ghim cứng** ở đầu
+`desktop/windows/thanh-phan.py`, không có công cụ nào tự nhắc. Trước mỗi bản, soát bản mới của ffmpeg (đọc tệp của
+người lạ nên quan trọng nhất), Git, Node.js, rclone, cloudflared; có bản vá bảo mật thì đổi số phiên bản cùng SHA-256.
+
 ## 1. Các bước của một bản
 
 | # | Ai làm | Việc |
@@ -36,7 +42,7 @@ git verify-tag "refs/tags/eve-v$v"; if ($?) { git switch --detach "refs/tags/eve
 **Không chạy `ky-ban.ps1` từ nhánh vừa `git pull`.** Lệnh trên lấy đúng tệp script nằm trong tag do chính chủ dự án
 ký. Ai chiếm được tài khoản GitHub có thể sửa nhánh `eve`, nhưng không sửa được nội dung của tag đã ký.
 
-Kết quả cần có: ba dòng `Good "git" signature for release@eve`, hai lần `Verification succeeded`, cuối cùng
+Kết quả cần có: ba dòng `Good "git" signature for release@eve`, ba lần `Verification succeeded` (tệp mô tả, bộ cài đủ, bộ cài nhỏ), cuối cùng
 là `Xong.`. Lệnh dừng mà không ký khi tag `eve-vX.Y.Z` sai chữ ký, bộ cài không phải do GitHub tạo từ đúng
 commit của tag đó, SHA-256 không khớp hoặc số gõ vào khác số phiên bản.
 

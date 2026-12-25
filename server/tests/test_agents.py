@@ -841,8 +841,11 @@ def test_a_workflow_run_outlives_its_page_and_dung_still_stops_it(
     with state.core.db.engine.connect() as conn:
         owner = int(conn.exec_driver_sql("SELECT id FROM users").scalar_one())
     conv = state.chat.conversations(owner, persona="workflow:wf")[0].id
-    assert state.chat.messages(owner, conv)[-1].content.startswith("Lần chạy #1 · 3 bước")
+    until = time.monotonic() + 10
+    while state.workflow_runner.running_in(conv) and time.monotonic() < until:
+        time.sleep(0.05)  # the run is written down first, then its answer
     assert not state.workflow_runner.running_in(conv)
+    assert state.chat.messages(owner, conv)[-1].content.startswith("Lần chạy #1 · 3 bước")
     assert client.post(f"/api/workflows/runs/{start['run_id']}/stop", headers=headers).json() == {
         "stopped": False
     }  # already over

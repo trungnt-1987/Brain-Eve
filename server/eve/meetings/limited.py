@@ -23,11 +23,15 @@ CPU_SECONDS = 1800
 OPEN_FILES = 64
 
 
-def limit(memory: int = MEMORY_BYTES, cpu: int = CPU_SECONDS, file_size: int = 0) -> None:
+def limit(
+    memory: int = MEMORY_BYTES, cpu: int = CPU_SECONDS, file_size: int = 0, processes: int = 1
+) -> None:
     """Cap memory, CPU time, open files and written files (none by default); no memory dump."""
     if sys.platform == "win32":
         # No cap on open and written files there; ffmpeg is told to write to its output only.
-        hostos.limit_self(memory, cpu)
+        # `processes` is only for there: here a program that opens files starts none.
+        shared = int(os.environ.get(hostos.FILE_MEMORY) or 0) * 1024 * 1024
+        hostos.limit_self(min(memory, shared or memory), cpu, processes)
         return
     import resource
 
@@ -46,7 +50,7 @@ def main(argv: list[str]) -> int:
     """Limit this process, then become the program."""
     if not argv or not os.path.isabs(argv[0]):
         return 64
-    limit()
+    limit(processes=3)  # this one, the program and the hidden console Windows gives it
     if sys.platform == "win32":
         # The three streams are named, or else Windows does not hand them on.
         quiet = subprocess.BELOW_NORMAL_PRIORITY_CLASS | subprocess.CREATE_NO_WINDOW

@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 //! The icon next to the clock: Eve keeps working while its window is closed.
 
-use crate::{aside, lock, quit, tell, text, window, Eve};
+use crate::{aside, leave, lock, tell, text, window, Eve};
 use serde_json::json;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -54,7 +54,7 @@ pub fn make(app: &AppHandle) -> tauri::Result<()> {
                 window::show(app);
                 tell(app, json!({ "kind": "settings" }));
             }
-            "quit" => quit(app),
+            "quit" => leave(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| match event {

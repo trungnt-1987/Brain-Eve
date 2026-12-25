@@ -3,7 +3,7 @@
 //! The one window: what it may show, how it opens, closes and rests.
 
 use crate::kept::{self, Bounds, Close};
-use crate::{open, order, quit, tell, text, win, Eve};
+use crate::{leave, open, order, quit, tell, text, win, Eve};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 use std::sync::Arc;
@@ -294,7 +294,7 @@ pub fn close(app: &AppHandle) {
         return quit(app);
     }
     match kept::settings(&eve.home).0 {
-        Close::Quit => quit(app),
+        Close::Quit => leave(app),
         Close::Ask if eve.page_ready.load(SeqCst) && !eve.asked.swap(true, SeqCst) => {
             tell(app, json!({ "kind": "close" }));
         }

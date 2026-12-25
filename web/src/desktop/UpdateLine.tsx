@@ -82,7 +82,9 @@ function Progress({ state }: { state: WindowsUpdate }) {
   const { t } = useTranslation();
   const { version, size_mb: size, done_mb: done } = state;
   const installing = state.phase === 'installing';
-  const text = installing ? t('desktop.update.installing', { version }) : t('desktop.update.downloading', { version, done, size });
+  const text = installing
+    ? t('desktop.update.installing', { version })
+    : t(state.waiting ? 'desktop.update.recording' : 'desktop.update.downloading', { version, done, size });
   const share = installing ? 100 : Math.min(100, Math.round((done / Math.max(1, size)) * 100));
   return (
     <>

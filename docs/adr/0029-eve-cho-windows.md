@@ -91,8 +91,11 @@ làm nặng máy.
    - Tự khởi động cùng Windows mặc định tắt.
 10. **Cuộc họp, video và ảnh của khách.** ffmpeg 9.1 (bản dựng LGPL) đi kèm gói. Windows không có `setrlimit`
     và không có tệp chỉ nằm trong bộ nhớ, nên: tiến trình đọc tệp lạ nằm trong một Job Object giới hạn bộ
-    nhớ, thời gian CPU và kết thúc cùng tiến trình đã mở nó; tệp phải đọc ngược xuôi (mp4, m4a) được đặt
-    tạm trong thư mục tạm của tài khoản, Windows tự xoá khi đóng, kể cả khi Eve bị tắt ngang. Không có giới hạn số tệp
+    nhớ, thời gian CPU, số tiến trình và kết thúc cùng tiến trình đã mở nó; tệp phải đọc ngược xuôi (mp4, m4a) được
+    đặt tạm trong `tam` của thư mục dữ liệu, nơi chỉ tài khoản đó mở được. Windows tự xoá khi đóng, kể cả khi Eve bị
+    tắt ngang; mất điện thì lần mở sau dọn. Trần bộ nhớ của tiến trình tính theo **Mức dùng máy**, tệp của khách
+    mở lần lượt từng tệp, vì máy chủ Eve dùng chung một trần với chúng. Tiến trình này chạy bằng chính tài khoản
+    Windows của người dùng: chưa có lớp ngăn như container của bản Docker. Không có giới hạn số tệp
     được ghi như trên Linux: ffmpeg chỉ được chỉ định ghi ra đầu ra. Biên bản PDF dùng Times New Roman có sẵn
     của Windows.
 11. **Chưa có ở bản đầu** (W3): chạy script của kỹ năng do người khác viết, vì hộp cát hiện là
