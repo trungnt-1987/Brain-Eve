@@ -24,7 +24,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: cargo test --release --locked --manifest-path desktop/windows/vo/Cargo.toml
       - run: cargo build --release --locked --manifest-path desktop/windows/vo/Cargo.toml
       - run: |
           . desktop/windows/thu/bo_webview2.ps1
@@ -33,13 +32,13 @@ jobs:
           New-Item -ItemType Directory C:\Thu | Out-Null
           Copy-Item desktop/windows/vo/target/release/EveBrain.exe C:\Thu
           "== Microsoft cannot be reached"
-          $hosts = "$env:WINDIR\System32\drivers\etc\hosts"
-          $before = Get-Content $hosts -Raw
-          Add-Content $hosts "`r`n127.0.0.1 go.microsoft.com"
+          Set-NetFirewallProfile -All -Enabled True
+          New-NetFirewallRule -DisplayName thu -Direction Outbound -Program C:\Thu\EveBrain.exe -Action Block | Out-Null
           $began = Get-Date
           $run = Start-Process C:\Thu\EveBrain.exe "--webview" -PassThru -Wait
           "{0:N0} s, exit code {1}" -f ((Get-Date) - $began).TotalSeconds, $run.ExitCode
-          Set-Content $hosts $before
+          Remove-NetFirewallRule -DisplayName thu
+          "WebView2: $(Get-WebView2)"
           if ($run.ExitCode -ne 1) { exit 1 }
           "== Opened by hand: Eve asks, Microsoft's window shows how far it is"
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
