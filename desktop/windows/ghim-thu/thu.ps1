@@ -55,13 +55,8 @@ $at = (node thu.mjs | Select-Object -Last 1) -split " "; "button: $at"
 Start-Process $exe; Start-Sleep 4; Shot "truoc"
 [U.M]::SetCursorPos($at[0], $at[1]); [U.M]::mouse_event(2, 0, 0, 0, 0); [U.M]::mouse_event(4, 0, 0, 0, 0)
 Start-Sleep 8; Shot "hoi"
-$name = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, "Yes")
-$yes = [Windows.Automation.AutomationElement]::RootElement.FindFirst("Descendants", $name)
-"yes: $($yes.Current.BoundingRectangle)"
-if ($yes) {
-    $r = $yes.Current.BoundingRectangle
-    [U.M]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); [U.M]::mouse_event(2, 0, 0, 0, 0); [U.M]::mouse_event(4, 0, 0, 0, 0)
-}
+# "Yes" in the corner; the screen of these machines is always 1024 x 768.
+[U.M]::SetCursorPos(740, 675); [U.M]::mouse_event(2, 0, 0, 0, 0); [U.M]::mouse_event(4, 0, 0, 0, 0)
 Start-Sleep 6; Shot "ghim"; Pins
 & $exe --quit; Start-Sleep 8; Shot "tat"
 & $tool unpin $lnk; "unpin: $LASTEXITCODE"; Start-Sleep 5; Shot "bo"; Pins
