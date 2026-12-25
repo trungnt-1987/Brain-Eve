@@ -1,6 +1,6 @@
 # 01. Giới thiệu và định vị Eve
 
-Eve (hiển thị là "Eve Brain") là trợ lý AI tự cài đặt trên máy của người dùng, kiêm "bộ não thứ hai" (Second Brain). Phiên bản áp dụng: v0.1.31. Từ khoá: Eve là gì, giới thiệu, định vị, self-hosted, tự host, Second Brain, bộ não thứ hai, trợ lý AI, giấy phép MIT, mã nguồn mở.
+Eve (hiển thị là "Eve Brain") là trợ lý AI tự cài đặt trên máy của người dùng, kiêm "bộ não thứ hai" (Second Brain). Phiên bản áp dụng: v0.1.32. Từ khoá: Eve là gì, giới thiệu, định vị, self-hosted, tự host, Second Brain, bộ não thứ hai, trợ lý AI, giấy phép MIT, mã nguồn mở.
 
 ## Eve là gì
 

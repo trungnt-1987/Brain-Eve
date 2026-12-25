@@ -1,6 +1,6 @@
 # 00. Mục lục, cách dùng bộ tài liệu và bảng đối chiếu tên menu
 
-Bộ tài liệu hỗ trợ người dùng Eve (Eve Brain). Phiên bản áp dụng: v0.1.31. Ngôn ngữ chính: tiếng Việt; có bảng đối chiếu tên menu tiếng Việt và tiếng Anh. Từ khoá: Eve, Eve Brain, mục lục, tên menu, English menu, giao diện tiếng Anh, version, phiên bản.
+Bộ tài liệu hỗ trợ người dùng Eve (Eve Brain). Phiên bản áp dụng: v0.1.32. Ngôn ngữ chính: tiếng Việt; có bảng đối chiếu tên menu tiếng Việt và tiếng Anh. Từ khoá: Eve, Eve Brain, mục lục, tên menu, English menu, giao diện tiếng Anh, version, phiên bản.
 
 ## Cách tổ chức bộ tài liệu
 

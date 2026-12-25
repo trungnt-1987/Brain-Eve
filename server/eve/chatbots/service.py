@@ -24,6 +24,7 @@ from eve.channels.service import ChannelService
 from eve.channels.telegram import BOT_CODE_HELP, token_format_ok
 from eve.chatbots.docs import BotDocs, forget_learned, learned_source, strip_markers
 from eve.chatbots.inbox import Inbox
+from eve.chatbots.media import SHAPES, SWEEP_EVERY_S
 from eve.chatbots.messenger import MessengerApi, MessengerChatbots, app_secret_name
 from eve.chatbots.names import profile_out
 from eve.chatbots.runtime import ChatbotRuntime, InboxActionError
@@ -104,9 +105,25 @@ class Chatbots:
 
     def __post_init__(self) -> None:
         self.inbox.deleted.append(self._chat_deleted)
+        if self.runtime.desk is not None:
+            self.inbox.files = self.runtime.desk.store
 
     def _chat_deleted(self, account_id: str, chat_id: str) -> None:
         self._judge_forget(account_id, chat_id)
+        self._media_forget(account_id, chat_id)
+
+    def _media_forget(self, account_id: str, chat_id: str, sender_id: str = "") -> int:
+        """The files of a chat and what they showed; with ``sender_id`` also what that person
+        sent in groups. Returns how many files and notes went."""
+        desk = self.runtime.desk
+        if desk is None:
+            return 0
+        desk.store.drop_chat(account_id, chat_id)
+        gone = desk.notes.drop_chat(account_id, chat_id)
+        if sender_id:
+            gone += desk.store.drop_person(account_id, sender_id)
+            gone += desk.notes.drop_person(account_id, sender_id)
+        return gone
 
     def _judge_forget(self, account_id: str, chat_id: str = "", sender_id: str = "") -> int:
         """What the Bộ phán xử kept of a chat, a person or a whole account (3C)."""
@@ -360,9 +377,20 @@ class Chatbots:
         await asyncio.to_thread(self.store.account_state, account_id, error=error)
         return await asyncio.to_thread(self.store.account, account_id)
 
+    def _account_media_forget(self, account_id: str, chat_ids: list[str]) -> None:
+        """An account is gone with its conversations: so is what its customers sent."""
+        desk = self.runtime.desk
+        if desk is None:
+            return
+        desk.store.drop_account(account_id)
+        for chat_id in chat_ids:
+            desk.notes.drop_chat(account_id, chat_id)
+
     async def remove_account(self, account_id: str, *, actor: str) -> None:
+        chats = await asyncio.to_thread(self.store.chat_ids, account_id)
         view = await asyncio.to_thread(self.store.remove_account, account_id, actor=actor)
         await asyncio.to_thread(self._judge_forget, account_id)
+        await asyncio.to_thread(self._account_media_forget, account_id, chats)
         if view.bot_id:
             # Its conversations are gone, so are the held calls carrying their messages.
             await asyncio.to_thread(
@@ -406,6 +434,7 @@ class Chatbots:
                 )
         # Private chat id = the person's id on both channels.
         counts["judge"] = self._judge_forget(account_id, sender_id, sender_id)
+        counts["media"] = self._media_forget(account_id, sender_id, sender_id)
         counts["approvals"] = self.approvals.forget_where(
             "chatbot", bot_id, {"account_id": account_id, "sender_id": sender_id}
         ) + self.approvals.forget_where(
@@ -417,7 +446,9 @@ class Chatbots:
         """A Zalo account was removed from the sidecar: its chatbot account goes too."""
         found = self.store.find_account("zalo_personal", sidecar_id)
         if found is not None:
+            chats = self.store.chat_ids(found.id)
             self.store.remove_account(found.id, actor="zalo")
+            self._account_media_forget(found.id, chats)
             self._judge_forget(found.id)
 
     # -- Hộp thư (3B) --------------------------------------------------------------------------
@@ -528,6 +559,12 @@ class Chatbots:
         history = await asyncio.to_thread(
             self.store.history, bot.id, chat.account_id, chat.chat_id, limit=40
         )
+        seen: dict[str, str] = {}
+        if runtime.desk is not None:
+            sent = [m.msg_id for m in history if m.kind in SHAPES and m.msg_id]
+            seen = await asyncio.to_thread(
+                runtime.desk.notes.read, chat.account_id, chat.chat_id, sent
+            )
         profile = await asyncio.to_thread(self.inbox.detail, chat_row_id)
         rules = await asyncio.to_thread(runtime.lessons.customer_rules, bot.agent_slug)
         who = {"in": "Khách", "out": "Bot", "owner": "Chủ"}
@@ -541,8 +578,9 @@ class Chatbots:
             f"[{who.get(m.direction, m.direction)}"
             + (f" {line(m.sender_name, 40)}" if m.direction == "in" and m.sender_name else "")
             + f"] {line(m.text, 800)}"
+            + (f" [ảnh, video, tin thoại: {line(seen[m.msg_id], 800)}]" if m.msg_id in seen else "")
             for m in history
-            if m.text
+            if m.text or m.msg_id in seen
         )
         system = AGENT_CHAT_SYSTEM.format(
             name=name, role=role, prompt=prompt.strip()[:8000] or "(chưa có hướng dẫn)",
@@ -607,6 +645,7 @@ class Chatbots:
             asyncio.create_task(self.runtime.profile_loop(), name=f"eve-chatbot-profile-{name}"),
             asyncio.create_task(self.runtime.review_loop(), name=f"eve-chatbot-review-{name}"),
             asyncio.create_task(self.runtime.mirror_loop(), name=f"eve-chatbot-mirror-{name}"),
+            asyncio.create_task(self._media_loop(), name=f"eve-chatbot-media-{name}"),
         ]
         self._tasks.append(
             asyncio.create_task(self.messenger.supervise(), name=f"eve-chatbot-messenger-{name}")
@@ -616,6 +655,17 @@ class Chatbots:
                 asyncio.create_task(self.zalo.supervise(), name=f"eve-chatbot-zalo-{name}")
             )
         return list(self._tasks)
+
+    async def _media_loop(self) -> None:
+        """Customers' files go 24 hours after they came: at start, then every 10 minutes."""
+        while True:
+            desk = self.runtime.desk
+            if desk is not None:
+                try:
+                    await asyncio.to_thread(desk.store.sweep)
+                except Exception:
+                    logger.warning("chatbot media not cleared", exc_info=True)
+            await asyncio.sleep(SWEEP_EVERY_S)
 
     def stop(self) -> None:
         self._tasks = []

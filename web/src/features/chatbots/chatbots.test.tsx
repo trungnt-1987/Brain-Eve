@@ -1023,6 +1023,50 @@ describe("Hộp thư: ảnh và tệp (v0.1.25)", () => {
     expect(await within(chat).findByText("Không tải được ảnh")).toBeInTheDocument();
   });
 
+  it("plays a video and a voice message, shows an album, and says when a file is gone", async () => {
+    const user = userEvent.setup();
+    const src = "/api/chatbot-inbox/7/media";
+    const file = (kind: string, path: string, state: string, caption = "") => ({
+      kind,
+      src: path,
+      name: "",
+      caption,
+      state,
+    });
+    api.queue(
+      "GET /api/chatbot-inbox/7/messages",
+      jsonResponse(200, [
+        {
+          ...MESSAGE,
+          id: 21,
+          text: "Hai ảnh lỗi",
+          kind: "image",
+          media: file("image", `${src}/21?n=0`, "ready"),
+          more: [file("image", `${src}/21?n=1`, "ready", "Hai ảnh lỗi")],
+        },
+        { ...MESSAGE, id: 22, text: "[video]", kind: "video", media: file("video", `${src}/22?n=0`, "pending"), more: [] },
+        { ...MESSAGE, id: 23, text: "[voice]", kind: "voice", media: file("audio", `${src}/23?n=0`, "ready"), more: [] },
+        { ...MESSAGE, id: 24, text: "[photo]", kind: "photo", media: file("image", "", "expired"), more: [] },
+        { ...MESSAGE, id: 25, text: "[video]", kind: "video", media: file("video", "", "failed"), more: [] },
+      ]),
+    );
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    expect(await within(chat).findByRole("img", { name: "Hai ảnh lỗi" })).toBeInTheDocument();
+    expect(within(chat).getByRole("img", { name: "Ảnh" }).getAttribute("src")).toBe(`${src}/21?n=0`);
+    const video = within(chat).getByLabelText("Video");
+    expect(video.getAttribute("src")).toBe(`${src}/22?n=0`);
+    // Nothing is loaded before the owner presses play.
+    expect(video.getAttribute("preload")).toBe("none");
+    expect(within(chat).getByLabelText("Tin thoại").getAttribute("src")).toBe(`${src}/23?n=0`);
+    expect(within(chat).getByText("Ảnh đã xoá sau 24 giờ")).toBeInTheDocument();
+    expect(within(chat).getAllByText("Không mở được video")).toHaveLength(1);
+    expect(within(chat).queryByText(/\[(video|voice|photo)\]/)).toBeNull();
+    fireEvent.error(video);
+    expect(within(chat).getAllByText("Không mở được video")).toHaveLength(2);
+  });
+
   it("sends the chosen files one by one, the words go with the first", async () => {
     await withZalo(async () => {
       const user = userEvent.setup();

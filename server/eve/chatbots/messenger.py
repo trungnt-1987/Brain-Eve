@@ -49,6 +49,8 @@ from urllib.parse import parse_qsl, urljoin, urlsplit
 import httpx
 
 from eve.channels.base import USER_AGENT, SeenCache, split_text
+from eve.chatbots.look import MediaFetchError
+from eve.chatbots.media import FILE_MAX_BYTES, MAX_FILES, SHAPES, Attachment
 from eve.chatbots.runtime import ChatbotRuntime, Incoming
 from eve.chatbots.store import AccountView, ChatbotStore
 from eve.core.errors import EveError, NotFoundError
@@ -403,8 +405,13 @@ class MessengerApi:
         return (await self.profile(chat_id))[0]
 
     async def picture(self, url: str) -> bytes:
-        """The bytes of a profile picture. The Page token never leaves for the picture host, only
-        Meta's own hosts over https are followed, and the download stops at a small size."""
+        """The bytes of a profile picture."""
+        return await self.download(url, PICTURE_MAX_DOWNLOAD)
+
+    async def download(self, url: str, limit: int) -> bytes:
+        """The bytes of a profile picture or of what a customer sent. The Page token never leaves
+        for the picture host, only Meta's own hosts over https are followed, and the download
+        stops at ``limit`` bytes."""
         for _ in range(PICTURE_HOPS):
             if not picture_url_ok(url):
                 raise MessengerError("Messenger: the picture address is not Meta's")
@@ -426,8 +433,8 @@ class MessengerApi:
                     data = bytearray()
                     async for chunk in response.aiter_bytes():
                         data += chunk
-                        if len(data) > PICTURE_MAX_DOWNLOAD:
-                            raise MessengerError("Messenger: the picture is too big")
+                        if len(data) > limit:
+                            raise MediaFetchError("too_large", "Messenger: the picture is too big")
                     return bytes(data)
             except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
                 raise MessengerError(
@@ -490,12 +497,32 @@ class Event:
     thread: str = ""
     post_id: str = ""
     name: str = ""
+    files: tuple[Attachment, ...] = ()
 
     @property
     def chat_id(self) -> str:
         if self.thread:
             return (INSTAGRAM_COMMENT if self.instagram else COMMENT) + self.thread
         return (INSTAGRAM if self.instagram else "") + self.psid
+
+
+def _attachment_rows(message: dict[str, Any]) -> list[Any]:
+    rows = message.get("attachments")
+    return rows if isinstance(rows, list) else []
+
+
+def _attachments(message: dict[str, Any]) -> tuple[Attachment, ...]:
+    """The pictures, videos and voice messages of a message, with Meta's address of each."""
+    out: list[Attachment] = []
+    for row in _attachment_rows(message):
+        payload = row.get("payload") if isinstance(row, dict) else None
+        if not isinstance(payload, dict) or payload.get("sticker_id"):
+            continue
+        shape = SHAPES.get(KINDS.get(str(row.get("type") or ""), ""))
+        url = payload.get("url")
+        if shape and isinstance(url, str) and len(url) <= 4000 and picture_url_ok(url):
+            out.append(Attachment(shape, url))
+    return tuple(out[:MAX_FILES])
 
 
 def _event_text(message: dict[str, Any], postback: dict[str, Any] | None) -> tuple[str, str]:
@@ -511,7 +538,7 @@ def _event_text(message: dict[str, Any], postback: dict[str, Any] | None) -> tup
         if isinstance(quick, dict) and isinstance(quick.get("payload"), str):
             return quick["payload"][:2000], "text"
     kind = "text"
-    for attachment in message.get("attachments") or []:
+    for attachment in _attachment_rows(message):
         if not isinstance(attachment, dict):
             continue
         sticker = str((attachment.get("payload") or {}).get("sticker_id") or "")
@@ -635,6 +662,7 @@ def parse(body: bytes) -> list[Event]:
                     echo=echo,
                     tagged=echo and message.get("metadata") == EVE_TAG,
                     instagram=instagram,
+                    files=() if echo else _attachments(message),
                 )
             )
     return found
@@ -794,6 +822,7 @@ class MessengerChatbots:
                 msg_id=event.mid,
                 mentioned=True,
                 kind=event.kind,
+                files=event.files,
                 log_only=bool(event.thread) and mode != "reply",
                 may_write_privately=bool(event.thread) and page is not None and page.private_reply,
             )
@@ -1029,6 +1058,18 @@ class MessengerChatbots:
         for chunk in split_for(chat_id, plain(text)):
             last = await api.send_text(chat_id, chunk)
         return last
+
+    async def fetch(
+        self, account: AccountView, chat_id: str, msg_id: str, file: Attachment
+    ) -> bytes:
+        """The bytes of a customer's picture, video or voice message, from Meta's hosts only.
+        The address stops working after a while, so it is fetched as the message arrives."""
+        try:
+            return await self.api(account).download(file.ref, FILE_MAX_BYTES)
+        except MediaFetchError:
+            raise
+        except EveError:
+            raise MediaFetchError("unavailable") from None
 
     async def typing(self, account: AccountView, chat_id: str, chat_type: str) -> None:
         if not is_comment(chat_id):

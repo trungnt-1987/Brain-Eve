@@ -44,6 +44,9 @@ SCOPED_DIR = "rieng-theo-nhom"
 #: What a bot at "Được ghi" writes (orders, requests): for the owner to read, never a document
 #: the bot answers from (a customer could otherwise plant text for every later customer).
 NOTES_DIR = "ghi-chep"
+#: What customers' pictures and videos showed (:mod:`eve.chatbots.media`): each entry reaches
+#: only its own chat, so no bot ever reads these files as documents, listed or not.
+SEEN_DIR = "anh-video"
 MAX_FILES = 400
 MAX_SCOPED_FILES = 5000
 MAX_FILE_CHARS = 120_000
@@ -167,6 +170,13 @@ def in_other_bot_folder(rel: str, folder: str) -> bool:
     return len(parts) >= 3 and parts[0] == DOCS_ROOT and f"{parts[0]}/{parts[1]}" != folder
 
 
+def _seen_file(rel: str) -> bool:
+    """A note of what customers sent, under any bot (names compared without case: some disks
+    ignore it)."""
+    parts = [p.lower() for p in Path(rel).parts]
+    return len(parts) >= 4 and parts[0] == DOCS_ROOT and parts[2] == SEEN_DIR
+
+
 class BotDocs:
     """The documents of one bot, read from the Brain on demand (cached by file stamps)."""
 
@@ -188,7 +198,7 @@ class BotDocs:
                 clean = normalize_path(rel, notes_only=False)
             except InvalidPathError:
                 continue
-            if in_other_bot_folder(clean, folder):
+            if in_other_bot_folder(clean, folder) or _seen_file(clean):
                 continue
             if clean not in found:
                 found.append(clean)
@@ -202,7 +212,7 @@ class BotDocs:
                 rel = path.relative_to(root).as_posix()
                 if any(part.startswith(".") for part in Path(rel).parts):
                     continue
-                if rel.startswith(f"{folder}/{NOTES_DIR}/"):
+                if rel.startswith(f"{folder}/{NOTES_DIR}/") or _seen_file(rel):
                     continue
                 if rel not in found:
                     found.append(rel)

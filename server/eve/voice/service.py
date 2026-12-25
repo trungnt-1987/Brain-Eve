@@ -162,6 +162,19 @@ class VoiceService:
         self._record("voice.transcribe", actor, heard.card, chars=len(text), tidied=tidied)
         return Heard(text=text, card=heard.card)
 
+    async def hear_customer(self, sound: bytes) -> str:
+        """The words of a voice message (MP3) a customer sent a chatbot (v0.1.32). Recorded in
+        the audit trail like the owner's own recordings, never with the words."""
+        settings = await asyncio.to_thread(self._store.get)
+        try:
+            async with self._hearing:
+                heard = await self.ears.transcribe(sound, "audio/mpeg", settings)
+        except EveError as exc:
+            self._record("voice.transcribe", "chatbot", "-", outcome="failure", reason=exc.code)
+            raise
+        self._record("voice.transcribe", "chatbot", heard.card, chars=len(heard.text))
+        return heard.text
+
     async def _tidy(self, text: str, registry: ProviderRegistry) -> tuple[str, bool]:
         """The words with punctuation fixed by the background Model; unchanged if it fails."""
         if len(text) > TIDY_MAX:

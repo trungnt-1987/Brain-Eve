@@ -18,6 +18,8 @@ const HOSTS = ['zdn.vn', 'zadn.vn'];
 const MAX_REDIRECTS = 3;
 const TIMEOUT_MS = 30_000; // idle socket
 const DEADLINE_MS = 60_000; // whole download (a slow drip cannot hold memory longer)
+// Right after a photo or a video was sent, Zalo answers 202 (still being prepared): ask again.
+const NOT_READY_WAITS_MS = [800, 1500, 2500, 4000];
 
 export function allowedHost(hostname) {
   const host = String(hostname ?? '').toLowerCase().replace(/\.$/, '');
@@ -77,9 +79,10 @@ function checkUrl(raw) {
 }
 
 /** Fetch ``rawUrl``: { data: Buffer, content_type, size }. */
-export async function fetchMedia(rawUrl, { maxBytes = 25 * 1024 * 1024, get = request, lookup = safeLookup, deadlineMs = DEADLINE_MS } = {}) {
+export async function fetchMedia(rawUrl, { maxBytes = 25 * 1024 * 1024, get = request, lookup = safeLookup, deadlineMs = DEADLINE_MS, waits = NOT_READY_WAITS_MS } = {}) {
   let url = checkUrl(rawUrl);
   const ends = Date.now() + deadlineMs;
+  let asked = 0;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     const result = await new Promise((resolve, reject) => {
       const left = Math.max(1, ends - Date.now());
@@ -99,6 +102,11 @@ export async function fetchMedia(rawUrl, { maxBytes = 25 * 1024 * 1024, get = re
         if (status >= 300 && status < 400 && res.headers.location) {
           res.resume();
           resolve({ redirect: res.headers.location });
+          return;
+        }
+        if (status === 202 && asked < waits.length) {
+          res.resume();
+          resolve({ wait: waits[asked] });
           return;
         }
         if (status !== 200) {
@@ -132,6 +140,13 @@ export async function fetchMedia(rawUrl, { maxBytes = 25 * 1024 * 1024, get = re
       req.on('error', (error) => reject(error instanceof SidecarError ? error : new SidecarError('media_unavailable', 'media not reachable')));
       req.end();
     });
+    if (result.wait !== undefined) {
+      asked += 1;
+      hop -= 1; // the same address again, not a redirect
+      if (Date.now() + result.wait >= ends) throw new SidecarError('media_unavailable', 'media not ready yet');
+      await new Promise((resolve) => setTimeout(resolve, result.wait));
+      continue;
+    }
     if (!result.redirect) return result;
     url = checkUrl(new URL(result.redirect, url).toString());
   }

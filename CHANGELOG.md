@@ -5,6 +5,26 @@
 
 ## [Unreleased]
 
+## [0.1.32] - 2026-12-25
+
+Chatbot xem được ảnh, video ngắn và nghe được tin thoại khách gửi. Dữ liệu hội thoại không còn lên GitHub. Không đổi cơ sở dữ liệu. Chi tiết ở [docs/release/v0.1.32.md](docs/release/v0.1.32.md).
+
+### Thêm
+
+- **Chatbot xem ảnh** khách gửi trên Zalo cá nhân, Telegram, Messenger: đọc chữ, mã lỗi, giá trong ảnh, tìm tài liệu phù hợp rồi trả lời. Khách hỏi tiếp thì bot còn nhớ ảnh vừa gửi.
+- **Chatbot xem video** tới 3 phút (hình và lời nói), **nghe tin thoại** tới 10 phút.
+- **Trong nhóm**, bot chỉ xem ảnh của chính người gọi bot, gửi trong 3 phút trước đó.
+- **Hội thoại** hiện ảnh, phát video, phát tin thoại của cả ba kênh ngay trong khung chat.
+- Tệp khách gửi tự xoá sau 24 giờ. Nội dung đọc được lưu thành chữ trong Second Brain, chỉ dùng cho đúng cuộc chat đó. Xoá dữ liệu khách thì xoá cả hai.
+
+### Bảo mật
+
+- **Dữ liệu hội thoại không bao giờ lên GitHub.** Các bản trước có đồng bộ nhật ký trò chuyện, ghi chép của chatbot, câu bot đã học và tệp tải từ Zalo lên repository riêng tư. Lần đồng bộ đầu sau khi cập nhật sẽ gỡ các tệp này; lịch sử commit cũ trên GitHub chỉ mất khi xoá repository ([hướng dẫn](docs/huong-dan/13-sao-luu.md)).
+
+### Sửa lỗi
+
+- Ảnh, video Zalo vừa gửi chưa tải được ngay (Zalo trả lời "đang chuẩn bị") thì Eve chờ rồi tải lại.
+
 ## [0.1.31] - 2026-12-24
 
 Bản chỉnh giao diện trên điện thoại theo góp ý khi dùng thật, đổi cách ghi "chưa chính thức", sửa các lỗi mức Low còn lại của v0.1.30. Không đổi cơ sở dữ liệu. Chi tiết ở [docs/release/v0.1.31.md](docs/release/v0.1.31.md).

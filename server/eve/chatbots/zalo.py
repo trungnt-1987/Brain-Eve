@@ -37,6 +37,8 @@ from dataclasses import replace
 from typing import Any
 
 from eve.channels.zalo_personal import ZaloAccountError, ZaloPersonalAdapter
+from eve.chatbots.look import MediaFetchError
+from eve.chatbots.media import SHAPES, Attachment
 from eve.chatbots.names import MAX_TRIES
 from eve.chatbots.runtime import ChatbotRuntime, Incoming
 from eve.chatbots.store import AccountView, ChatbotStore, in_hours
@@ -77,6 +79,12 @@ ALIAS_OPEN_GAP_S = 60.0
 ALIAS_PUSH_PER_ROUND = 5
 FRIEND_NO_INTRO = "(Vừa kết bạn, không có lời giới thiệu.)"
 _KIND_NAMES = {"photo": "image", "gif": "image"}
+
+
+def _attachments(kind: str) -> tuple[Attachment, ...]:
+    """What the message holds; its address stays in the sidecar."""
+    shape = SHAPES.get(_KIND_NAMES.get(kind, kind))
+    return (Attachment(shape),) if shape else ()
 
 
 def _after_push(
@@ -208,6 +216,19 @@ class ZaloChatbots:
     async def media(self, account: AccountView, chat_id: str, msg_id: str) -> dict[str, Any]:
         """The bytes of a customer's (or the owner's) picture or file, from the sidecar."""
         return await self.adapter.account_media(account.external_id, chat_id, msg_id)
+
+    async def fetch(
+        self, account: AccountView, chat_id: str, msg_id: str, file: Attachment
+    ) -> bytes:
+        """The bytes of a customer's picture, video or voice message, for the bot. The sidecar
+        knows the address by the message and downloads only from Zalo's own hosts."""
+        try:
+            got = await self.media(account, chat_id, msg_id)
+        except EveError as exc:
+            reason = str(exc.details.get("reason") or "")
+            raise MediaFetchError("too_large" if reason == "too_large" else "unavailable") from None
+        data = got["data"]
+        return data if isinstance(data, bytes) else b""
 
     async def typing(self, account: AccountView, chat_id: str, chat_type: str) -> None:
         await self.adapter.account_typing(account.external_id, chat_id, chat_type, bot=True)
@@ -726,6 +747,7 @@ class ZaloChatbots:
             title=str(entry.get("group_name") or "")[:200],
             mentioned=mentioned,
             kind=_KIND_NAMES.get(kind, kind),
+            files=_attachments(kind),
             labels=tuple(labels),
         )
         self.runtime.spawn(self.runtime.receive(item))

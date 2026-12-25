@@ -877,6 +877,15 @@ class ChatbotStore:
             row.label = label
         return self.account(account_id)
 
+    def chat_ids(self, account_id: str) -> list[str]:
+        """The channel ids of every conversation of an account."""
+        with self._db.session() as session:
+            return list(
+                session.scalars(
+                    select(ChatbotChat.chat_id).where(ChatbotChat.account_id == account_id)
+                ).all()
+            )
+
     def remove_account(self, account_id: str, *, actor: str) -> AccountView:
         """Remove an account and every conversation, message and customer kept for it."""
         with self._db.session() as session:

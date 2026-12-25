@@ -611,7 +611,9 @@ function ChatPane({
               </span>
             )}
             {m.media ? (
-              <MessageMedia media={m.media} />
+              [m.media, ...(m.more ?? [])].map((one, index) => (
+                <MessageMedia key={one.src || index} media={one} />
+              ))
             ) : (
               <span className="ib-text">{m.text || `[${m.kind}]`}</span>
             )}

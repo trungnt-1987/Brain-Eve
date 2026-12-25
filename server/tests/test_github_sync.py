@@ -130,6 +130,100 @@ def test_only_text_travels_and_raw_material_stays() -> None:
     assert gs.skipped("notes/a.md.tmp", False)
 
 
+CONVERSATIONS = (
+    "memory/conversations/2026-12-25.md",
+    "zalo-media/nhom/a.txt",
+    "chatbot/bot-a/ghi-chep/2026-12-25-don-hang.md",
+    "chatbot/bot-a/anh-video/abc/2026-12-25.md",
+    "chatbot/bot-a/da-xac-nhan.md",
+    "chatbot/bot-a/da-xac-nhan.conflict-local-20261225-010203.md",
+    "memory/learned/bots/bot-a.private.json",
+    "attachments/2026-12/a.png",
+)
+
+
+def test_conversation_data_never_travels() -> None:
+    for rel in CONVERSATIONS:
+        assert gs.conversation_data(rel), rel
+        assert gs.skipped(rel, True), rel
+    for rel in (
+        "chatbot/bot-a/bang-gia.md",
+        "chatbot/bot-a/rieng-theo-nhom/1/hop-dong.md",
+        "memory/learned/bots/bot-a.json",
+        "notes/ghi-chep/a.md",
+        "attachments/so-do.png",
+    ):
+        assert not gs.conversation_data(rel), rel
+
+
+def put(root: Path, rel: str, text: str) -> Path:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    old(path)
+    return path
+
+
+def remote_history(remote: Path) -> str:
+    return git("--git-dir", str(remote), "log", "-p", "--format=", "main")
+
+
+def test_no_conversation_reaches_the_repository(
+    machines: tuple[Machine, Machine], remote: Path, tmp_path: Path
+) -> None:
+    a, _ = machines
+    a.sync.configure(actor="t", sync_images=True)
+    put(a.vault(), "notes/n.md", "ghi chú\n")
+    for rel in CONVERSATIONS:
+        put(a.vault(), rel, "KHACH-0901234567\n")
+    report = a.run()
+    assert report.ok
+    assert report.warnings == []
+    assert "main/notes/n.md" in remote_files(remote, tmp_path)
+    assert "KHACH-0901234567" not in remote_history(remote)
+
+
+def test_conversations_an_earlier_version_sent_leave_the_repository(
+    machines: tuple[Machine, Machine],
+    remote: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    a, b = machines
+    put(a.vault(), "notes/n.md", "ghi chú\n")
+    mine = [put(a.vault(), rel, "KHACH\n") for rel in CONVERSATIONS if rel.endswith(".md")]
+    with monkeypatch.context() as patch:
+        patch.setattr(gs, "conversation_data", lambda rel: False)
+        assert a.run().ok
+    assert "main/memory/conversations/2026-12-25.md" in remote_files(remote, tmp_path)
+    report = a.run()
+    assert report.ok
+    assert any("lịch sử commit" in w for w in report.warnings)
+    left = remote_files(remote, tmp_path)
+    assert "main/notes/n.md" in left
+    assert not [p for p in left if gs.conversation_data(p.partition("/")[2])]
+    assert all(p.is_file() for p in mine)  # this machine keeps its own copies
+    # Another machine takes the notes only; the next round has nothing left to say.
+    assert b.run().ok
+    assert not (b.vault() / "memory" / "conversations").exists()
+    assert a.run().warnings == []
+
+
+def test_a_first_push_never_carries_an_old_history_with_conversations(
+    machines: tuple[Machine, Machine], remote: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    a, _ = machines
+    put(a.vault(), "notes/n.md", "ghi chú\n")
+    put(a.vault(), "memory/conversations/2026-12-25.md", "KHACH\n")
+    with monkeypatch.context() as patch:
+        patch.setattr(gs, "conversation_data", lambda rel: False)
+        patch.setattr(gs.Mirror, "push", lambda self: (False, False, "push: mất mạng"))
+        assert not a.run().ok
+    assert a.run().ok
+    assert "KHACH" not in remote_history(remote)
+    assert "ghi chú" in remote_history(remote)
+
+
 def test_settings_are_checked() -> None:
     assert check_url("https://github.com/me/brain/") == "https://github.com/me/brain"
     for bad in (

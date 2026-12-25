@@ -113,6 +113,39 @@ Trong một cuộc chat:
 | Bàn với Trợ lý | Hỏi riêng Trợ lý của bot về khách này (ví dụ "nên trả lời thế nào?"). Không gì ở đây gửi cho khách. Câu gợi ý có thể **Đưa vào ô soạn**; bài học có thể **Lưu cho mọi khách** (bài học "khách hàng" của Trợ lý) hoặc **Chỉ cho khách này** |
 | Khác | Ghim, Ẩn, Đánh dấu chưa đọc, **Chặn** (bot im; chat riêng Zalo bị chặn luôn trên Zalo), **Rời nhóm** (Zalo), **Xoá khỏi Eve**, **Xuất JSON**, **Xoá mọi dữ liệu của khách** |
 
+## Ảnh, video và tin thoại của khách
+
+Từ v0.1.32, bot xem được ảnh, xem được video ngắn và nghe được tin thoại khách gửi trên **Zalo cá nhân**,
+**Telegram** và **Messenger**, rồi trả lời dựa trên nội dung đó cùng tài liệu của bot.
+
+| Khách gửi | Bot làm gì |
+|---|---|
+| Ảnh | Xem tối đa 4 ảnh mới nhất của một lượt. Đọc chữ, mã lỗi, giá, tên thiết bị trong ảnh rồi tìm tài liệu phù hợp |
+| Video | Xem các khung hình trải đều trong **3 phút đầu** và nghe lời nói trong video. Video dài hơn 3 phút thì bot nói rõ mới xem 3 phút đầu |
+| Tin thoại | Chuyển thành chữ bằng Model đã chọn ở **Giọng nói**, tối đa 10 phút |
+
+- **Chat riêng:** khách hỏi tiếp trong 10 phút hoặc nhắc tới "ảnh", "video" trong 24 giờ thì bot xem lại đúng ảnh đó.
+- **Trong nhóm:** bot chỉ xem ảnh, video của **chính người gọi bot**, gửi trong 3 phút trước đó. Không xem ảnh của người khác.
+- **Model của bot không xem được ảnh:** Eve nhờ Model khác đã kết nối đọc ảnh thành chữ. Không có Model nào xem
+  được thì bot nói thật là chưa xem được, nhờ khách mô tả; bot được dặn không đoán.
+- Ảnh trong **bình luận công khai** không được tải về.
+- Bot chỉ xem khi sắp trả lời. Cuộc chat bạn đã tiếp quản thì ảnh vẫn hiện ở Hội thoại nhưng chưa có phần chữ.
+
+**Eve giữ những gì**
+
+| Dữ liệu | Nơi lưu | Giữ bao lâu |
+|---|---|---|
+| Tệp ảnh, video, tin thoại | Thư mục riêng `chatbot-media/` trên máy chủ, không mã hoá, chỉ tài khoản chạy Eve đọc được; không có trong bản sao lưu | **24 giờ**, tự xoá. Tối đa 2 GB cho cả máy chủ, 200 MB một cuộc chat; đầy thì xoá tệp cũ nhất trước |
+| Nội dung đọc được (chữ) | Second Brain, `chatbot/<tên-bot>/anh-video/<khách>/<ngày>.md`; có trong bản sao lưu | Tới khi bạn xoá |
+
+Bot chỉ dùng nội dung này trong **đúng cuộc chat đó**: không khách nào thấy được nội dung khách khác gửi. Hai loại dữ
+liệu trên **không bao giờ lên GitHub**. **Xoá mọi dữ liệu của khách**, xoá cuộc chat hoặc xoá kênh là xoá cả tệp lẫn chữ.
+Trong Hội thoại, bạn xem ảnh, phát video và tin thoại ngay trong khung chat; sau 24 giờ chỗ đó ghi "Ảnh đã xoá sau 24
+giờ" (riêng ảnh Zalo cũ có thể vẫn hiện vì được đọc lại từ Zalo).
+
+Ảnh, khung hình và âm thanh được gửi tới Model bạn đã kết nối để đọc. Với gói miễn phí, nhà cung cấp có thể dùng nội
+dung gửi lên để cải thiện sản phẩm của họ; nên báo cho khách biết đang nói chuyện với bot.
+
 ## Kênh
 
 Mỗi kênh hiện số cuộc chat và số đang cần bạn. Kênh chưa gắn bot vẫn ghi lại hội thoại vào Hội

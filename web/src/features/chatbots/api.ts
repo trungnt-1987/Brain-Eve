@@ -401,6 +401,8 @@ export interface InboxMessage {
   kind: string;
   /** A picture or a file Eve can show again (Zalo cá nhân); ``src`` is an address in Eve. */
   media?: InboxMedia | null;
+  /** The other files of a message that carries several (an album on Messenger). */
+  more?: InboxMedia[];
   error: string;
   skip_reason: string;
   skip_label: string;
@@ -409,8 +411,11 @@ export interface InboxMessage {
 }
 
 export interface InboxMedia {
-  kind: "image" | "file";
+  kind: "image" | "file" | "video" | "audio";
+  /** "" when there is nothing to open (``state`` says why). */
   src: string;
+  /** Files customers sent are kept 24 hours; missing on older pictures read from Zalo. */
+  state?: "ready" | "pending" | "failed" | "expired";
   /** The file's name ("" for a picture or when Zalo gave none). */
   name: string;
   /** The words that came with the picture ("" when there were none). */
