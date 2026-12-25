@@ -125,7 +125,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode-3.0). The build collects the license text of
   every crate compiled in into `licenses/rust-crates.txt` of the package, which the small setup
   installs too. The window shows its pages with the Microsoft Edge WebView2 Runtime that is part of Windows.
-  Where it is missing, the setup downloads Microsoft's own installer of it from Microsoft and runs it when it carries
+  Where it is missing, the setup or Eve downloads Microsoft's own installer of it from Microsoft and runs it when it carries
   Microsoft's valid signature; it is not part of this package.
 - The setup and the uninstaller of Eve for Windows are made with **NSIS** 3.12 (zlib/libpng
   license; its LZMA module: CPL-1.0 with an exception that puts no condition on the setup files

@@ -32,9 +32,44 @@ jobs:
           if (Get-WebView2) { "still there"; exit 1 }
           New-Item -ItemType Directory C:\Thu | Out-Null
           Copy-Item desktop/windows/vo/target/release/EveBrain.exe C:\Thu
+          "== Microsoft cannot be reached"
+          $hosts = "$env:WINDIR\System32\drivers\etc\hosts"
+          $before = Get-Content $hosts -Raw
+          Add-Content $hosts "`r`n127.0.0.1 go.microsoft.com"
+          $began = Get-Date
+          $run = Start-Process C:\Thu\EveBrain.exe "--webview" -PassThru -Wait
+          "{0:N0} s, exit code {1}" -f ((Get-Date) - $began).TotalSeconds, $run.ExitCode
+          Set-Content $hosts $before
+          if ($run.ExitCode -ne 1) { exit 1 }
+          "== Opened by hand: Eve asks, Microsoft's window shows how far it is"
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          function Save-Screen([string]$Name) {
+              $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $picture = [Drawing.Bitmap]::new($area.Width, $area.Height)
+              [Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
+              $bytes = [IO.MemoryStream]::new()
+              $picture.Save($bytes, [Drawing.Imaging.ImageFormat]::Jpeg)
+              Write-Host "PICTURE $Name $([Convert]::ToBase64String($bytes.ToArray()))"
+          }
+          $began = Get-Date
+          $eve = Start-Process C:\Thu\EveBrain.exe -PassThru
+          Start-Sleep 4; Save-Screen "hoi"
+          $eve.Refresh()
+          (New-Object -ComObject WScript.Shell).AppActivate($eve.Id) | Out-Null
+          [Windows.Forms.SendKeys]::SendWait("{ENTER}")
+          Start-Sleep 8; Save-Screen "dang-cai"
+          while (-not (Get-WebView2) -and ((Get-Date) - $began).TotalSeconds -lt 240) { Start-Sleep 2 }
+          "there after {0:N0} s: {1}" -f ((Get-Date) - $began).TotalSeconds, "$(Get-WebView2)"
+          Start-Sleep 15; Save-Screen "xong"
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle | Out-String
+          Get-Process EveBrain, MicrosoftEdge*, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep 3
+          "== In silence, as an ordinary user"
+          Remove-WebView2
+          if (Get-WebView2) { "still there"; exit 1 }
           $began = Get-Date
           # 0x20000: as an ordinary user, without the rights of an administrator.
-          Set-Content C:\Thu\chay.cmd "@C:\Thu\EveBrain.exe --webview`r`n@echo %ERRORLEVEL%> C:\Thu\ma.txt`r`n@whoami /groups > C:\Thu\ai.txt"
+          Set-Content C:\Thu\chay.cmd "@C:\Thu\EveBrain.exe --webview`r`n@(echo %ERRORLEVEL%)> C:\Thu\ma.txt`r`n@whoami /groups > C:\Thu\ai.txt"
           runas /trustlevel:0x20000 "cmd /c C:\Thu\chay.cmd"
           while (-not (Test-Path C:\Thu\ai.txt) -and ((Get-Date) - $began).TotalSeconds -lt 600) { Start-Sleep 1 }
           "{0:N0} s, exit code {1}" -f ((Get-Date) - $began).TotalSeconds, "$(Get-Content C:\Thu\ma.txt)"

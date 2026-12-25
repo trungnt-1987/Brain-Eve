@@ -220,15 +220,16 @@ fn get_webview(english: bool) -> bool {
     if !agreed {
         return false;
     }
-    if webview::install(false) {
+    // Another start may have fetched it while this one asked.
+    if webview::there() || webview::install(false) {
         return true;
     }
-    win::warn(if english {
+    let by_hand = win::offer(if english {
         "WebView2 could not be installed. Check the network and open Eve again. Or press OK to download Microsoft's installer with the browser, run it, then open Eve."
     } else {
         "Chưa cài được WebView2. Kiểm tra mạng rồi mở lại Eve. Hoặc bấm OK để tải bộ cài của Microsoft bằng trình duyệt, chạy tệp đó rồi mở lại Eve."
     });
-    if let Ok(address) = webview::ADDRESS.parse() {
+    if let (true, Ok(address)) = (by_hand, webview::ADDRESS.parse()) {
         win::open_address(&address);
     }
     false

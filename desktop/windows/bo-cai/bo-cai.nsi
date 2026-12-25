@@ -6,7 +6,9 @@
 ;   /DFOLDERS=<thu-muc.exe: what Windows' folders need and NSIS cannot do>
 ;
 ; Everything belongs to the user who runs it: no administrator, nothing outside the two chosen
-; folders, the Start menu and HKEY_CURRENT_USER. The new program is unpacked beside the old one
+; folders, the Start menu and HKEY_CURRENT_USER, but for Microsoft's WebView2 where Windows does
+; not have it. That one stays when EveBrain is removed, and 0 is the answer also when it could not
+; be fetched: EveBrain offers it again. The new program is unpacked beside the old one
 ; and the two change places by a rename, so a setup that is cut short leaves a working EveBrain.
 ;
 ; Program folder:  app  the program,  moi  a new one while it is unpacked,  cu  the old one until it

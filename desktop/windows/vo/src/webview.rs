@@ -23,8 +23,10 @@ use windows::Win32::Security::WinTrust::*;
 pub const ADDRESS: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 /// It has about 2 MB.
 const LARGEST: usize = 20 * 1024 * 1024;
-/// It fetches some 200 MB itself.
-const LONGEST: Duration = Duration::from_secs(20 * 60);
+/// For the 2 MB.
+const FETCHING: Duration = Duration::from_secs(3 * 60);
+/// Microsoft's installer fetches some 200 MB itself. After that nobody waits for it any more.
+const INSTALLING: Duration = Duration::from_secs(12 * 60);
 /// Others may read the file, nobody may change it (FILE_SHARE_READ).
 const READ_ONLY: u32 = 1;
 
@@ -37,9 +39,9 @@ pub fn install(quiet: bool) -> bool {
     let Ok(key) = win::random_key() else { return false };
     // A new folder: nobody has put a DLL next to the program that runs from it.
     let folder = std::env::temp_dir().join(format!("EveBrain-WebView2-{key}"));
-    let done = fs::create_dir(&folder).and_then(|()| run(&folder.join("MicrosoftEdgeWebview2Setup.exe"), quiet));
+    let _ = fs::create_dir(&folder).and_then(|()| run(&folder.join("MicrosoftEdgeWebview2Setup.exe"), quiet));
     let _ = fs::remove_dir_all(&folder);
-    done.is_ok() && there()
+    there() // that alone counts: another one may have installed it meanwhile
 }
 
 fn run(program: &Path, quiet: bool) -> io::Result<()> {
@@ -54,10 +56,11 @@ fn run(program: &Path, quiet: bool) -> io::Result<()> {
     if quiet {
         command.arg("/silent");
     }
-    let mut child = command.arg("/install").spawn()?;
+    // Not in Eve's own folder: a program that stays would hold it when Eve is updated.
+    let mut child = command.arg("/install").current_dir(std::env::temp_dir()).spawn()?;
     let begun = Instant::now();
     while child.try_wait()?.is_none() {
-        if begun.elapsed() > LONGEST {
+        if begun.elapsed() > INSTALLING {
             return Err(io::ErrorKind::TimedOut.into()); // it may still finish by itself
         }
         std::thread::sleep(Duration::from_millis(300));
@@ -106,7 +109,7 @@ fn fetch() -> io::Result<Vec<u8>> {
         if status != 200 {
             return Err(io::Error::other(format!("HTTP {status}")));
         }
-        let mut piece = vec![0u8; 64 * 1024];
+        let (mut piece, begun) = (vec![0u8; 64 * 1024], Instant::now());
         loop {
             let mut got = 0u32;
             WinHttpReadData(request.0, piece.as_mut_ptr().cast(), piece.len() as u32, &mut got)?;
@@ -116,6 +119,9 @@ fn fetch() -> io::Result<Vec<u8>> {
             all.extend_from_slice(&piece[..got as usize]);
             if all.len() > LARGEST {
                 return Err(io::ErrorKind::FileTooLarge.into());
+            }
+            if begun.elapsed() > FETCHING {
+                return Err(io::ErrorKind::TimedOut.into());
             }
         }
     }
@@ -176,7 +182,9 @@ mod tests {
         let own = std::env::current_exe().unwrap();
         assert_eq!(signer(&File::open(&own).unwrap(), &own), None);
 
-        let bytes = fetch().unwrap();
+        let Ok(bytes) = fetch() else {
+            return eprintln!("Microsoft was not reached: the rest was not tried"); // no reason to stop a release
+        };
         let path = std::env::temp_dir().join(format!("eve-webview2-{}.exe", std::process::id()));
         fs::write(&path, &bytes).unwrap();
         assert_eq!(signer(&File::open(&path).unwrap(), &path).as_deref(), Some("Microsoft Corporation"));
