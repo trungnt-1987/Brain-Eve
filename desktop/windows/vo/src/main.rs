@@ -20,6 +20,7 @@ mod kept;
 mod reg;
 mod text;
 mod tray;
+mod webview;
 mod win;
 mod window;
 
@@ -193,6 +194,8 @@ pub fn open(app: &AppHandle, path: &str) {
 
 /// How the setup asks a running Eve to end before it replaces the program.
 const QUIT: &str = "--quit";
+/// The setup asks for what draws the window, when Windows does not have it.
+const WEBVIEW: &str = "--webview";
 
 /// Only alone: an `evebrain:` address from a web page must not end Eve by a word behind it.
 fn wants_quit(arguments: &[String]) -> bool {
@@ -207,30 +210,48 @@ fn arrived(app: &AppHandle, arguments: &[String]) {
     open(app, arguments.iter().skip(1).find_map(|a| a.strip_prefix(win::SCHEME)).unwrap_or("/"));
 }
 
+/// The setup could not do it, or it was removed since: with the user's yes, in Microsoft's window.
+fn get_webview(english: bool) -> bool {
+    let agreed = win::offer(if english {
+        "Eve shows its window with the Microsoft Edge WebView2 Runtime, which this computer does not have. After OK Eve downloads it from Microsoft and installs it. This takes a few minutes, then Eve opens."
+    } else {
+        "Eve hiện cửa sổ bằng Microsoft Edge WebView2 Runtime, máy này chưa có. Bấm OK để Eve tải từ Microsoft rồi cài. Việc này mất vài phút, xong thì Eve tự mở."
+    });
+    if !agreed {
+        return false;
+    }
+    if webview::install(false) {
+        return true;
+    }
+    win::warn(if english {
+        "WebView2 could not be installed. Check the network and open Eve again. Or press OK to download Microsoft's installer with the browser, run it, then open Eve."
+    } else {
+        "Chưa cài được WebView2. Kiểm tra mạng rồi mở lại Eve. Hoặc bấm OK để tải bộ cài của Microsoft bằng trình duyệt, chạy tệp đó rồi mở lại Eve."
+    });
+    if let Ok(address) = webview::ADDRESS.parse() {
+        win::open_address(&address);
+    }
+    false
+}
+
 fn main() {
     // The setup of an update runs below that and hands it on.
     win::normal_priority();
     win::be_eve();
+    let arguments: Vec<String> = std::env::args().collect();
+    if matches!(&arguments[..], [_, only] if only == WEBVIEW) {
+        std::process::exit(if webview::there() || webview::install(true) { 0 } else { 1 });
+    }
     let home = match kept::home() {
         Ok(home) => home,
         // Without it nobody knows the language either.
         Err(_) => return win::warn("Không tìm thấy thư mục người dùng của Windows.\n\nWindows did not say where the user's folder is."),
     };
     let english = kept::Kept::load(&home).english;
-    let arguments: Vec<String> = std::env::args().collect();
-    if tauri::webview_version().is_err() {
-        if wants_quit(&arguments) {
-            return; // nobody could have opened Eve
+    if !webview::there() {
+        if wants_quit(&arguments) || !get_webview(english) {
+            return; // without it nobody could have opened Eve
         }
-        win::warn(if english {
-            "Eve needs the Microsoft Edge WebView2 Runtime to show its window. Microsoft's download page opens after OK. Install it, then open Eve again."
-        } else {
-            "Eve cần Microsoft Edge WebView2 Runtime để hiện cửa sổ. Trang tải của Microsoft sẽ mở sau khi bấm OK. Cài xong rồi mở lại Eve."
-        });
-        if let Ok(page) = "https://go.microsoft.com/fwlink/p/?LinkId=2124703".parse() {
-            win::open_address(&page);
-        }
-        return;
     }
     let hidden = arguments.iter().any(|a| a == "--tray");
     let (retry, retries) = std::sync::mpsc::channel();

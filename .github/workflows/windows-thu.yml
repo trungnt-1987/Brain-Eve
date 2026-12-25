@@ -13,24 +13,32 @@ permissions:
   contents: read
 
 jobs:
-  # What the owner is going to do: the small file from the page fetches the setup from GitHub.
-  small:
+  # A Windows without WebView2 and a user who is no administrator.
+  webview2:
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         shell: pwsh
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo test --release --locked --manifest-path desktop/windows/vo/Cargo.toml
+      - run: cargo build --release --locked --manifest-path desktop/windows/vo/Cargo.toml
       - run: |
-          $web = "$env:RUNNER_TEMP\EveBrain-Setup-Web.exe"
-          Invoke-WebRequest "https://github.com/$env:GITHUB_REPOSITORY/releases/download/windows-thu/EveBrain-Setup-Web.exe" -OutFile $web
-          (Get-FileHash $web).Hash
+          . desktop/windows/thu/bo_webview2.ps1
+          Remove-WebView2
+          if (Get-WebView2) { "still there"; exit 1 }
+          New-Item -ItemType Directory C:\Thu | Out-Null
+          Copy-Item desktop/windows/vo/target/release/EveBrain.exe C:\Thu
           $began = Get-Date
-          $run = Start-Process $web -ArgumentList "/S", "/ACCEPT", "/CLAUDE=0" -PassThru
-          if (-not $run.WaitForExit(600000)) { $run.Kill(); "still running"; exit 1 }
-          "exit code {0} after {1:N0} s" -f $run.ExitCode, ((Get-Date) - $began).TotalSeconds
-          $where = Get-ItemProperty HKCU:\Software\EveBrain
-          $where | Format-List * | Out-String
-          $exe = Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Filter EveBrain.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          $exe.FullName
-          if ($run.ExitCode -or -not $exe) { exit 1 }
+          # 0x20000: as an ordinary user, without the rights of an administrator.
+          Set-Content C:\Thu\chay.cmd "@C:\Thu\EveBrain.exe --webview`r`n@echo %ERRORLEVEL%> C:\Thu\ma.txt`r`n@whoami /groups > C:\Thu\ai.txt"
+          runas /trustlevel:0x20000 "cmd /c C:\Thu\chay.cmd"
+          while (-not (Test-Path C:\Thu\ai.txt) -and ((Get-Date) - $began).TotalSeconds -lt 600) { Start-Sleep 1 }
+          "{0:N0} s, exit code {1}" -f ((Get-Date) - $began).TotalSeconds, "$(Get-Content C:\Thu\ma.txt)"
+          Select-String "Administrators|Mandatory Label" C:\Thu\ai.txt | ForEach-Object Line
+          "now: $(Get-WebView2)"
+          "left in TEMP: $((Get-ChildItem $env:TEMP -Filter 'EveBrain-WebView2-*').Name)"
+          if ("$(Get-Content C:\Thu\ma.txt)".Trim() -ne "0" -or -not (Get-WebView2)) { exit 1 }

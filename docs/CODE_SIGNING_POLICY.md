@@ -37,7 +37,8 @@ one of these roles must use multi-factor authentication on GitHub and on SignPat
 
 This program sends nothing to its author. It contacts other systems only when the person who installed
 or operates it asks for that, except for the check for a new version on GitHub and the first download
-of Claude Code from PyPI, which can be left out. Details: [PRIVACY.md](PRIVACY.md).
+of Claude Code from PyPI, which can be left out, and of the Microsoft Edge WebView2 Runtime from
+Microsoft when Windows does not have it. Details: [PRIVACY.md](PRIVACY.md).
 
 ## Removing the program
 

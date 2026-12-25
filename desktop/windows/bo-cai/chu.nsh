@@ -39,6 +39,7 @@
   !insertmacro W WorkingSub "Việc này mất vài phút. Vẫn dùng máy bình thường trong lúc chờ." "This takes a few minutes. You can keep using the computer."
   !insertmacro W Unpacking "Đang chép phần mềm" "Copying the program"
   !insertmacro W Closing "Đang chờ EveBrain bản cũ đóng lại" "Waiting for the old EveBrain to close"
+  !insertmacro W Webview "Đang chuẩn bị cửa sổ EveBrain (WebView2 của Microsoft)" "Preparing the EveBrain window (Microsoft WebView2)"
   !insertmacro W Finishing "Đang hoàn tất" "Finishing"
 
   !insertmacro W Done "Đã cài xong EveBrain" "EveBrain is installed"

@@ -8,6 +8,7 @@ using System.Threading;
 
 static class Gia {
     static void Main(string[] given) {
+        if (Array.IndexOf(given, "--webview") >= 0) return; // this Windows has it
         string here = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         using (var end = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\EveGia")) {
             if (Array.IndexOf(given, "--quit") >= 0) { end.Set(); Thread.Sleep(300); end.Reset(); return; }

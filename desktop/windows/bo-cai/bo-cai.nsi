@@ -1045,6 +1045,14 @@ Section
 
   ${If} $Updating == 1
     Call OpenAgain
+  ${Else}
+    ; What draws the window is part of Windows, but not of every Windows 10: fetched from Microsoft
+    ; when it is missing. If that fails, EveBrain itself offers it again when it is opened.
+    SetDetailsPrint textonly
+    DetailPrint "$W_Webview"
+    SetDetailsPrint none
+    ExecWait '"$INSTDIR\app\${EXE}" --webview'
+    ClearErrors
   ${EndIf}
   ${If} $Old != ""
     !insertmacro Folder "" remove "$Old\cu"

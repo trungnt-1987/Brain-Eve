@@ -13,7 +13,7 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
 | Hệ điều hành | Windows 10 bản 22H2 hoặc Windows 11, 64 bit (x64). Windows Server và máy ARM chưa hỗ trợ |
 | RAM | Tối thiểu 8 GB. Từ 16 GB thì dùng được mức Mạnh |
 | Đĩa trống | Khoảng 3,2 GB lúc cài, 3,5 GB lúc cập nhật. Phần mềm dùng khoảng 1,3 GB, có Claude Code thì thêm 0,3 GB, thêm chỗ cho dữ liệu. Eve cần luôn còn ít nhất 1 GB trống để mở |
-| WebView2 | Có sẵn trong Windows 11 và Windows 10 đã cập nhật |
+| WebView2 | Có sẵn trong Windows 11 và Windows 10 đã cập nhật. Máy chưa có thì bộ cài tự tải từ Microsoft rồi cài, cần mạng và thêm vài phút |
 | Mạng | Cần Internet để dùng Models trực tuyến. Dùng Ollama trên máy thì không cần |
 | Smart App Control | Phải tắt. Đây là tính năng của Windows 11 chặn mọi phần mềm chưa ký (mục 2) |
 

@@ -59,10 +59,15 @@ New-Item $policy -Force | Out-Null
 Set-ItemProperty $policy -Name "EveBrain.exe" -Value "--remote-debugging-port=9222 --use-fake-device-for-media-stream --use-fake-ui-for-media-stream" # there is no microphone
 try {
 
+. "$PSScriptRoot/bo_webview2.ps1"
+Remove-WebView2
+if (Get-WebView2) { "WRONG: WebView2 is still there, so nothing is said about a Windows without it"; $problems++ }
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $setup = Start-Process "$Out\EveBrain-Setup.exe" "/S /ACCEPT /DATA=$data /D=$program" -PassThru -Wait
 "Installed in {0:N1} s, exit code {1}" -f $clock.Elapsed.TotalSeconds, $setup.ExitCode
 if ($setup.ExitCode) { throw "the setup failed" }
+"The setup brought WebView2: $(Get-WebView2)"
+if (-not (Get-WebView2)) { throw "the setup did not bring WebView2" }
 # The same program again, for the version it updates to.
 Copy-Item "$program/app" $app -Recurse
 Remove-Item "$app/Uninstall.exe"

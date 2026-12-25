@@ -60,6 +60,10 @@ làm nặng máy.
    nằm trong bộ cài (chủ dự án chọn ngày 24/12/2026): Eve tự tải ngầm ở lần mở đầu, không hỏi (ngày 25/12/2026), từ tệp Anthropic phát hành trên PyPI, chỉ nhận đúng phiên bản và SHA-256 ghi trong gói. Nó nằm ở
    thư mục `claude-code` cạnh `app`, được giữ khi Eve cập nhật. Người dùng đăng nhập trong
    cửa sổ của chính nó.
+   WebView2 là một phần của Windows, nhưng Windows 10 mới cài hoặc không cập nhật có thể chưa có. Khi thiếu, bộ
+   cài tự tải bộ cài nhỏ (Evergreen Bootstrapper) của Microsoft rồi chạy ngầm, không cần quyền quản trị. Địa chỉ đó
+   luôn trỏ tới bản mới nhất nên không ghim được SHA-256; Eve chỉ chạy tệp có chữ ký hợp lệ của
+   "Microsoft Corporation". Không tải được thì Eve vẫn cài xong rồi đề nghị lại ở lần mở đầu.
 9. **Phát hành qua GitHub bằng bộ cài `.exe` chưa ký** (chủ dự án chọn ngày 24/12/2026, thay W6).
    - Bộ cài làm bằng NSIS 3.12, cài cho đúng một tài khoản, không cần quyền quản trị. Người dùng chọn
      thư mục phần mềm và thư mục dữ liệu; chữ tiếng Việt trước, đổi sang tiếng Anh ngay trong hộp thoại.
