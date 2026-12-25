@@ -11,7 +11,7 @@ Bản đầu tiên của Eve cho Windows 10 và 11: một phần mềm có cửa
 
 ### Thêm
 
-- **Eve cho Windows** 10 (22H2) và 11, 64 bit: cửa sổ riêng, biểu tượng ở khay, thông báo của Windows, không cần Docker. Tải `EveBrain-Setup-Web.exe` (dưới 1 MB, tự tải phần còn lại) hoặc `EveBrain-Setup.exe` (khoảng 500 MB) ở cuối trang này.
+- **Eve cho Windows** 10 (22H2) và 11, 64 bit: cửa sổ riêng, biểu tượng ở khay, thông báo của Windows, không cần Docker. Tải `EveBrain-Setup-Web.exe` (dưới 1 MB, tự tải phần còn lại) hoặc `EveBrain-Setup.exe` (khoảng 500 MB) ở trang [Releases](https://github.com/trungnt-1987/Brain-Eve/releases).
 - **Bộ cài song ngữ** Việt, Anh: đọc và đồng ý điều khoản, tự chọn nơi lưu phần mềm và dữ liệu. Không cần quyền quản trị.
 - **Vào thẳng bằng tài khoản Windows**, đặt thêm mã PIN 6 số nếu muốn. Chọn được mức dùng máy: Tiết kiệm, Cân bằng, Mạnh.
 - **Tự cập nhật** từ trong cửa sổ, chỉ nhận bản do chủ dự án ký.

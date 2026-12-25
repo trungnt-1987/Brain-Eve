@@ -3,10 +3,10 @@
 // The first start of Eve for Windows: two short steps, name and time zone, then how Eve
 // runs here. Models are connected inside Eve, in Models AI (the owner's decision of 2026-12-25).
 // All of it can be changed later in Cài đặt hệ thống.
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type Dispatch, type FormEvent, type ReactNode, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { finishWelcome, getSession, saveDisplay, type SessionInfo } from '../api';
+import { finishWelcome, getDisplay, getSession, saveDisplay, type SessionInfo } from '../api';
 import { saveProfile } from '../features/settings/settingsApi';
 import '../features/settings/settings.css';
 import { EveSymbol } from '../shell/Logo';
@@ -23,6 +23,9 @@ interface Props {
 export function FirstRun({ session, onDone }: Props) {
   const { t } = useTranslation();
   const [step, setStep] = useState(0);
+  // What was chosen stays chosen when one goes back and forth.
+  const [who, setWho] = useState<Who>({ name: session.display_name ?? '', saved: session.display_name ?? '', zone: null });
+  const [how, setHow] = useState<How>({ autostart: null, tray: null });
   const title = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
 
@@ -54,33 +57,54 @@ export function FirstRun({ session, onDone }: Props) {
             <i key={n} className={n <= step ? 'on' : undefined} />
           ))}
         </div>
-        {step === 0 && <Welcome session={session} heading={heading} onNext={() => setStep(1)} />}
-        {step === 1 && <HowItRuns heading={heading} onBack={() => setStep(0)} onDone={finish} />}
+        {step === 0 && <Welcome session={session} who={who} setWho={setWho} heading={heading} onNext={() => setStep(1)} />}
+        {step === 1 && <HowItRuns how={how} setHow={setHow} heading={heading} onBack={() => setStep(0)} onDone={finish} />}
       </div>
     </main>
   );
 }
 
 type Heading = (text: string) => ReactNode;
+/** ``saved``: the name Eve has already. ``zone`` null: nothing chosen yet. */
+type Who = { name: string; saved: string; zone: string | null };
+/** null: the switch was not touched. */
+type How = { autostart: boolean | null; tray: boolean | null };
 
 /** Offered to everybody, whatever Windows is set to: many computers here still have the zone they
  * came with. */
 const ZONE = 'Asia/Ho_Chi_Minh';
 
-function Welcome({ session, heading, onNext }: { session: SessionInfo; heading: Heading; onNext: () => void }) {
+interface WelcomeProps {
+  session: SessionInfo;
+  who: Who;
+  setWho: Dispatch<SetStateAction<Who>>;
+  heading: Heading;
+  onNext: () => void;
+}
+
+function Welcome({ session, who, setWho, heading, onNext }: WelcomeProps) {
   const { t } = useTranslation();
-  const [name, setName] = useState(session.display_name ?? '');
-  const [zone, setZone] = useState(ZONE);
+  const { name } = who;
+  const zone = who.zone ?? ZONE;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const zones = knownZones();
+
+  // Eve was closed half way before: the zone saved then.
+  useEffect(() => {
+    getDisplay().then(
+      (prefs) => setWho((now) => ({ ...now, zone: now.zone ?? prefs.timezone })),
+      () => undefined,
+    );
+  }, [setWho]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setFailed(false);
     try {
-      if (name.trim() !== (session.display_name ?? '')) await saveProfile(name.trim());
+      if (name.trim() !== who.saved) await saveProfile(name.trim());
+      setWho({ name, saved: name.trim(), zone });
       await saveDisplay({ timezone: zone });
       onNext();
     } catch {
@@ -95,11 +119,11 @@ function Welcome({ session, heading, onNext }: { session: SessionInfo; heading: 
       <p className="muted">{t('desktop.first.welcomeLead')}</p>
       <label>
         {t('desktop.first.name')}
-        <input autoFocus maxLength={60} value={name} placeholder={session.username} onChange={(e) => setName(e.target.value)} />
+        <input autoFocus maxLength={60} value={name} placeholder={session.username} onChange={(e) => setWho((now) => ({ ...now, name: e.target.value }))} />
       </label>
       <label>
         {t('desktop.first.zone')}
-        <select value={zone} onChange={(e) => setZone(e.target.value)}>
+        <select value={zone} onChange={(e) => setWho((now) => ({ ...now, zone: e.target.value }))}>
           {(zones.includes(zone) ? zones : [zone, ...zones]).map((z) => (
             <option key={z}>{z}</option>
           ))}
@@ -119,31 +143,33 @@ function Welcome({ session, heading, onNext }: { session: SessionInfo; heading: 
   );
 }
 
-function HowItRuns({ heading, onBack, onDone }: { heading: Heading; onBack: () => void; onDone: () => Promise<void> }) {
+interface HowProps {
+  how: How;
+  setHow: Dispatch<SetStateAction<How>>;
+  heading: Heading;
+  onBack: () => void;
+  onDone: () => Promise<void>;
+}
+
+function HowItRuns({ how, setHow, heading, onBack, onDone }: HowProps) {
   const { t } = useTranslation();
   const [state, setState] = useState<DesktopState | null>(null);
-  const [autostart, setAutostart] = useState(true);
-  const [tray, setTray] = useState(true);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    getDesktop().then(
-      (now) => {
-        setState(now);
-        if (now.autostart === 'blocked') setAutostart(false); // Windows' own switch, only the user turns it
-        setTray(now.close !== 'quit');
-      },
-      () => undefined,
-    );
+    getDesktop().then(setState, () => undefined);
   }, []);
+
+  const blocked = state?.autostart === 'blocked'; // Windows' own switch, only the user turns it
+  const autostart = !blocked && (how.autostart ?? true);
+  const tray = how.tray ?? state?.close !== 'quit';
 
   async function finish() {
     setBusy(true);
     setFailed(false);
     try {
-      const other = state === null || autostart !== (state.autostart === 'on');
-      await changeDesktop({ close: tray ? 'tray' : 'quit', ...(other ? { autostart } : {}) });
+      await changeDesktop({ close: tray ? 'tray' : 'quit', ...(blocked ? {} : { autostart }) });
       await onDone();
     } catch {
       setFailed(true);
@@ -151,7 +177,6 @@ function HowItRuns({ heading, onBack, onDone }: { heading: Heading; onBack: () =
     }
   }
 
-  const blocked = state?.autostart === 'blocked';
   return (
     <div className="dk-form">
       {heading(t('desktop.first.run'))}
@@ -161,9 +186,9 @@ function HowItRuns({ heading, onBack, onDone }: { heading: Heading; onBack: () =
           hint={t(blocked ? 'desktop.set.autostartBlocked' : 'desktop.set.autostartHelp')}
           on={autostart}
           disabled={blocked}
-          onChange={setAutostart}
+          onChange={(on) => setHow((now) => ({ ...now, autostart: on }))}
         />
-        <SwitchRow label={t('desktop.set.closeSwitch')} hint={t('desktop.set.closeSwitchHelp')} on={tray} onChange={setTray} />
+        <SwitchRow label={t('desktop.set.closeSwitch')} hint={t('desktop.set.closeSwitchHelp')} on={tray} onChange={(on) => setHow((now) => ({ ...now, tray: on }))} />
       </div>
       {failed && (
         <p role="alert" className="error">

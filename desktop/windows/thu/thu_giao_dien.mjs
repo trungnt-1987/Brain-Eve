@@ -361,7 +361,11 @@ if (part === 'first') {
     await page.locator('.dk-meter-row').waitFor();
     await sleep(500);
     await picture('5-cai-dat');
-    return (await call('GET', '/api/desktop')).data.autostart;
+    // The first start leaves this on.
+    return until(async () => {
+      const { autostart } = (await call('GET', '/api/desktop')).data;
+      return autostart === 'on' && autostart;
+    }, 10_000, 'the start with Windows');
   });
   await check('Chạy cùng Windows: bật rồi tắt trong Windows', async () => {
     const set = async (on) => {

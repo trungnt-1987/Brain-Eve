@@ -57,7 +57,7 @@ beforeEach(() => {
   window.__EVE_DESKTOP__ = true;
   words = [];
   calls = [];
-  answers = { 'GET /api/desktop': desktop, 'GET /api/auth/session': { ...session, no_secret: false, pin_set: true } };
+  answers = { 'GET /api/desktop': desktop, 'GET /api/auth/display': { timezone: null }, 'GET /api/auth/session': { ...session, no_secret: false, pin_set: true } };
   vi.spyOn(window, 'open').mockImplementation((url) => {
     words.push(String(url));
     return null;
@@ -216,9 +216,10 @@ describe('the first start', () => {
   });
 
   it.each([
-    ['switched off here', 'off'],
-    ['switched off in Windows itself', 'blocked'],
-  ])('does not start with Windows when it is %s', async (_, autostart) => {
+    ['switched off here', 'off', { close: 'tray', autostart: false }],
+    ['switched off here, before Windows said anything', 'unknown', { close: 'tray', autostart: false }],
+    ['switched off in Windows itself', 'blocked', { close: 'tray' }],
+  ])('does not start with Windows when it is %s', async (_, autostart, told) => {
     answers['GET /api/desktop'] = { ...desktop, autostart };
     answers['PATCH /api/desktop'] = desktop;
     answers['POST /api/auth/welcome/done'] = session;
@@ -226,11 +227,37 @@ describe('the first start', () => {
     render(<FirstRun session={session} onDone={done} />);
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
     const auto = await screen.findByRole<HTMLInputElement>('switch', { name: 'Chạy cùng Windows' });
-    if (autostart === 'off') fireEvent.click(auto);
+    if (autostart !== 'blocked') fireEvent.click(auto);
     await waitFor(() => expect(auto.checked).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu dùng Eve' }));
     await waitFor(() => expect(done).toHaveBeenCalled());
-    expect(sent('PATCH /api/desktop')).toEqual([{ close: 'tray' }]);
+    expect(sent('PATCH /api/desktop')).toEqual([told]);
+  });
+
+  it('keeps what was chosen when one goes back', async () => {
+    answers['PATCH /api/desktop'] = desktop;
+    answers['POST /api/auth/welcome/done'] = session;
+    const done = vi.fn();
+    render(<FirstRun session={session} onDone={done} />);
+    const next = () => fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    fireEvent.change(screen.getByLabelText('Eve gọi người dùng là'), { target: { value: 'Lan' } });
+    fireEvent.change(screen.getByLabelText('Múi giờ'), { target: { value: 'Asia/Tokyo' } });
+    next();
+    for (const name of ['Chạy cùng Windows', 'Đóng cửa sổ thì thu xuống khay']) fireEvent.click(await screen.findByRole('switch', { name }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }));
+    expect(screen.getByLabelText<HTMLInputElement>('Eve gọi người dùng là').value).toBe('Lan');
+    next();
+    expect((await screen.findByRole<HTMLInputElement>('switch', { name: 'Chạy cùng Windows' })).checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu dùng Eve' }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+    expect(sent('PATCH /api/auth/display')).toEqual([{ timezone: 'Asia/Tokyo' }, { timezone: 'Asia/Tokyo' }]);
+    expect(sent('PATCH /api/desktop')).toEqual([{ close: 'quit', autostart: false }]);
+  });
+
+  it('offers the zone that was saved before Eve was closed half way', async () => {
+    answers['GET /api/auth/display'] = { timezone: 'Asia/Tokyo' };
+    render(<FirstRun session={session} onDone={vi.fn()} />);
+    await waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>('Múi giờ').value).toBe('Asia/Tokyo'));
   });
 });
 

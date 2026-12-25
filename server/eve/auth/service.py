@@ -294,7 +294,7 @@ class SessionInfo:
     desktop: bool = False
     #: Neither a password nor a PIN was chosen yet (Eve for Windows only).
     no_secret: bool = False
-    #: The three steps of the first start on Windows are not finished yet.
+    #: The two steps of the first start on Windows are not finished yet.
     first_run: bool = False
     #: Show the "turn two-factor on" reminder (off, and not put off with "Để sau").
 
@@ -809,7 +809,7 @@ class AuthService:
         self._audit.record("auth.pin_set", "success", actor=user.username, ip=ip)
 
     def finish_first_run(self, user_id: int) -> None:
-        """The three steps of the first start on Windows are done: not shown again."""
+        """The two steps of the first start on Windows are done: not shown again."""
         self._update_flags(user_id, first_run=False)
 
     @property

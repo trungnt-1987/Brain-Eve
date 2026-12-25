@@ -2,7 +2,7 @@
 
 Eve (Eve Brain) là trợ lý AI tự host kiêm "bộ não thứ hai" (Second Brain): chat với Claude, ChatGPT
 và các Models khác, gọi công cụ qua MCP Hub có phân quyền, lưu kiến thức thành ghi chú Markdown
-tương thích Obsidian, nhắc việc, và nhận lệnh qua Telegram, Zalo, Messenger.
+tương thích Obsidian, nhắc việc, nhận lệnh qua Telegram, Zalo, Messenger.
 
 *Eve is a self-hosted AI assistant and second brain. Project documents are in Vietnamese;
 code, comments and commit messages are in English.*

@@ -107,7 +107,7 @@ class SessionResponse(BaseModel):
     desktop: bool = False
     #: No password and no PIN yet: confirmation boxes only show their button.
     no_secret: bool = False
-    #: Show the three steps of the first start on Windows.
+    #: Show the two steps of the first start on Windows.
     first_run: bool = False
 
     @classmethod

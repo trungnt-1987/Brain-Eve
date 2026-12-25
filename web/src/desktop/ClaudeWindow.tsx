@@ -18,7 +18,6 @@ interface Props {
   /** Said next to the button until there is something newer. */
   help?: string;
   onDone: () => void;
-  onWaiting?: (waiting: boolean) => void;
 }
 
 export function ClaudeWindow(props: Props) {
@@ -90,12 +89,10 @@ function Fetching({ code, onChange }: { code: ClaudeCode; onChange: (next: Claud
   );
 }
 
-function SignIn({ help = '', onDone, onWaiting }: Props) {
+function SignIn({ help = '', onDone }: Props) {
   const { t } = useTranslation();
   const [run, keepRun] = useState(open);
   const [said, setSaid] = useState('');
-
-  useEffect(() => onWaiting?.(run !== null), [run, onWaiting]);
 
   useEffect(() => {
     if (run === null) return undefined;
