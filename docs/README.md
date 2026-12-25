@@ -12,6 +12,7 @@
 | [spec/](spec/) | Đặc tả hành vi (Eve làm gì, không phụ thuộc cách bản mẫu cài đặt) |
 | [channels/](channels/) | Hướng dẫn bật kênh Telegram, Zalo Bot, Zalo OA, Messenger, WhatsApp, Zalo cá nhân |
 | [tools/](tools/) | Hướng dẫn công cụ, plugin, máy chủ MCP; plugin mẫu |
+| [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) | Chính sách ký mã của bản Windows (Việt/Anh), điều kiện của SignPath Foundation |
 | [PRIVACY.md](PRIVACY.md) | Chính sách quyền riêng tư (Việt/Anh), dùng cho màn hình đồng ý OAuth của Google |
 
 Quy ước: **[Đã xác nhận]** chủ dự án đã chốt; **[Khuyến nghị]** đề xuất chờ duyệt;

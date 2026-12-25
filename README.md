@@ -30,6 +30,11 @@ phát hành bằng khoá có sẵn trong bộ cài, chạy Eve và hỏi tài kh
 tay khoá ký bản phát hành: `SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U`. Chi tiết:
 [docs/deploy/cai-dat-mot-lenh.md](docs/deploy/cai-dat-mot-lenh.md).
 
+## Ký mã (Code signing policy)
+
+Bản Windows chưa được ký mã. Ai duyệt, ký những tệp nào và tạo ra sao:
+[docs/CODE_SIGNING_POLICY.md](docs/CODE_SIGNING_POLICY.md).
+
 ## Báo lỗi
 
 - Lỗi và góp ý: mở **Issues** của kho theo mẫu báo lỗi. Không dán mật khẩu, khoá API, mã thiết lập
