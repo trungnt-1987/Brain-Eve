@@ -165,5 +165,7 @@ Eve tự khởi động lại phần lõi tối đa ba lần. Vẫn lỗi thì c
 
 - **Chưa chạy script của kỹ năng do người khác viết.** Bản sau mới có.
 - Máy tắt hoặc ngủ thì Eve cũng dừng. Chatbot cần trực cả ngày nên đặt trên máy chủ.
+- **Ghi âm Cuộc họp** chạy tiếp khi cửa sổ thu xuống khay. Máy ngủ hoặc thoát hẳn Eve thì dừng ghi; phần
+  đã ghi được giữ lại. Lần đầu bấm **Bắt đầu ghi**, Windows hỏi quyền dùng micro: chọn cho phép.
 - **Zalo cá nhân** mặc định tắt. Đây là kết nối chưa chính thức: Zalo có thể khoá tài khoản, chỉ nên
   dùng tài khoản phụ.
