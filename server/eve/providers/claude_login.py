@@ -164,12 +164,12 @@ class ClaudeSessions:
         old = self.root / f".old-{account}-{secrets.token_hex(4)}"
         moved = target.exists()
         if moved:
-            target.rename(old)
+            hostos.replace(target, old)
         try:
-            folder.rename(target)
+            hostos.replace(folder, target)
         except OSError:
             if moved:
-                old.rename(target)  # the working session stays
+                hostos.replace(old, target)  # the working session stays
             raise
         hostos.rmtree(old, ignore_errors=True)
 

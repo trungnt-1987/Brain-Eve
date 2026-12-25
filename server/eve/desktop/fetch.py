@@ -107,5 +107,5 @@ async def fetch(
     if done > size or seen.hexdigest() != sha256:
         part.unlink(missing_ok=True)
         raise FetchError("damaged")
-    hostos.replace(part, target)
+    await asyncio.to_thread(hostos.replace, part, target)
     return target

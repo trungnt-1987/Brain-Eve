@@ -166,7 +166,7 @@ def _write(path: Path, data: dict[str, Any]) -> None:
         out.flush()
         os.fsync(out.fileno())  # the power may go: this file says where the data is
     os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    _held(lambda: os.replace(tmp, path))
 
 
 def stage(

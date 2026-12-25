@@ -104,7 +104,7 @@ function Welcome({ session, who, setWho, heading, onNext }: WelcomeProps) {
     setFailed(false);
     try {
       if (name.trim() !== who.saved) await saveProfile(name.trim());
-      setWho({ name, saved: name.trim(), zone });
+      setWho((now) => ({ ...now, saved: name.trim(), zone: now.zone ?? zone }));
       await saveDisplay({ timezone: zone });
       onNext();
     } catch {

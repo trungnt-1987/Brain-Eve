@@ -237,7 +237,7 @@ class Painter:
             tmp.write_text(
                 json.dumps({"day": self._today(), "count": used + 1}), "utf-8", newline="\n"
             )
-            tmp.replace(self.usage_file)
+            hostos.replace(tmp, self.usage_file)
 
     def _give_back(self) -> None:
         """A drawing that failed does not count."""
@@ -248,7 +248,7 @@ class Painter:
                 tmp.write_text(
                     json.dumps({"day": self._today(), "count": used - 1}), "utf-8", newline="\n"
                 )
-                tmp.replace(self.usage_file)
+                hostos.replace(tmp, self.usage_file)
 
     # -- drawing ------------------------------------------------------------------------------
 

@@ -57,7 +57,7 @@ jobs:
           grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md không có mục $version"; exit 1; }
           # On every download page: who signs the Windows setup and what the program sends where.
           site="https://github.com/${GITHUB_REPOSITORY}/blob/${tag}/docs"
-          printf '\n---\n[Code signing policy](%s/CODE_SIGNING_POLICY.md) · [Quyền riêng tư (Privacy)](%s/PRIVACY.md) · [Cài trên Windows](%s/deploy/cai-dat-windows.md)\n' \
+          printf '\n---\n[Code signing policy](%s/CODE_SIGNING_POLICY.md): free code signing is requested from the SignPath Foundation, files are not signed yet · [Quyền riêng tư (Privacy)](%s/PRIVACY.md) · [Cài trên Windows](%s/deploy/cai-dat-windows.md)\n' \
             "$site" "$site" "$site" >> "$RUNNER_TEMP/notes.md"
           {
             echo "tag=$tag"

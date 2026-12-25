@@ -550,7 +550,7 @@ class SkillStore:
             self.state_file.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.state_file.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8", newline="\n")
-            tmp.replace(self.state_file)
+            hostos.replace(tmp, self.state_file)
         except OSError:
             logger.warning("could not write the skills sidecar", exc_info=True)
 

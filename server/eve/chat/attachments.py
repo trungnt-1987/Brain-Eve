@@ -159,7 +159,7 @@ class AttachmentStore:
             att_id = secrets.token_hex(8)
             folder = self.root / att_id
             folder.mkdir(mode=0o700)
-            (upload).replace(folder / f"file.{ext}")
+            hostos.replace(upload, folder / f"file.{ext}")
             (folder / "text.txt").write_text(found.text, encoding="utf-8", newline="\n")
             item = Attachment(
                 att_id, safe, ext, size, len(found.text), found.truncated, time.time()
