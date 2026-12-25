@@ -22,7 +22,6 @@ import logging
 import os
 import re
 import secrets
-import select
 import shutil
 import signal
 import subprocess  # nosec B404  # runs claude setup-token with a fixed argument list
@@ -34,6 +33,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from eve.core import hostos
 from eve.core.errors import EveError
 
 logger = logging.getLogger(__name__)
@@ -82,9 +82,7 @@ def readable(fd: int, timeout: float) -> bool:
     """Whether ``fd`` has something to read within ``timeout`` seconds. ``poll`` rather than
     ``select``: select refuses descriptors numbered 1024 or more, which a busy server reaches
     (the sign-in then ended at once with no link)."""
-    poller = select.poll()
-    poller.register(fd, select.POLLIN | select.POLLHUP | select.POLLERR)
-    return bool(poller.poll(max(0, int(timeout * 1000))))
+    return hostos.pipe_ready(fd, timeout)
 
 
 class SignInUnavailableError(EveError):
@@ -110,9 +108,16 @@ def supported() -> bool:
     return importlib.util.find_spec("pty") is not None
 
 
+#: Set by Eve for Windows, which fetches Claude Code itself (eve.desktop.claude_code): the program
+#: to run, or ``None`` while it has not arrived. No other one is looked for then.
+own_cli: Callable[[], str | None] | None = None
+
+
 def find_cli() -> str | None:
     """The ``claude`` command: the one inside claude-agent-sdk (what the Claude Code card runs),
     else one on the PATH."""
+    if own_cli is not None:
+        return own_cli()
     spec = importlib.util.find_spec("claude_agent_sdk")
     if spec and spec.origin:
         name = "claude.exe" if os.name == "nt" else "claude"
@@ -470,7 +475,7 @@ def _signal(run: _Run, sig: signal.Signals) -> None:
     if run.proc.poll() is not None:
         return
     try:
-        os.killpg(run.proc.pid, sig)
+        hostos.signal_group(run.proc.pid, sig)
     except OSError:
         with contextlib.suppress(OSError):
             run.proc.send_signal(sig)
@@ -482,7 +487,7 @@ def _reap(run: _Run) -> None:
     try:
         run.proc.wait(timeout=STOP_WAIT_S)
     except subprocess.TimeoutExpired:
-        _signal(run, signal.SIGKILL)
+        _signal(run, hostos.SIGKILL)
         with contextlib.suppress(subprocess.TimeoutExpired):
             run.proc.wait(timeout=STOP_WAIT_S)
 

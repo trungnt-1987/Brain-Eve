@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import io
+import os
 import subprocess
 import tarfile
 from collections.abc import Sequence
@@ -44,7 +45,8 @@ def test_create_verify_list_prune(settings: Settings, db: Database, vault: Brain
     out = settings.resolved_backup_dir
     first = archive.create_backup(settings.resolved_database_url, vault.root, out, now=NOW)
     assert first.path.name == "eve-backup-20261118T200000Z.tar.gz"
-    assert oct(first.path.stat().st_mode & 0o777) == "0o600"
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert oct(first.path.stat().st_mode & 0o777) == "0o600"
     with pytest.raises(EveError):
         archive.create_backup(settings.resolved_database_url, vault.root, out, now=NOW)
     report = archive.verify_backup(first.path)

@@ -5,14 +5,15 @@
 set -eu
 # Files Eve creates (database, backups, vault) are readable by the eve user only.
 umask 077
+# A restore chosen on the Backup screen swaps the data in before migrations (v0.0.3 A5).
+# First of all: while one that was cut off half way waits to be finished, the key is not in place.
+if [ "${1:-}" = "eve" ] && [ "${2:-}" = "serve" ]; then
+  eve backup apply-restore
+fi
 if [ ! -f "${EVE_MASTER_KEY_FILE}" ] && [ "${1:-}" = "eve" ] && [ "${2:-}" = "serve" ]; then
   echo "Master key not found at ${EVE_MASTER_KEY_FILE}." >&2
   echo "Run once: docker compose run --rm eve-server eve keys init" >&2
   exit 78
-fi
-# A restore chosen on the Backup screen swaps the data in before migrations (v0.0.3 A5).
-if [ "${1:-}" = "eve" ] && [ "${2:-}" = "serve" ]; then
-  eve backup apply-restore
 fi
 if [ "${EVE_AUTO_MIGRATE:-true}" = "true" ] && [ "${1:-}" = "eve" ] && [ "${2:-}" = "serve" ]; then
   eve db upgrade

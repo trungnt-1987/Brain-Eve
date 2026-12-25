@@ -290,6 +290,12 @@ class SessionInfo:
     welcome: bool = False
     #: The password was made by the installer and shown once: suggest changing it.
     generated_password: bool = False
+    #: The window of Eve for Windows, signed in by the Windows account (ADR 0029).
+    desktop: bool = False
+    #: Neither a password nor a PIN was chosen yet (Eve for Windows only).
+    no_secret: bool = False
+    #: The two steps of the first start on Windows are not finished yet.
+    first_run: bool = False
     #: Show the "turn two-factor on" reminder (off, and not put off with "Để sau").
 
     def csrf_matches(self, presented: str | None) -> bool:
@@ -320,6 +326,9 @@ class SessionView:
 
 
 PIN_PATTERN = re.compile(r"\d{6}")
+#: ``AuthSession.user_agent`` of the window of Eve for Windows (ADR 0029). Only
+#: :meth:`AuthService.desktop_sign_in` writes it: a sign-in that sends it is stored without.
+DESKTOP_AGENT = "EveBrain-Windows/"
 LOCK_MINUTES_RANGE = (5, 60)
 
 
@@ -390,13 +399,15 @@ class AuthService:
         actor: str = "cli",
         two_factor: bool = True,
         generated: bool = False,
+        desktop: bool = False,
     ) -> OwnerEnrollment:
         """Create the single owner account. Two-factor sign-in is optional (v0.0.3 Đợt 5,
         5B): ``two_factor=False`` and no ``secret`` makes a password-only account that can turn
         it on later in Cài đặt. ``secret`` is given by the first setup in the browser (setup
         code, D2), which has already checked a code from it at ``totp_step``: that code cannot
         be used again to sign in. ``generated``: the installer made the password and showed it
-        once, so the account page suggests changing it."""
+        once, so the account page suggests changing it. ``desktop``: Eve for Windows made
+        a password nobody knows, because the Windows account signs in (ADR 0029)."""
         username = self.clean_username(username)
         passwords.check_policy(password, username)
         if self.has_owner():
@@ -404,7 +415,11 @@ class AuthService:
         if secret is None and two_factor:
             secret = totp.new_secret()
         codes = totp.new_recovery_codes() if secret else []
-        flags = _dump_flags({"welcome": True, "generated_password": generated})
+        flags = _dump_flags(
+            {"first_run": True, "no_password": True}  # nosec B105  # a flag, not a password
+            if desktop
+            else {"welcome": True, "generated_password": generated}
+        )
         with self._db.session() as session:
             session.add(
                 User(
@@ -414,6 +429,8 @@ class AuthService:
                     totp_last_step=totp_step if secret else None,
                     totp_recovery=totp.store_recovery(codes) if codes else None,
                     account_flags=flags,
+                    # Nobody could open an idle lock without a password or a PIN.
+                    lock_minutes=0 if desktop else None,
                     role="owner",
                 )
             )
@@ -436,6 +453,9 @@ class AuthService:
         with self._db.session() as session:
             user = self._user_by_name(session, username)
             user.password_hash = passwords.hash_password(password)
+            user.account_flags = _dump_flags(
+                {**account_flags(user.account_flags), "no_password": False}  # nosec B105
+            )
             user.failed_logins = 0
             user.locked_until = None
             self._revoke_all(session, user.id)
@@ -473,9 +493,9 @@ class AuthService:
             "user.totp_reset", "success", actor="cli", target=name, details={"off": True}
         )
         self._alert(
-            "Xác thực 2 lớp vừa bị tắt từ máy chủ",
-            f"Tài khoản {name}: lệnh trên máy chủ đã tắt xác thực 2 lớp và đăng xuất mọi thiết "
-            "bị. Nếu không phải bạn làm, đổi mật khẩu và bật lại ngay.",
+            "Xác thực 2 lớp vừa bị tắt trên máy chạy Eve",
+            f"Tài khoản {name}: lệnh trên máy chạy Eve đã tắt xác thực 2 lớp và đăng xuất mọi "
+            "thiết bị. Nếu không phải bạn làm, đổi mật khẩu và bật lại ngay.",
             warn=True,
         )
 
@@ -558,6 +578,8 @@ class AuthService:
         client = ip or "unknown"
         now = utcnow()
         user, proof = self._authenticate(name, password, code, ip, now)
+        if (user_agent or "").startswith(DESKTOP_AGENT):
+            user_agent = None  # the name of the Windows app's own session, never of a browser
         token = secrets.token_urlsafe(32)
         csrf = secrets.token_urlsafe(32)
         expires = now + self.session_lifetime
@@ -631,6 +653,164 @@ class AuthService:
                 },
             )
         return LoginResult(token, csrf, user.id, user.username, expires)
+
+    def forget_desktop_cookies(self) -> None:
+        """The window's session stays, with its lock, but no cookie opens it any more: the
+        window asks for a new one each time the server starts."""
+        with self._db.session() as session:
+            session.execute(
+                update(AuthSession)
+                .where(AuthSession.user_agent.startswith(DESKTOP_AGENT, autoescape=True))
+                .values(id=func.lower(func.hex(func.randomblob(32))))
+            )
+
+    def owner_has_pin(self) -> bool:
+        with self._db.session() as session:
+            return bool(
+                session.scalar(
+                    select(User.pin_hash)
+                    .where(User.role == "owner", User.is_active.is_(True))
+                    .limit(1)
+                )
+            )
+
+    def desktop_sign_in(
+        self, agent: str, *, ip: str | None = None, opening: bool = False
+    ) -> LoginResult:
+        """A session for the window of Eve for Windows, without a password: Windows already
+        signed this person in, and only the app that started the server can ask (ADR 0029).
+
+        It replaces the window's earlier session. A window that was locked opens locked again,
+        and so does one whose session was ended (wrong PINs, or signed out from another device):
+        closing and opening the app is no way around the lock. ``opening``: the program just
+        started, so an owner with a PIN is asked for it.
+        """
+        now = utcnow()
+        token = secrets.token_urlsafe(32)
+        csrf = secrets.token_urlsafe(32)
+        with self._db.session() as session:
+            user = session.scalar(
+                select(User).where(User.role == "owner", User.is_active.is_(True)).limit(1)
+            )
+            if user is None:
+                raise AuthenticationError("no owner account yet")
+            earlier = session.scalars(
+                select(AuthSession)
+                .where(
+                    AuthSession.user_id == user.id,
+                    AuthSession.user_agent.startswith(DESKTOP_AGENT, autoescape=True),
+                )
+                .order_by(AuthSession.created_at.desc(), AuthSession.last_seen_at.desc())
+            ).all()
+            can_open = self._has_secret(user)
+            locked = (opening and bool(user.pin_hash)) or (
+                bool(earlier)
+                and can_open
+                and (
+                    earlier[0].locked_at is not None
+                    or earlier[0].revoked_at is not None
+                    or self._idle_locked(earlier[0], now)
+                )
+            )
+            signed_in = _signed_in(earlier[0]) if locked and earlier else None
+            for row in earlier:
+                session.delete(row)
+            session.flush()
+            fresh = AuthSession(
+                id=hash_token(token),
+                user_id=user.id,
+                created_at=now,
+                # A locked window keeps its PIN window: opening the app is no full sign-in.
+                authenticated_at=signed_in or self._next_sign_in(session, user.id, now),
+                last_seen_at=now,
+                expires_at=now + self.session_lifetime,
+                locked_at=now if locked else None,
+                csrf_token=csrf,
+                ip=ip,
+                user_agent=f"{DESKTOP_AGENT}{agent}"[:256],
+            )
+            session.add(fresh)
+            result = LoginResult(token, csrf, user.id, user.username, fresh.expires_at)
+        self._audit.record(
+            "auth.login",
+            "success",
+            actor=result.username,
+            ip=ip,
+            details={"by": "windows", "locked": locked},
+        )
+        return result
+
+    def lock_desktop(self, *, reason: str = "user") -> bool:
+        """Lock the window of Eve for Windows (tray menu, or Windows locked its screen).
+
+        Returns False, and locks nothing, while there is no PIN and no password to open it."""
+        now = utcnow()
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(AuthSession).where(
+                    AuthSession.user_agent.startswith(DESKTOP_AGENT, autoescape=True),
+                    AuthSession.revoked_at.is_(None),
+                )
+            ).all()
+            if not rows or not self._has_secret(rows[0].user):
+                return False
+            name = rows[0].user.username
+            open_rows = [row for row in rows if row.locked_at is None]
+            for row in open_rows:
+                row.locked_at = now
+        if open_rows:
+            self._audit.record("auth.lock", "success", actor=name, details={"reason": reason})
+        return True
+
+    def desktop_locked(self) -> bool:
+        """The window of Eve for Windows shows the lock screen now."""
+        now = utcnow()
+        with self._db.session() as session:
+            row = session.scalar(
+                select(AuthSession)
+                .where(
+                    AuthSession.user_agent.startswith(DESKTOP_AGENT, autoescape=True),
+                    AuthSession.revoked_at.is_(None),
+                )
+                .limit(1)
+            )
+            return row is not None and (row.locked_at is not None or self._idle_locked(row, now))
+
+    @staticmethod
+    def _not_desktop() -> ColumnElement[bool]:
+        """Every session but the Windows app's own: the next one looks at how it ended."""
+        return func.coalesce(AuthSession.user_agent, "").not_like(f"{DESKTOP_AGENT}%")
+
+    @staticmethod
+    def _has_secret(user: User) -> bool:
+        """The owner knows a password or a PIN. Only an account made by Eve for Windows starts
+        without: it has a random password that was never shown."""
+        return bool(user.pin_hash) or not account_flags(user.account_flags).get("no_password")
+
+    def protect(self, user_id: int, pin: str, password: str, *, ip: str | None = None) -> None:
+        """The first PIN and the first password of an account that has neither (ADR 0029). The
+        password opens Eve when the PIN is forgotten, and signs in from other devices."""
+        user = self._load(user_id)
+        if self._has_secret(user):
+            raise ConflictError("this account already has a password or a PIN")
+        check_pin(pin)
+        passwords.check_policy(password, user.username)
+        with self._db.session() as session:
+            row = session.get(User, user_id)
+            if row is None or self._has_secret(row):
+                raise ConflictError("this account already has a password or a PIN")
+            row.pin_hash = passwords.hash_password(pin)
+            row.pin_failed = 0
+            row.password_hash = passwords.hash_password(password)
+            row.account_flags = _dump_flags(
+                {**account_flags(row.account_flags), "no_password": False}  # nosec B105
+            )
+        self._audit.record("account.password", "success", actor=user.username, ip=ip)
+        self._audit.record("auth.pin_set", "success", actor=user.username, ip=ip)
+
+    def finish_first_run(self, user_id: int) -> None:
+        """The two steps of the first start on Windows are done: not shown again."""
+        self._update_flags(user_id, first_run=False)
 
     @property
     def session_lifetime(self) -> timedelta:
@@ -828,6 +1008,17 @@ class AuthService:
             passwords.burn_time(secret)
             wait = math.ceil((user.locked_until - now).total_seconds())
             raise AccountLockedError("account temporarily locked", retry_after=max(1, wait))
+        if not self._has_secret(user):
+            # Eve for Windows before a PIN is set: the only way in is the window that Windows
+            # itself signed in, so there is nothing more to ask (ADR 0029).
+            self._audit.record(
+                "auth.secret_confirm",
+                "success",
+                actor=user.username,
+                ip=ip,
+                details={"by": "windows"},
+            )
+            return
         by_pin = bool(user.pin_hash) and len(secret) == 6 and secret.isdigit()
         ok = (by_pin and passwords.verify_password(user.pin_hash or "", secret)) or (
             passwords.verify_password(user.password_hash, secret)
@@ -948,6 +1139,7 @@ class AuthService:
             select(AuthSession).where(
                 AuthSession.user_id == user_id,
                 (AuthSession.expires_at <= now) | (AuthSession.revoked_at.is_not(None)),
+                self._not_desktop(),
             )
         ):
             session.delete(row)
@@ -1056,7 +1248,7 @@ class AuthService:
 
     def _idle_locked(self, row: AuthSession, now: datetime) -> bool:
         """The session has been idle for longer than its owner's lock time."""
-        after = self.lock_after(row.user)
+        after = self.lock_after(row.user) if self._has_secret(row.user) else None
         return after is not None and now - row.last_seen_at >= after
 
     def _pin_unlock(self, row: AuthSession, now: datetime) -> bool:
@@ -1087,6 +1279,9 @@ class AuthService:
             recovery_left=len(totp.recovery_rows(user.totp_recovery)),
             welcome=welcome,
             generated_password=bool(flags.get("generated_password")),
+            desktop=(row.user_agent or "").startswith(DESKTOP_AGENT),
+            no_secret=not self._has_secret(user),
+            first_run=bool(flags.get("first_run")),
         )
 
     def _live_row(self, session: Session, token: str | None, now: datetime) -> AuthSession:
@@ -1136,6 +1331,8 @@ class AuthService:
             row = session.get(AuthSession, session_id)
             if row is None or row.revoked_at is not None or row.locked_at is not None:
                 return
+            if not self._has_secret(row.user):
+                return  # nothing could open it again
             row.locked_at = utcnow()
         self._audit.record("auth.lock", "success", actor=actor, ip=ip, details={"reason": "user"})
 
@@ -1320,6 +1517,9 @@ class AuthService:
     def set_pin(self, user_id: int, pin: str, code: str, *, ip: str | None = None) -> None:
         """Set or change the one PIN used on every device. Needs a fresh TOTP code."""
         check_pin(pin)
+        if not self._has_secret(self._load(user_id)):
+            # A PIN alone could be forgotten, with nothing left to open Eve: see protect().
+            raise ConflictError("choose a password together with the first PIN")
         self.confirm_totp(user_id, code, ip=ip)
         with self._db.session() as session:
             user = session.get(User, user_id)
@@ -1851,7 +2051,8 @@ class AuthService:
             "Mật khẩu vừa được đặt lại bằng mã khôi phục",
             f"Tài khoản {user.username}: mật khẩu mới đã được đặt từ trang đăng nhập bằng một mã "
             f"khôi phục (còn {left} mã) và mọi thiết bị đã bị đăng xuất. Nếu không phải bạn làm, "
-            "tạo lại bộ mã khôi phục ngay khi đăng nhập được, hoặc tắt xác thực 2 lớp từ máy chủ.",
+            "tạo lại bộ mã khôi phục ngay khi đăng nhập được, hoặc tắt xác thực 2 lớp trên máy "
+            "chạy Eve.",
             warn=True,
         )
 
@@ -2112,7 +2313,8 @@ class AuthService:
         with self._db.session() as session:
             rows = session.scalars(
                 select(AuthSession).where(
-                    (AuthSession.expires_at <= cutoff) | (AuthSession.revoked_at.is_not(None))
+                    (AuthSession.expires_at <= cutoff) | (AuthSession.revoked_at.is_not(None)),
+                    self._not_desktop(),
                 )
             ).all()
             for row in rows:

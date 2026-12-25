@@ -19,15 +19,11 @@ from eve.backup.archive import (
 )
 from eve.backup.rclone import PushResult, Rclone
 from eve.backup.restore_test import RestoreTestReport, run_restore_test
+from eve.core import hostos
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import ConfigurationError, ConflictError
 from eve.security.audit import AuditLog
-
-try:  # POSIX only; the server always runs on Linux, a Windows dev box just skips the lock
-    import fcntl
-except ImportError:  # pragma: no cover
-    fcntl = None  # type: ignore[assignment]
 
 LOCK_NAME = ".eve-backup.lock"
 
@@ -71,13 +67,10 @@ class BackupService:
         process ends, so a crash never leaves a stale lock.
         """
         self.backup_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if fcntl is None:  # pragma: no cover
-            yield
-            return
-        fd = os.open(self.backup_dir / LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
+        fd = hostos.open_fd(self.backup_dir / LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
         try:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                hostos.lock(fd, wait=False)
             except BlockingIOError:
                 raise BackupBusyError("another backup job is running") from None
             yield

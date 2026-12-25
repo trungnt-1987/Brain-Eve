@@ -141,6 +141,7 @@
     "error": {
       "offline": "Chưa kết nối tới máy chủ. Vui lòng chờ giây lát.",
       "provider_unavailable": "Model này chưa được kết nối: chưa có khoá API hoặc địa chỉ.",
+      "program_missing": "Claude Code chưa có trên máy này nên Model này chưa trả lời được. Vào Models AI để xem tiến độ tải.",
       "provider_error": "Model báo lỗi. Thử lại hoặc chọn Model khác.",
       "rate_limited": "Gửi quá nhanh. Vui lòng chờ một chút.",
       "busy": "Eve đang trả lời. Bấm Dừng trước khi gửi tiếp.",
@@ -1452,7 +1453,7 @@
     "totpWiden": "Thay đổi này nới quyền công cụ của máy chủ (Toàn quyền hoặc tin nhãn Chỉ đọc của máy chủ). Bạn nhập mật khẩu hoặc mã PIN để xác nhận.",
     "totpAdd": "Thêm kết nối \"{{name}}\"",
     "totpHelp": "Kết nối này cho Eve dùng công cụ có thể thay đổi dữ liệu của bạn (Eve hỏi trước mỗi lần chạy, trừ cuộc trò chuyện bạn chọn Toàn quyền). Bạn nhập mật khẩu hoặc mã PIN để xác nhận.",
-    "oauthLater": "Sau khi thêm, bấm Đăng nhập trên thẻ kết nối. OAuth cần EVE_MCP_OAUTH_REDIRECT_URL trỏ về địa chỉ Eve mà trình duyệt mở được.",
+    "oauthLater": "Sau khi thêm, bấm Đăng nhập trên thẻ kết nối. Kiểu đăng nhập này cần địa chỉ công khai của Eve: bật Cài đặt > Truy cập từ xa trước.",
     "catalog": {
       "mslearn": {
         "desc": "Tra cứu tài liệu chính thức của Microsoft: Windows Server, Active Directory, Azure, Entra ID, Microsoft 365. Chỉ đọc, không cần tài khoản."

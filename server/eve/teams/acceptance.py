@@ -384,7 +384,7 @@ def check_one(
                 "detail": (
                     "chưa có hộp cát kiểm độc lập bảo vệ bộ kiểm; cần Trưởng nhóm xem kết quả"
                     if c.get("requires_isolated_checker")
-                    else "máy chủ không chạy được lệnh kiểm tra"
+                    else "Eve không chạy được lệnh kiểm tra"
                 ),
             }
         before = script_sha(root, c["command"])
@@ -1047,7 +1047,7 @@ class AcceptanceService:
 
         def run(command: str) -> dict[str, Any]:
             if runner is None:
-                return {"ran": False, "error": "máy chủ không chạy được lệnh kiểm tra"}
+                return {"ran": False, "error": "Eve không chạy được lệnh kiểm tra"}
             inputs = command_inputs(root, command, snap.criteria, snap.folder)
             # Each file sent is hashed, so the owner's "Đạt" is bound to what the command saw.
             hashed = {

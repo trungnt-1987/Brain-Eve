@@ -27,6 +27,8 @@ là dữ liệu cá nhân của nhiều người, trong đó có người không
    trong cột `meetings.audio_key_enc`. Âm thanh nằm ở `brains/<mã>/meetings/`, ngoài vault và git. Không có
    bước nào ghi âm thanh chưa mã hoá ra đĩa: ffmpeg đọc qua ống dẫn hoặc tệp trong bộ nhớ (memfd) và trả
    kết quả qua ống dẫn. Giới hạn đã biết: máy chủ có swap thì hệ điều hành có thể đưa bộ nhớ ra swap.
+   Eve cho Windows không có tệp trong bộ nhớ như vậy: tệp mp4, m4a nằm tạm trong thư mục dữ liệu đã đóng
+   quyền trong lúc đổi định dạng, xem ADR 0029 mục 10.
 4. **Tự xoá sau 30 ngày** (`EVE_MEETING_AUDIO_DAYS`), trừ cuộc họp chủ bấm "Giữ lại". Xoá là xoá cả tệp
    lẫn khoá. **Ghi âm không bao giờ có trong bản sao lưu**, nên bản sao lưu cũ không giữ lại thứ đã xoá.
    Cuộc họp trong thùng rác 30 ngày rồi xoá hẳn.

@@ -1303,6 +1303,12 @@ class ModelsService:
         again). The page then runs step 2 (the backup token) for that account."""
         self._plan_card(provider)
         result = await asyncio.to_thread(self.login.send_code, code, run)
+        return await self._keep_login(provider, result, actor)
+
+    async def _keep_login(
+        self, provider: str, result: LoginResult, actor: str | None
+    ) -> AccountView:
+        """Test a finished sign-in, then save it as the account's."""
         try:
             await self.check(
                 provider, credential=None, endpoint=None, actor=actor, session_dir=result.folder
@@ -1312,6 +1318,24 @@ class ModelsService:
             await asyncio.to_thread(self.login.drop, result)
             raise
         return next(a for a in self.account_views(provider) if a.id == account)
+
+    async def login_window_start(self, provider: str, *, actor: str | None = None) -> str:
+        """Eve for Windows: Claude Code signs in in its own window (ADR 0029)."""
+        self._plan_card(provider)
+        run = await asyncio.to_thread(self.login.start_window)
+        self._record("models.login_start", actor, provider, account="new")
+        return run
+
+    async def login_window_state(
+        self, provider: str, run: str, *, actor: str | None = None
+    ) -> LoginState:
+        """Whether that window is still open; when it closed with a session, save it."""
+        self._plan_card(provider)
+        result = await asyncio.to_thread(self.login.finish_window, run)
+        if result is None:
+            return LoginState("waiting", run=run)
+        account = await self._keep_login(provider, result, actor)
+        return LoginState("done", account=account.id, run=run)
 
     def _save_session(self, provider: str, result: LoginResult, actor: str | None) -> str:
         spec = self.spec(provider)

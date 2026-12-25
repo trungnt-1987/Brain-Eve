@@ -12,6 +12,7 @@ import asyncio
 import json
 import os
 import stat
+import subprocess
 import sys
 import time
 from collections.abc import AsyncIterator
@@ -64,11 +65,26 @@ def _fresh_pool() -> None:
 
 def fake_bin(folder: Path, scenario: dict[str, Any]) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
-    script = folder / "codex"
+    script = folder / ("codex.py" if os.name == "nt" else "codex")
     script.write_text(f"#!{sys.executable}\n" + FAKE.read_text())
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
     (folder / "scenario.json").write_text(json.dumps(scenario))
     return script
+
+
+def running(pid: int) -> bool:
+    if os.name == "nt":  # there os.kill(pid, 0) is Ctrl+C, not a question
+        table = subprocess.run(  # noqa: S603
+            ["tasklist", "/NH", "/FO", "CSV", "/FI", f"PID eq {pid}"],  # noqa: S607
+            capture_output=True,
+            check=True,
+        )
+        return f'"{pid}"'.encode() in table.stdout
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 def log(folder: Path) -> list[dict[str, Any]]:
@@ -110,12 +126,14 @@ def test_the_codex_folder_is_locked_down_and_never_holds_the_refresh_token(tmp_p
     home = account_home(tmp_path, TOKENS)
     stamp = home.prepare(TOKENS)
     assert stamp
-    assert (home.path.stat().st_mode & 0o077) == 0
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert (home.path.stat().st_mode & 0o077) == 0
     auth = json.loads((home.path / "auth.json").read_text())
     assert auth["tokens"]["access_token"] == "acc-1"
     assert auth["tokens"]["refresh_token"] == ""
     assert "refresh-secret" not in (home.path / "auth.json").read_text()
-    assert ((home.path / "auth.json").stat().st_mode & 0o077) == 0
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert ((home.path / "auth.json").stat().st_mode & 0o077) == 0
     text = (home.path / "config.toml").read_text()
     assert text == CONFIG
     for line in ("shell_tool = false", "apps = false", 'web_search = "disabled"'):
@@ -352,15 +370,11 @@ def test_stopping_while_codex_starts_leaves_nothing_running(tmp_path: Path) -> N
 
     asyncio.run(flow())
     pid = next(e["pid"] for e in log(tmp_path / "bin") if e["kind"] == "pid")
-    gone = False
     for _ in range(40):
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            gone = True
+        if not running(pid):
             break
         time.sleep(0.05)
-    assert gone
+    assert not running(pid)
     assert server._lanes == {}
 
 

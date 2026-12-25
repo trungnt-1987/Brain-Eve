@@ -12,12 +12,13 @@ import asyncio
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from eve.auth.confirm import confirm_with_secret
 from eve.auth.routes import SessionDep, StateDep
 from eve.core.errors import EveError, RateLimitedError
+from eve.desktop.returns import back_to_eve
 from eve.gworkspace.service import CALLBACK_PATH
 from eve.security.web import client_ip
 from eve.state import CoreState, get_core
@@ -106,7 +107,7 @@ async def google_callback(
     code: str = Query(default="", max_length=4096),
     state_param: str = Query(default="", alias="state", max_length=256),
     error: str = Query(default="", max_length=200),
-) -> RedirectResponse:
+) -> Response:
     """Google sends the browser back here, without Eve's cookie (SameSite strict). The code is
     exchanged at once; the page then shows the result to the owner."""
     ip = client_ip(request.scope, state.settings.trusted_proxy_header)
@@ -121,10 +122,5 @@ async def google_callback(
         outcome = "done"
     except EveError:
         outcome = "expired"
-    # 303 drops the code from the address bar and the history.
-    response = RedirectResponse(
-        f"/b/{target.brain_id}/connections?google={outcome}", status_code=303
-    )
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    return response
+    path = f"/b/{target.brain_id}/connections?google={outcome}"
+    return back_to_eve(core, path, asked=bool(waiting))

@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, urlsplit
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
+from eve.core import hostos
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.mcp.models import McpServer, ToolSetting
@@ -571,8 +572,7 @@ class ExternalServers:
 
         if not self.oauth_redirect_url:
             raise McpServerError(
-                "OAuth MCP servers need a public address: turn on Settings > Remote access "
-                "(or set EVE_PUBLIC_URL)"
+                "OAuth MCP servers need a public address: turn on Settings > Remote access"
             )
         if not cfg.url:
             raise McpServerError(f"MCP server {server_id!r} has no URL")
@@ -882,8 +882,8 @@ def default_connector(log_dir: Path) -> Connector:
                 raise McpServerError(f"MCP server {server_id!r} has no command")
             log_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
             log_path = log_dir / f"mcp-{server_id}.log"
-            fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-            with os.fdopen(fd, "a", encoding="utf-8") as errlog:
+            fd = hostos.open_fd(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8", newline="\n") as errlog:
                 params = StdioServerParameters(
                     command=cfg.command, args=cfg.args, env=cfg.env or None, cwd=cfg.cwd
                 )

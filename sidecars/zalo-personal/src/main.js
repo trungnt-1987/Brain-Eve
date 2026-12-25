@@ -3,7 +3,7 @@
 // Entry point. Eve links itself to the sidecar (src/link.js); environment variables
 // (deploy/zalo-personal.env.example) only override that or tune pacing.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
 import { AccountManager } from './accounts.js';
@@ -30,14 +30,14 @@ function ownSecret() {
 
 /** Until the owner switches Zalo cá nhân on, only the health check answers: the container stays
  * healthy and idle, and Zalo is never contacted. */
-function waitForLink(file, port) {
+function waitForLink(file, port, host) {
   return new Promise((resolve) => {
     const server = createServer((req, res) => {
       const ok = req.method === 'GET' && req.url === '/health';
       res.writeHead(ok ? 200 : 503, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(ok ? { ok: true, linked: false } : { error: 'not_linked' }));
     });
-    server.listen(port, '0.0.0.0', () => log('info', 'waiting for Eve to switch Zalo on', { port }));
+    server.listen(port, host, () => log('info', 'waiting for Eve to switch Zalo on', { port }));
     const timer = setInterval(() => {
       const link = readLink(file);
       if (!link) return;
@@ -48,15 +48,27 @@ function waitForLink(file, port) {
   });
 }
 
+/** Eve for Windows lets the system choose the port (PORT=0) and reads it here, in a folder only
+ * the owner opens: no other program can wait on a known port in this one's place. */
+function tellPort(port) {
+  log('info', 'listening', { port });
+  const file = setting('EVE_PORT_FILE');
+  if (!file) return;
+  writeFileSync(`${file}.tmp`, JSON.stringify({ port, pid: process.pid }), { mode: 0o600 });
+  renameSync(`${file}.tmp`, file);
+}
+
 async function main() {
   const port = Number(setting('PORT', '3000'));
+  // Eve for Windows sets 127.0.0.1: there is no container network around it.
+  const host = setting('HOST', '0.0.0.0');
   const linkFile = setting('EVE_LINK_FILE', '/link/link.json');
   let secret = ownSecret();
   let webhookPath = setting('EVE_WEBHOOK_PATH', '');
   const linkedSecret = !secret;
   const linkedPath = !webhookPath;
   if (linkedSecret || linkedPath) {
-    const link = readLink(linkFile) ?? (await waitForLink(linkFile, port));
+    const link = readLink(linkFile) ?? (await waitForLink(linkFile, port, host));
     if (linkedSecret) secret = link.secret;
     if (linkedPath) webhookPath = link.webhookPath;
   }
@@ -96,7 +108,12 @@ async function main() {
     },
   });
   await accounts.load();
-  buildServer({ accounts, secret }).listen(port, '0.0.0.0', () => log('info', 'listening', { port }));
+  const server = buildServer({ accounts, secret });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, resolve);
+  });
+  tellPort(server.address().port);
   await accounts.start();
   await accounts.pruneHistory();
   setInterval(() => void accounts.pruneHistory(), 3_600_000).unref();

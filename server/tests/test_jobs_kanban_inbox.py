@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections.abc import AsyncGenerator
 from typing import cast
 
@@ -212,3 +213,15 @@ def test_hub_drops_events_for_full_queues() -> None:
             return queue.qsize()
 
     assert asyncio.run(scenario()) == 1
+
+
+def test_open_streams_end_when_the_server_stops() -> None:
+    async def listen() -> list[str]:
+        hub = InboxHub()
+        asyncio.get_running_loop().call_later(0.05, hub.end)
+        return [c async for c in inbox_events(hub, 0, ping_seconds=30, max_seconds=60)]
+
+    began = time.monotonic()
+    said = asyncio.run(listen())
+    assert time.monotonic() - began < 5
+    assert [c.split("\n")[0] for c in said] == ["event: ready", "event: bye"]

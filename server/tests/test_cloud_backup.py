@@ -8,6 +8,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import configparser
+import contextlib
+import errno
 import json
 import os
 import shutil
@@ -396,6 +398,168 @@ def test_stage_apply_and_take_back(state: AppState) -> None:
     assert blob.read_text(encoding="ascii") == "enc:sau"
     assert settings.resolved_master_key_file.read_text(encoding="utf-8") == master
     assert restore.done(settings) is None
+
+
+@pytest.mark.parametrize("keys", [False, True])
+@pytest.mark.parametrize("undo", [False, True])
+def test_a_restore_that_was_cut_off_goes_on_where_it_stopped(
+    state: AppState, monkeypatch: pytest.MonkeyPatch, keys: bool, undo: bool
+) -> None:
+    """The power goes, or a virus scanner holds a file, at every single step."""
+    core, settings = state.core, state.core.settings
+    brain = core.brains.infos()[0]
+    note = settings.brains_dir / brain.id / "vault" / "notes" / "sau.md"
+    backup, _ = core.backup.service.create(actor="t")
+    note.write_text("sau\n", encoding="utf-8")
+    master, brain_key = (
+        settings.resolved_master_key_file,
+        settings.brain_keys_dir / f"{brain.id}.key",
+    )
+    kept = {path: path.read_text(encoding="utf-8") for path in (master, brain_key)}
+    recovery = restore.RecoveryFile("x", kept[master], {brain.id: kept[brain_key]})
+    core.brains.close()
+    core.db.dispose()
+    monkeypatch.setattr(restore, "HELD_TRIES", 1)
+    really, cut, steps = os.replace, 0, 0
+
+    def replace(src: Path, dst: Path) -> None:
+        nonlocal steps
+        if Path(dst).suffix != ".json":
+            steps += 1
+            if steps == cut:
+                raise PermissionError(32, "held by another program")
+        really(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    for cut in range(1, 12):
+        steps = -99
+        restore.stage(settings, backup.path, recovery if keys else None, actor="t", source="local")
+        if undo:
+            restore.apply_pending(settings)
+            restore.ask_undo(settings, actor="t")
+        steps = 0
+        with contextlib.suppress(PermissionError):
+            restore.apply_pending(settings)
+        done_at_once = steps < cut
+        assert restore.swapping(settings) != done_at_once
+        restore.unstage(settings)  # cannot be forgotten half way
+        restore.apply_pending(settings)
+        assert not restore.swapping(settings)
+        assert (settings.data_dir / "core.db").is_file()
+        assert note.exists() == undo
+        assert {path: path.read_text(encoding="utf-8") for path in kept} == kept
+        if done_at_once:
+            break  # every step had its turn
+        if not undo:
+            steps = -99
+            restore.ask_undo(settings, actor="t")
+            assert restore.apply_pending(settings) == "undo"
+            assert note.exists()
+    else:
+        raise AssertionError("more steps than this test cuts")
+
+
+def test_a_cut_off_restore_without_its_files_goes_back(state: AppState) -> None:
+    core, settings = state.core, state.core.settings
+    brain = core.brains.infos()[0]
+    note = settings.brains_dir / brain.id / "vault" / "notes" / "sau.md"
+    backup, _ = core.backup.service.create(actor="t")
+    note.write_text("sau\n", encoding="utf-8")
+    core.brains.close()
+    core.db.dispose()
+    info = restore.stage(settings, backup.path, None, actor="t", source="local")
+    aside = settings.data_dir / f"{restore.BEFORE}{info['stamp']}"
+    aside.mkdir()
+    (settings.data_dir / "brains").rename(aside / "brains")
+    (settings.data_dir / "core.db").rename(aside / "core.db")
+    marker = settings.resolved_backup_dir / restore.PENDING
+    marker.write_text(json.dumps({**info, "phase": "out", "aside": info["stamp"]}), "utf-8")
+    shutil.rmtree(settings.resolved_backup_dir / restore.STAGING)
+    assert restore.apply_pending(settings) is None
+    assert note.exists()
+    assert (settings.data_dir / "core.db").is_file()
+    assert restore.pending(settings) is None
+
+
+def test_going_back_can_be_cut_off_too(state: AppState, monkeypatch: pytest.MonkeyPatch) -> None:
+    core, settings = state.core, state.core.settings
+    brain = core.brains.infos()[0]
+    note = settings.brains_dir / brain.id / "vault" / "notes" / "sau.md"
+    note.write_text("sau\n", encoding="utf-8")
+    core.brains.close()
+    core.db.dispose()
+    stamp = "20261224T000000Z"
+    aside = settings.data_dir / f"{restore.BEFORE}{stamp}"
+    aside.mkdir()
+    for name in ("brains", "core.db"):
+        (settings.data_dir / name).rename(aside / name)
+    marker = settings.resolved_backup_dir / restore.PENDING
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(json.dumps({"stamp": stamp, "phase": "in", "aside": stamp}), "utf-8")
+    really = os.replace
+
+    def replace(src: Path, dst: Path) -> None:
+        if Path(dst).name == "brains":
+            raise PermissionError(32, "held by another program")
+        really(src, dst)
+
+    monkeypatch.setattr(restore, "HELD_TRIES", 1)
+    monkeypatch.setattr(os, "replace", replace)
+    with pytest.raises(PermissionError):
+        restore.apply_pending(settings)
+    assert (settings.data_dir / "core.db").is_file()  # the old one: not the restored one
+    monkeypatch.setattr(os, "replace", really)
+    assert restore.apply_pending(settings) is None
+    assert note.exists()
+    assert restore.done(settings) is None
+
+
+def test_a_full_disk_leaves_nothing_behind(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    core, settings = state.core, state.core.settings
+    backup, _ = core.backup.service.create(actor="t")
+    left = settings.resolved_backup_dir / restore.STAGING
+
+    def full(archive: Path, target: Path) -> None:
+        target.mkdir(parents=True)
+        (target / "half").write_bytes(b"x" * 100)
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(restore, "extract_backup", full)
+    with pytest.raises(OSError, match="No space"):
+        restore.stage(settings, backup.path, None, actor="t", source="local")
+    assert not left.exists()
+    left.mkdir()
+    restore.apply_pending(settings)  # and what an earlier version left goes at the next start
+    assert not left.exists()
+
+
+@pytest.mark.parametrize("name", ["x/../../../OUT", "..", ""])
+def test_a_request_eve_did_not_write_moves_nothing(state: AppState, name: str) -> None:
+    settings = state.core.settings
+    marker = settings.resolved_backup_dir / restore.PENDING
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(json.dumps({"stamp": "x", "phase": "out", "aside": name}), "utf-8")
+    assert restore.apply_pending(settings) is None
+    assert (settings.data_dir / "core.db").is_file()
+    assert not marker.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the entrypoint of the Docker image")
+def test_the_container_finishes_a_restore_before_it_asks_for_the_key(tmp_path: Path) -> None:
+    """The key is away while a restore with a recovery file is half way: asking first would tell
+    the owner to make a new one."""
+    entrypoint = Path(__file__).parents[2] / "deploy/docker/server-entrypoint.sh"
+    key, said = tmp_path / "master.key", tmp_path / "said"
+    eve = tmp_path / "eve"
+    eve.write_text(
+        f'#!/bin/sh\necho "$@" >> {said}\n[ "$2" != apply-restore ] || : > {key}\n', "utf-8"
+    )
+    eve.chmod(0o700)
+    env = {"PATH": f"{tmp_path}:{os.environ['PATH']}", "EVE_MASTER_KEY_FILE": str(key)}
+    subprocess.run(["/bin/sh", str(entrypoint), "eve", "serve"], env=env, check=True)  # noqa: S603
+    assert said.read_text("utf-8").splitlines() == ["backup apply-restore", "db upgrade", "serve"]
 
 
 def test_a_restore_from_another_machine_needs_its_keys(state: AppState, tmp_path: Path) -> None:

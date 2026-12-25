@@ -25,7 +25,7 @@ from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError, PermissionDeniedError, RateLimitedError
 from eve.core.notify import NotifyChange, NotifyPrefs
 from eve.security import audit_view
-from eve.security.web import SAFE_METHODS, client_ip
+from eve.security.web import SAFE_METHODS, client_ip, from_here
 from eve.state import AppState, get_state
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -103,6 +103,12 @@ class SessionResponse(BaseModel):
     welcome: bool = False
     #: The installer made the password: suggest changing it.
     generated_password: bool = False
+    #: The window of Eve for Windows (ADR 0029).
+    desktop: bool = False
+    #: No password and no PIN yet: confirmation boxes only show their button.
+    no_secret: bool = False
+    #: Show the two steps of the first start on Windows.
+    first_run: bool = False
 
     @classmethod
     def of(cls, info: SessionInfo) -> SessionResponse:
@@ -121,6 +127,9 @@ class SessionResponse(BaseModel):
             recovery_left=info.recovery_left,
             welcome=info.welcome,
             generated_password=info.generated_password,
+            desktop=info.desktop,
+            no_secret=info.no_secret,
+            first_run=info.first_run,
         )
 
 
@@ -199,10 +208,13 @@ BackgroundSessionDep = Annotated[SessionInfo, Depends(background_session)]
 AnySessionDep = Annotated[SessionInfo, Depends(any_session)]
 
 
-def _set_cookie(
+def set_session_cookie(
     response: Response, request: Request, state: AppState, token: str, expires_at: datetime
 ) -> None:
     """The cookie lives exactly as long as the session row on the server."""
+    desktop = state.core.desktop
+    if desktop is not None and from_here(request.scope):
+        desktop.gave(token)
     secure = cookie_secure_for(request, state.settings)
     response.set_cookie(
         cookie_name(secure),
@@ -215,7 +227,15 @@ def _set_cookie(
     )
 
 
-@router.post("/login")
+def not_on_windows_itself(request: Request, state: StateDep) -> None:
+    """Eve for Windows opens in its own window, never by a password from a browser of the same
+    computer. Refused before anything counts: otherwise any program there could use up the
+    owner's tries and lock the password of the lock screen."""
+    if state.core.desktop is not None and from_here(request.scope):
+        raise PermissionDeniedError("Eve trên máy này mở bằng cửa sổ Eve Brain.")
+
+
+@router.post("/login", dependencies=[Depends(not_on_windows_itself)])
 def login(
     body: LoginRequest, request: Request, response: Response, state: StateDep
 ) -> SessionResponse:
@@ -233,7 +253,7 @@ def login(
         user_agent=request.headers.get("user-agent"),
         replaces=hash_token(old) if old and old.isascii() else None,
     )
-    _set_cookie(response, request, state, result.token, result.expires_at)
+    set_session_cookie(response, request, state, result.token, result.expires_at)
     return SessionResponse.of(state.auth.validate(result.token))
 
 
@@ -243,7 +263,7 @@ class PasswordRecoveryRequest(BaseModel):
     new_password: str = Field(min_length=1, max_length=256)
 
 
-@router.post("/password/recover", status_code=204)
+@router.post("/password/recover", status_code=204, dependencies=[Depends(not_on_windows_itself)])
 def recover_password(body: PasswordRecoveryRequest, request: Request, state: StateDep) -> None:
     """Forgot password: a recovery code of the two-factor sign-in sets a new password (v0.1.0,
     B10). Ends every session; the next sign-in still asks for a code. Same rate limits as a
@@ -316,7 +336,7 @@ def unlock(
     else:
         raise EveError("send the PIN or the password")
     if isinstance(result, UnlockResult):
-        _set_cookie(response, request, state, result.token, result.expires_at)
+        set_session_cookie(response, request, state, result.token, result.expires_at)
         return SessionResponse.of(result.info)
     return SessionResponse.of(result)
 
@@ -627,7 +647,7 @@ def change_password(
     result, ended = state.auth.change_password(
         info.session_id, body.current_password, body.new_password, body.totp, ip=ip
     )
-    _set_cookie(response, request, state, result.token, result.expires_at)
+    set_session_cookie(response, request, state, result.token, result.expires_at)
     base = SessionResponse.of(result.info)
     return PasswordResponse(**base.model_dump(), sessions_ended=ended)
 

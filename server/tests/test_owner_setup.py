@@ -65,7 +65,8 @@ def test_code_shape_storage_and_expiry(tmp_path: os.PathLike[str]) -> None:
     assert expires == clock.now + timedelta(hours=24)
     raw = setup.path.read_text()
     assert normalize(code) not in raw  # only the digest is stored
-    assert stat.S_IMODE(setup.path.stat().st_mode) == 0o600
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert stat.S_IMODE(setup.path.stat().st_mode) == 0o600
     setup.check(code.lower().replace("-", " "))  # typed loosely: still fine
     clock.now += timedelta(hours=24)
     assert not setup.status().pending

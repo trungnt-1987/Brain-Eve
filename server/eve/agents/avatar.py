@@ -16,6 +16,7 @@ from pathlib import Path
 
 from eve.agents.store import AVATAR_FILE
 from eve.auth.avatar import check_png
+from eve.core import hostos
 
 
 class AgentAvatars:
@@ -35,11 +36,11 @@ class AgentAvatars:
         name = f"a-{secrets.token_hex(8)}.png"
         folder = self._folder()
         temp = folder / f".{name}.tmp"
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fd = hostos.open_fd(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
             with os.fdopen(fd, "wb") as out:
                 out.write(data)
-            os.replace(temp, folder / name)
+            hostos.replace(temp, folder / name)
         except BaseException:
             temp.unlink(missing_ok=True)
             raise

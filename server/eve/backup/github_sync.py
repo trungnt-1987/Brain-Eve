@@ -66,6 +66,7 @@ from urllib.parse import urlsplit
 from eve.brain.git import find_git
 from eve.brains.layout import valid_brain_id
 from eve.brains.registry import free_label
+from eve.core import hostos
 from eve.core.errors import ConflictError, EveError
 
 if TYPE_CHECKING:
@@ -203,7 +204,9 @@ def safe_rel(rel: str) -> bool:
     if not rel or rel.startswith("/") or "\\" in rel:
         return False
     parts = PurePosixPath(rel).parts
-    return all(p not in {".", ".."} and _SEGMENT.fullmatch(p) for p in parts)
+    return all(
+        p not in {".", ".."} and _SEGMENT.fullmatch(p) and hostos.plain_name(p) for p in parts
+    )
 
 
 def _seed(rel: str, path: Path) -> bool:
@@ -336,7 +339,7 @@ def github_private(repo_url: str, token: str, *, timeout: float = 15.0) -> bool 
 # ------------------------------------------------------------------------------- git
 #: Nothing in the repository runs, symbolic links come out as plain files, bytes stay as sent.
 _GIT_CONFIG = (
-    "core.hooksPath=/dev/null",
+    f"core.hooksPath={hostos.nowhere('/dev/null')}",
     "core.fsmonitor=false",
     "core.symlinks=false",
     "core.autocrlf=false",
@@ -361,9 +364,10 @@ class _Git:
         self.binary = binary
         self.token = token
         self.env = {
-            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            **hostos.system_env(hostos.nowhere("/nonexistent-eve-git-home")),
+            "PATH": os.environ.get("PATH", hostos.default_path()),
             # Never a folder the repository fills: libcurl would read a ``.netrc`` from it.
-            "HOME": "/nonexistent-eve-git-home",
+            "HOME": hostos.nowhere("/nonexistent-eve-git-home"),
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,
@@ -537,8 +541,8 @@ class Mirror:
             path = meta / "tombstones" / f"{folder}.json"
             path.parent.mkdir(parents=True, exist_ok=True)
             data = {"folder": folder, "deleted_at": int(time.time()), "host": _host_tag()}
-            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            shutil.rmtree(self.root / folder, ignore_errors=True)
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8", newline="\n")
+            hostos.rmtree(self.root / folder, ignore_errors=True)
             (meta / "brains" / f"{folder}.json").unlink(missing_ok=True)
         for folder in untomb:
             (meta / "tombstones" / f"{folder}.json").unlink(missing_ok=True)
@@ -550,7 +554,7 @@ class Mirror:
             text = json.dumps({"label": brain.label}, ensure_ascii=False)
             if not label.exists() or label.read_text(encoding="utf-8") != text:
                 label.parent.mkdir(parents=True, exist_ok=True)
-                label.write_text(text, encoding="utf-8")
+                label.write_text(text, encoding="utf-8", newline="\n")
         # A .gitignore or .gitattributes from the repository would decide what this machine
         # records (or how its bytes are stored): only Eve's own filters count here.
         for dirpath, dirnames, filenames in os.walk(self.root):
@@ -814,7 +818,7 @@ class Mirror:
 
     def drop_folder(self, folder: str) -> None:
         self.git.run("rm", "--quiet", "-r", "-f", "--ignore-unmatch", "--", folder)
-        shutil.rmtree(self.root / folder, ignore_errors=True)
+        hostos.rmtree(self.root / folder, ignore_errors=True)
 
     def commit(self, message: str) -> None:
         self.git.run("add", "-A", timeout=GIT_TIMEOUT)
@@ -875,7 +879,7 @@ def apply_back(
                     dst.parent.mkdir(parents=True, exist_ok=True)
                     tmp = dst.parent / f".{dst.name}.eve-sync.tmp"
                     shutil.copyfile(src, tmp)
-                    os.replace(tmp, dst)
+                    hostos.replace(tmp, dst)
                     report.applied += 1
                     done.append(rel)
                 elif not src.exists() and dst.is_file() and not dst.is_symlink():
@@ -968,9 +972,11 @@ class GitHubSync:
         with self._file_lock:
             self.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
             tmp = self._config_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.write_text(
+                json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n"
+            )
             os.chmod(tmp, 0o600)
-            os.replace(tmp, self._config_file)
+            hostos.replace(tmp, self._config_file)
 
     def _update(self, **values: Any) -> dict[str, Any]:
         data = self.config()
@@ -1065,7 +1071,7 @@ class GitHubSync:
             changed.append("enabled")
         if new_repo:
             # Another repository: the mirror of the old one must not be pushed into it.
-            shutil.rmtree(self.mirror_dir, ignore_errors=True)
+            hostos.rmtree(self.mirror_dir, ignore_errors=True)
             data["tombstoned"] = []
             data["last"] = None
             data["fail_streak"] = 0
@@ -1080,7 +1086,7 @@ class GitHubSync:
         """Forget the token and the repository. The repository on GitHub is never touched."""
         with contextlib.suppress(EveError):
             self.core.secrets.delete(TOKEN_SECRET, actor=actor)
-        shutil.rmtree(self.mirror_dir, ignore_errors=True)
+        hostos.rmtree(self.mirror_dir, ignore_errors=True)
         data = self.config()
         data.update(repo_url="", enabled=False, tombstoned=[], last=None, fail_streak=0)
         self._save(data)

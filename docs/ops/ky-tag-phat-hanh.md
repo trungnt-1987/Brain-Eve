@@ -63,6 +63,9 @@ Không bắt buộc: thêm khoá công khai vào GitHub ở **Settings > SSH and
 | 5 | Kiểm chữ ký trên máy mình | `git verify-tag eve-vX.Y.Z` |
 | 6 | Đẩy tag | `git push origin eve-vX.Y.Z` |
 
+Trước bước 4, chạy `git log -1` rồi so mã commit với commit gộp của PR đã duyệt. Mọi máy chạy Eve tin nội dung
+được ký ở bước này, nên không ký khi thấy commit lạ.
+
 Bước 2 và 3 được kiểm sớm hơn, ngay trong PR vào `eve` (từ v0.1.8): việc CI "Release version (PR vào eve)" báo đỏ nếu `__version__` không lớn hơn bản trên `eve`, nếu `web/package.json`, `web/package-lock.json`, dòng "Phiên bản áp dụng" của tài liệu trợ giúp khác số đó, hoặc nếu thiếu mục CHANGELOG và `docs/release/vX.Y.Z.md`. PR đầu tiên của v0.1.8 đã suýt được gộp với số 0.1.7, vì trước đây chỉ kiểm lúc đẩy tag (sau khi gộp).
 
 Kết quả cần có ở bước 5: `Good "git" signature for release@eve with ED25519 key SHA256:...`.

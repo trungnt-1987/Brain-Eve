@@ -37,6 +37,7 @@ from eve.core.config import Settings, get_settings, legacy_env_in_use
 from eve.core.db import Database
 from eve.core.errors import install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
+from eve.desktop.routes import router as desktop_router
 from eve.files.routes import router as files_router
 from eve.github.routes import router as github_router
 from eve.gworkspace.routes import router as google_router
@@ -55,7 +56,7 @@ from eve.remote.routes import router as remote_router
 from eve.resonance.routes import router as resonance_router
 from eve.secrets_api.routes import router as secrets_router
 from eve.security.vault import Vault
-from eve.security.web import client_ip, install_web_security
+from eve.security.web import client_ip, from_here, install_web_security
 from eve.skills.routes import router as skills_router
 from eve.state import AppState, CoreState
 from eve.store.routes import router as store_router
@@ -63,6 +64,7 @@ from eve.system.routes import router as system_router
 from eve.teams.routes import router as teams_router
 from eve.usage.routes import router as usage_router
 from eve.voice.routes import router as voice_router
+from eve.webfiles import install_web_files
 
 logger = logging.getLogger("eve.app")
 
@@ -112,9 +114,15 @@ def create_fastapi(core: CoreState) -> FastAPI:
         remote = asyncio.create_task(core.remote_loop(), name="eve-remote-access")
         # Meetings (v0.1.30): converts recordings, removes sound older than 30 days.
         meetings = asyncio.create_task(core.meetings.loop(), name="eve-meetings")
+        tasks = [sweeper, announcer, picks, local, tokens, digest, github, daily, remote, meetings]
+        if core.helpers is not None:  # Eve for Windows: no containers to do this
+            tasks.append(asyncio.create_task(core.helpers.run(), name="eve-helpers"))
+        if core.desktop is not None and core.desktop.claude is not None:
+            tasks.append(asyncio.create_task(core.desktop.claude.run(), name="eve-claude-code"))
+        if core.desktop is not None and core.desktop.updates is not None:
+            tasks.append(asyncio.create_task(core.desktop.updates.run(), name="eve-windows-update"))
         yield
         core.meetings.stop()
-        tasks = (sweeper, announcer, picks, local, tokens, digest, github, daily, remote, meetings)
         for task in tasks:
             task.cancel()
         for task in tasks:
@@ -202,6 +210,9 @@ def create_fastapi(core: CoreState) -> FastAPI:
     app.include_router(audit_router)
     app.include_router(voice_router)
     app.include_router(images_router)
+    app.include_router(desktop_router)
+    if settings.web_dir is not None:
+        install_web_files(app, settings.web_dir)  # last: it answers what no route took
     return app
 
 
@@ -238,6 +249,8 @@ def build_app(
         core.api_limiter,
         extra_hosts=core.remote.hosts,
         extra_origins=core.remote.origins,
+        unlimited=lambda scope: core.desktop is not None and core.desktop.is_own(scope),
+        direct=lambda scope: from_here(scope) if core.desktop is not None else None,
     )
     return secured, core.brains.default()
 

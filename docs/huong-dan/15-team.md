@@ -104,7 +104,7 @@ năng):
   để kiểm lại. Thẻ cũ (yêu cầu đã sửa, đã có lần kiểm mới) không quyết được; bấm lại (mạng chậm)
   không quyết hai lần. File đổi sau khi đã nghiệm thu: mục Nghiệm thu báo "File đã đổi sau khi
   nghiệm thu".
-- Máy chủ khởi động lại giữa chừng: lượt chưa gọi Model thì chạy lại; phần đang làm tự chạy tiếp
+- Eve khởi động lại giữa chừng: lượt chưa gọi Model thì chạy lại; phần đang làm tự chạy tiếp
   (tối đa 2 lần), hành động ra ngoài đã chạy không chạy lại.
 - Model của một thành viên không dùng được công cụ (vd thẻ ChatGPT khi máy chủ tắt Codex): việc dừng ở phần của
   thành viên đó, báo đổi Model trong Trợ lý rồi **Thử lại**.

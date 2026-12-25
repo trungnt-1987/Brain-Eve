@@ -32,6 +32,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from eve.chat.attachments import ATTACHMENTS_DIR, safe_vault_file
+from eve.core import hostos
 from eve.core.db import Database
 from eve.core.errors import EveError
 from eve.media.gc import PictureSweeper
@@ -233,8 +234,10 @@ class Painter:
                     limit=cap,
                 )
             tmp = self.usage_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"day": self._today(), "count": used + 1}), "utf-8")
-            tmp.replace(self.usage_file)
+            tmp.write_text(
+                json.dumps({"day": self._today(), "count": used + 1}), "utf-8", newline="\n"
+            )
+            hostos.replace(tmp, self.usage_file)
 
     def _give_back(self) -> None:
         """A drawing that failed does not count."""
@@ -242,8 +245,10 @@ class Painter:
             used = self.used_today()
             if used > 0:
                 tmp = self.usage_file.with_suffix(".tmp")
-                tmp.write_text(json.dumps({"day": self._today(), "count": used - 1}), "utf-8")
-                tmp.replace(self.usage_file)
+                tmp.write_text(
+                    json.dumps({"day": self._today(), "count": used - 1}), "utf-8", newline="\n"
+                )
+                hostos.replace(tmp, self.usage_file)
 
     # -- drawing ------------------------------------------------------------------------------
 
@@ -342,5 +347,5 @@ class Painter:
         tmp = target.with_suffix(".tmp")
         tmp.write_bytes(raw)
         tmp.chmod(0o600)
-        tmp.replace(target)
+        hostos.replace(tmp, target)
         return Drawn(image_id, rel, len(raw), aspect, quality)

@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from eve.brain.store import BrainStore
+from eve.core import hostos
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.learning import loop as lp
 from eve.providers.base import Message, ProviderRequest, Role
@@ -237,9 +238,9 @@ class SkillRuns:
         self.folder.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                 json.dump(run, handle, ensure_ascii=False)
-            os.replace(tmp, self._path(run["run_id"]))
+            hostos.replace(tmp, self._path(run["run_id"]))
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise

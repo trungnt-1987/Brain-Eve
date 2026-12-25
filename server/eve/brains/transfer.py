@@ -48,7 +48,7 @@ from eve.backup.archive import copy_sqlite
 from eve.brains import bundle, dbcheck, sealed
 from eve.brains.layout import brain_paths, new_brain_id
 from eve.brains.registry import BrainInfo, BrainLimitError
-from eve.core import migrate
+from eve.core import hostos, migrate
 from eve.core.config import Settings
 from eve.core.errors import ConflictError, DiskFullError, EveError, NotFoundError
 from eve.jobs.service import RUN_ERROR_CHARS, RUN_OUTPUT_CHARS
@@ -231,7 +231,7 @@ class TransferService:
                 with contextlib.suppress(OSError):
                     if moment - entry.stat().st_mtime > EXPORT_KEEP_SECONDS:
                         if entry.is_dir() and not entry.is_symlink():
-                            shutil.rmtree(entry)
+                            hostos.rmtree(entry)
                         else:
                             entry.unlink()
 
@@ -409,7 +409,7 @@ class TransferService:
                 raise TransferBusyError("too many imports at once; finish or wait for one")
             uid = uuid.uuid4().hex
             path = self._dir("uploads") / f"{uid}.part"
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            fd = hostos.open_fd(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             os.close(fd)
             job = ImportJob(id=uid, filename=filename[:200], size=size, path=path)
             self._imports[uid] = job
@@ -543,7 +543,7 @@ class TransferService:
             made_key = True
             if database is not None:
                 notes["disabled"] = _prepare_database(database, work)
-            os.replace(staging, paths.root)
+            hostos.replace(staging, paths.root)
             name = label or report.label or Path(job.filename).stem or "Brain nhập"
             info = core.registry.create(
                 core.registry.unique_label(name[:60]), actor=actor, brain_id=brain_id
@@ -556,12 +556,12 @@ class TransferService:
         except BaseException:
             for folder in (staging, paths.root):
                 if folder.exists() and not folder.is_symlink():
-                    shutil.rmtree(folder, ignore_errors=True)
+                    hostos.rmtree(folder, ignore_errors=True)
             if made_key:
                 paths.key_file.unlink(missing_ok=True)
             raise
         finally:
-            shutil.rmtree(work, ignore_errors=True)
+            hostos.rmtree(work, ignore_errors=True)
 
     def _populate(
         self, job: ImportJob, info: BrainInfo, notes: dict[str, Any], user_id: int

@@ -19,6 +19,7 @@ import struct
 import unicodedata
 from pathlib import Path
 
+from eve.core import hostos
 from eve.core.errors import EveError
 
 #: Largest picture the server keeps. A 256 x 256 PNG of a photo is about 100-200 KB.
@@ -129,11 +130,11 @@ class AvatarStore:
         name = f"u{int(user_id)}-{secrets.token_hex(8)}.png"
         folder = self._folder()
         temp = folder / f".{name}.tmp"
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        fd = hostos.open_fd(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
             with os.fdopen(fd, "wb") as out:
                 out.write(data)
-            os.replace(temp, folder / name)
+            hostos.replace(temp, folder / name)
         except BaseException:
             temp.unlink(missing_ok=True)
             raise

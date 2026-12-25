@@ -41,6 +41,7 @@ from sqlalchemy.engine import make_url
 
 from eve import __version__
 from eve.auth.about import PROFILE_FILE
+from eve.core import hostos
 from eve.core.errors import EveError, NotFoundError
 
 #: Server folder of the 5H version files (``<data>/improvement``).
@@ -248,7 +249,7 @@ def _write_archive(
         "files": entries,
     }
     partial = backup_dir / f".{target.name}.partial"
-    fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = hostos.open_fd(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         with os.fdopen(fd, "wb") as raw, tarfile.open(fileobj=raw, mode="w:gz") as tar:
             data = json.dumps(manifest, indent=2, ensure_ascii=False).encode("utf-8")
@@ -260,7 +261,7 @@ def _write_archive(
                 tar.add(source, arcname=arcname, recursive=False)
             raw.flush()
             os.fsync(raw.fileno())
-        os.replace(partial, target)
+        hostos.replace(partial, target)
     except BaseException:
         partial.unlink(missing_ok=True)
         raise

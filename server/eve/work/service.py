@@ -30,6 +30,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, select
 
+from eve.core import hostos
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
@@ -285,7 +286,7 @@ class WorkService:
         if len(pure.parts) > MAX_DEPTH:
             raise ToolError("path is too deep")
         for part in pure.parts:
-            if part.casefold() in HIDDEN or part.startswith(".git"):
+            if part.casefold() in HIDDEN or part.startswith(".git") or not hostos.plain_name(part):
                 raise ToolError(f"'{part}' is protected")
         current = folder
         for part in pure.parts:
@@ -442,12 +443,12 @@ class WorkService:
         if real_parent != folder and folder not in real_parent.parents:
             raise ToolError("path is outside the working folder")
         tmp = real_parent / f".eve-{os.urandom(6).hex()}.tmp"
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-        fd = os.open(tmp, flags, 0o644)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | hostos.O_NOFOLLOW
+        fd = hostos.open_fd(tmp, flags, 0o644)
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)
-            os.replace(tmp, real_parent / path.name)
+            hostos.replace(tmp, real_parent / path.name)
         finally:
             tmp.unlink(missing_ok=True)
 

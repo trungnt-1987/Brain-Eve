@@ -24,6 +24,8 @@ import {
   testCard,
   wakeCard,
 } from './api';
+import { inDesktop } from '../../desktop/bridge';
+import { ClaudeMissing } from '../../desktop/ClaudeWindow';
 import { formatTime } from '../../ui/datetime';
 import { useDismiss } from '../../ui/useDismiss';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
@@ -140,6 +142,8 @@ export function CardPanel({
         </p>
       )}
       {card.kind === 'gateway' && card.endpoint && <p className="md-where small">{card.endpoint}</p>}
+
+      {card.id === 'claude_code' && card.connected && inDesktop() && <ClaudeMissing />}
 
       {showAccounts && (
         <div className="md-accounts">

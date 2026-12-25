@@ -101,6 +101,36 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   build them locally from this repository (owner decision D2, 2026-11-20). If
   images are published later, the matching source offer must be published with
   them (see the M8 license review).
+- Package of Eve for Windows (ADR 0029): `desktop/windows/thanh-phan.py` downloads the
+  programs below when the package is built, checks each against a pinned SHA-256 and
+  puts it beside Eve, unmodified. None of them is in this repository and Eve runs each
+  as a separate program. **Git for Windows** (MinGit 2.56.1.2, GPL-2.0-only, with parts
+  under their own licenses kept in `git/ucrt64/share/licenses/` and `git/usr/share/licenses/`;
+  source: https://github.com/git-for-windows/git/tree/v2.56.1.windows.2 and
+  https://github.com/git-for-windows/build-extra), **Node.js** 24.24.0 (MIT and the licenses in
+  `licenses/node-LICENSE.txt`) for the Zalo personal helper, **rclone** 1.76.1 (MIT) for
+  cloud backups, **cloudflared** 2026.12.2 (Apache-2.0) for Remote access, **FFmpeg** 9.1
+  (LGPL-3.0-or-later, as it is built with `--enable-version3`; the build `n9.1-7-gb19b76de55-win64-lgpl` of
+  https://github.com/BtbN/FFmpeg-Builds, tag `autobuild-2026-11-30-12-45`, whose scripts name the
+  source of every library in it; FFmpeg itself:
+  https://github.com/FFmpeg/FFmpeg/commit/b19b76de55) as a separate program that reads
+  recordings and customers' videos, and Codex, Piper
+  and the voice exactly as in the server image. Their license texts are in `licenses/`,
+  which is part of the package. **Claude Code** (Anthropic PBC, all rights reserved,
+  used under Anthropic's Commercial Terms) is **not** part of this package or of the setup:
+  Eve downloads the unmodified `claude-agent-sdk` wheel that Anthropic publishes on PyPI to the
+  user's computer at its first start, checks its SHA-256 and takes `claude.exe` out of it. **Python** 3.12 (PSF-2.0) is the
+  python-build-standalone build that `uv` installs.
+- The window of Eve for Windows and its small setup (`EveBrain-Setup-Web.exe`) are built with **Tauri** and other Rust crates (MIT,
+  Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode-3.0). The build collects the license text of
+  every crate compiled in into `licenses/rust-crates.txt` of the package, which the small setup
+  installs too. The window shows its pages with the Microsoft Edge WebView2 Runtime that is part of Windows.
+  Where it is missing, the setup or Eve downloads Microsoft's own installer of it from Microsoft and runs it when it carries
+  Microsoft's valid signature; it is not part of this package.
+- The setup and the uninstaller of Eve for Windows are made with **NSIS** 3.12 (zlib/libpng
+  license; its LZMA module: CPL-1.0 with an exception that puts no condition on the setup files
+  made with it). Copyright (C) 1999-2026 Contributors. Used unmodified, downloaded with a pinned
+  SHA-256 when the setup is built.
 - `certifi` (MPL-2.0) is a runtime dependency used unmodified.
 - Project documents (EVE-095, M10): `pypdf` (BSD-3-Clause) reads PDF text and
   `defusedxml` (PSF-2.0) parses the XML inside .docx/.xlsx files. Both are

@@ -22,7 +22,6 @@ import json
 import os
 import re
 import secrets
-import shutil
 import stat
 import subprocess  # nosec B404  # runs this interpreter with fixed code (the regex search)
 import sys
@@ -33,6 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 
+from eve.core import hostos
 from eve.core.errors import EveError, NotFoundError
 from eve.mcp.guard import SecretGuard
 
@@ -180,13 +180,13 @@ class AuditWorkspaces:
                 or stale_tmp
                 or (ws is None and _ID.match(folder.name) and folder.stat().st_mtime < now - 3600)
             ):
-                shutil.rmtree(folder, ignore_errors=True)
+                hostos.rmtree(folder, ignore_errors=True)
                 removed += 1
         return removed
 
     def delete(self, ws_id: str) -> None:
         ws = self.get(ws_id)
-        shutil.rmtree(ws.root, ignore_errors=True)
+        hostos.rmtree(ws.root, ignore_errors=True)
 
     # ------------------------------------------------------------------ settings
     def settings(self) -> dict[str, str | None]:
@@ -212,8 +212,10 @@ class AuditWorkspaces:
         with self._lock:
             self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
             tmp = self.root / ".settings.json.tmp"
-            tmp.write_text(json.dumps({"provider": provider, "model": model}), encoding="utf-8")
-            os.replace(tmp, self.root / "settings.json")
+            tmp.write_text(
+                json.dumps({"provider": provider, "model": model}), encoding="utf-8", newline="\n"
+            )
+            hostos.replace(tmp, self.root / "settings.json")
 
     # ------------------------------------------------------------------ upload
     def create(self, upload: BinaryIO, filename: str) -> tuple[Workspace, list[str]]:
@@ -239,10 +241,10 @@ class AuditWorkspaces:
                 "expires": now + KEEP_DAYS * 86400,
                 "stamp": time.time_ns(),
             }
-            (tmp / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-            os.replace(tmp, self.root / ws_id)
+            (tmp / "meta.json").write_text(json.dumps(meta), encoding="utf-8", newline="\n")
+            hostos.replace(tmp, self.root / ws_id)
         except BaseException:
-            shutil.rmtree(tmp, ignore_errors=True)
+            hostos.rmtree(tmp, ignore_errors=True)
             raise
         removed: list[str] = []
         with self._lock:
@@ -250,7 +252,7 @@ class AuditWorkspaces:
             # Oldest first, until the new one fits under the cap.
             extra = max(0, len(others) + 1 - MAX_WORKSPACES)
             for old in sorted(others, key=lambda w: w.stamp)[:extra]:
-                shutil.rmtree(old.root, ignore_errors=True)
+                hostos.rmtree(old.root, ignore_errors=True)
                 removed.append(old.name)
         return self.get(ws_id), removed
 
@@ -280,7 +282,9 @@ class AuditWorkspaces:
             parts = PurePosixPath(rel).parts
             if (
                 rel.startswith("/")
-                or any(p in ("", ".", "..") or "\x00" in p for p in parts)
+                or any(
+                    p in ("", ".", "..") or "\x00" in p or not hostos.plain_name(p) for p in parts
+                )
                 or len(rel) > 400
                 or (len(parts[0]) == 2 and parts[0][1] == ":")
             ):
@@ -307,7 +311,9 @@ class AuditWorkspaces:
             ):
                 raise WorkspaceError("Tệp .zip nén bất thường (có thể là zip bomb).")
             target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            fd = hostos.open_fd(
+                target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | hostos.O_NOFOLLOW, 0o600
+            )
             written = 0
             with os.fdopen(fd, "wb") as out, archive.open(info) as src:
                 while chunk := src.read(1024 * 1024):
@@ -325,6 +331,8 @@ class AuditWorkspaces:
         parts = PurePosixPath(rel).parts if rel else ()
         if any(p in ("", ".", "..") for p in parts) or rel.startswith("/") or len(rel) > 400:
             raise WorkspaceError("path must be relative to the code folder")
+        if not all(hostos.plain_name(p) for p in parts):
+            raise WorkspaceError("this is another name of a file: use the one in the tree")
         full = ws.code / rel if rel else ws.code
         for parent in [full, *full.parents]:
             if parent == ws.code:
@@ -440,7 +448,7 @@ class AuditWorkspaces:
                 input=job.encode(),
                 capture_output=True,
                 timeout=GREP_SECONDS,
-                env={"LANG": "C.UTF-8"},
+                env={**hostos.system_env(), "LANG": "C.UTF-8"},
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:

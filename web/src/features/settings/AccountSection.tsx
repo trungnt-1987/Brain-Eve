@@ -14,6 +14,8 @@ import { type FormEvent, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError, getSession, removePin, saveLockMinutes, type SessionInfo, setPin } from '../../api';
+import { isOpenAccount } from '../../desktop/bridge';
+import { OpenAccountCard } from '../../desktop/WindowsSection';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { shownName, UserAvatar } from '../../shell/UserAvatar';
 import { Said, useUnsaved } from '../../ui/Sheet';
@@ -54,6 +56,10 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState<ProfileStatus>(null);
   const phone = usePhone();
+  // Eve for Windows before its first PIN: password, PIN, two-factor and auto-lock all start with
+  // that one step, so only it is offered.
+  const open = isOpenAccount(session);
+  const signOut = !session.desktop;
   const editor = editing && (
     <ProfileDialog
       session={session}
@@ -93,12 +99,18 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
           <PhoneFold icon={UserPen} title={t('account.aboutTitle')}>
             <AboutSection />
           </PhoneFold>
-          <PasswordForm username={session.username} />
+          {!open && <PasswordForm username={session.username} />}
         </ul>
         {said}
         {editor}
         <h3 className="ph-h">{t('settings.phone.security')}</h3>
         <ul className="ph-list">
+          {open ? (
+            <PhoneFold icon={KeyRound} title={t('desktop.protect.open')}>
+              <OpenAccountCard session={session} onSessionChange={onSessionChange} />
+            </PhoneFold>
+          ) : (
+            <>
           <LockTime session={session} onSessionChange={onSessionChange} />
           <PhoneFold
             icon={ShieldCheck}
@@ -110,6 +122,8 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
           <PhoneFold icon={KeyRound} title={t('account.pinTitle')} value={t(session.pin_set ? 'settings.phone.on' : 'settings.phone.pinNone')}>
             <PinSettings session={session} onSessionChange={onSessionChange} />
           </PhoneFold>
+            </>
+          )}
           {session.role === 'owner' && (
             <PhoneFold icon={FileKey} title={t('cloud.accountTitle')}>
               <RecoveryKeySection />
@@ -124,7 +138,7 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
           <PhoneFold icon={ScrollText} title={t('settings.log.title')} tall>
             <SecurityLog />
           </PhoneFold>
-          <PhoneItem icon={LogOut} title={t('home.logout')} className="danger" onOpen={onSignOut} />
+          {signOut && <PhoneItem icon={LogOut} title={t('home.logout')} className="danger" onOpen={onSignOut} />}
         </ul>
       </div>
     );
@@ -147,23 +161,31 @@ export function AccountSection({ session, onSignOut, onSessionChange }: Props) {
                 setEditing(true);
               }}
             />
-            <PasswordForm username={session.username} />
-            <button type="button" className="secondary" onClick={onSignOut}>
-              <LogOut aria-hidden="true" />
-              {t('home.logout')}
-            </button>
+            {!open && <PasswordForm username={session.username} />}
+            {signOut && (
+              <button type="button" className="secondary" onClick={onSignOut}>
+                <LogOut aria-hidden="true" />
+                {t('home.logout')}
+              </button>
+            )}
           </div>
           {said}
         </div>
       </section>
       {editor}
       <AboutSection />
-      <LockTime session={session} onSessionChange={onSessionChange} />
-      <TwoFactorSection session={session} onSessionChange={onSessionChange} />
+      {open ? (
+        <OpenAccountCard session={session} onSessionChange={onSessionChange} />
+      ) : (
+        <>
+          <LockTime session={session} onSessionChange={onSessionChange} />
+          <TwoFactorSection session={session} onSessionChange={onSessionChange} />
+        </>
+      )}
       {/* PIN and the backup recovery key side by side, half the width each (owner, 15/12 v0.1.9);
           one under the other on a tablet or phone, and PIN alone takes the row when there is no key. */}
       <div className="acct-pair">
-        <PinSettings session={session} onSessionChange={onSessionChange} />
+        {!open && <PinSettings session={session} onSessionChange={onSessionChange} />}
         {session.role === 'owner' && <RecoveryKeySection />}
       </div>
       <DeviceList />

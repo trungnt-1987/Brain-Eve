@@ -455,7 +455,7 @@ class Transcripts:
             InboxKind.SYSTEM,
             "Chưa chuyển được cuộc họp thành văn bản",
             f"Cuộc họp “{title}” chưa chuyển được thành văn bản. "
-            + ("Ghi âm vẫn còn trên máy chủ. " if kept else "Ghi âm không còn trên máy chủ. ")
+            + ("Ghi âm vẫn còn trong Eve. " if kept else "Ghi âm không còn trong Eve. ")
             + ("Mở cuộc họp để xem lý do" + (" và làm lại." if kept else ".")),
             level=Level.WARNING,
             source_ref=f"meeting:{meeting_id}",

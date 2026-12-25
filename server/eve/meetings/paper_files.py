@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import html
 import io
+import os
 import re
 import threading
 import unicodedata
-from collections.abc import Container, Sequence
+from collections.abc import Container, Iterator, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from eve.core import hostos
 from eve.core.errors import EveError
 from eve.meetings.paper import Block, Minutes, Template, blocks
 
@@ -64,6 +66,17 @@ _FONT_DIRS = (
     Path("/usr/share/fonts/liberation-serif"),
 )
 _FACES = {"Regular": "", "Bold": "-Bold", "Italic": "-Italic"}
+#: Windows brings Times New Roman, the font of the Word file, with every Vietnamese sign.
+_WINDOWS_FACES = ("times.ttf", "timesbd.ttf", "timesi.ttf")
+
+
+def _font_files() -> Iterator[list[Path]]:
+    """Where the three faces may be, one place after the other."""
+    if hostos.WINDOWS:
+        fonts = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "Fonts"
+        yield [fonts / name for name in _WINDOWS_FACES]
+    for folder in _FONT_DIRS:
+        yield [folder / f"LiberationSerif-{face}.ttf" for face in _FACES]
 
 
 class NoFontError(EveError):
@@ -234,8 +247,7 @@ def _load_fonts() -> None:
     with _fonts:
         if "EveSerif" in pdfmetrics.getRegisteredFontNames():
             return
-        for folder in _FONT_DIRS:
-            files = [folder / f"LiberationSerif-{face}.ttf" for face in _FACES]
+        for files in _font_files():
             if all(f.is_file() for f in files):
                 for suffix, file in zip(_FACES.values(), files, strict=True):
                     pdfmetrics.registerFont(TTFont(f"EveSerif{suffix}", str(file)))

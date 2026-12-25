@@ -29,6 +29,7 @@ from eve.backup.archive import verify_backup
 from eve.brains import bundle, sealed
 from eve.brains.manager import BrainManager
 from eve.brains.transfer import ascii_name
+from eve.core import hostos
 from eve.core.db import utcnow
 from eve.core.errors import NotFoundError
 from eve.jobs.models import InboxItem, ScheduledJob
@@ -460,7 +461,8 @@ def test_import_rules(api: TestClient, state: AppState) -> None:
     assert (vault / "sub" / "anh.png").is_file()
     assert not (vault / ".obsidian" / "plugins").exists()
     assert not (vault / "chay.exe").exists()
-    assert stat.S_IMODE((vault / "Ý tưởng.md").stat().st_mode) == 0o600
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert stat.S_IMODE((vault / "Ý tưởng.md").stat().st_mode) == 0o600
 
     # Names some zip tools write ("./", "//") are read under the name they were stored with.
     odd = zip_of({"./Ghi chép/a.md": "# A", "Ghi chép//b.md": "# B"})
@@ -583,7 +585,8 @@ def test_open_folder(api: TestClient, state: AppState, code: Any, tmp_path: Path
     made = opening(0, "obsidian")
     assert made.status_code == 201, made.text
     # QA3-008: the owner's own folder keeps its permissions (it used to become 700).
-    assert (roots / "obsidian").stat().st_mode & 0o777 == 0o755
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert (roots / "obsidian").stat().st_mode & 0o777 == 0o755
     assert made.json()["external_folder"] is True
     brain_id = made.json()["id"]
     note = api.get(f"/api/b/{brain_id}/brain/notes/a.md")
@@ -795,7 +798,7 @@ def test_opened_folder_that_changed(
     registry = state.core.registry
 
     # vault.git lost: a new history starts outside the folder, never the folder's own .git.
-    shutil.rmtree(outside)
+    hostos.rmtree(outside)
     again = BrainManager(state.core, AppState.build)
     try:
         again.open_all()

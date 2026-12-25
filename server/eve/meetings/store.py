@@ -26,6 +26,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from eve.core import hostos
 from eve.core.errors import DiskFullError, EveError
 
 _ID = re.compile(r"^[0-9a-f]{32}$")
@@ -77,7 +78,7 @@ class SoundStore:
                 out.write(box)
                 out.flush()
                 os.fsync(out.fileno())
-            os.replace(tmp, path)
+            hostos.replace(tmp, path)
         except OSError as exc:
             tmp.unlink(missing_ok=True)
             if exc.errno in (errno.ENOSPC, errno.EDQUOT):
@@ -185,7 +186,7 @@ class SoundWriter:
             self._buffer.clear()
         final = self._new.with_name("audio")
         shutil.rmtree(final, ignore_errors=True)
-        os.replace(self._new, final)
+        hostos.replace(self._new, final)
 
     def abort(self) -> None:
         """Forget what was written."""

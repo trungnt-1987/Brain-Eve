@@ -18,7 +18,7 @@ from eve.auth.confirm import confirm_with_secret
 from eve.auth.routes import SessionDep
 from eve.auth.service import SessionInfo
 from eve.core.errors import PermissionDeniedError
-from eve.remote.tunnel import TunnelStatus
+from eve.remote.tunnel import RemoteAccessError, TunnelStatus
 from eve.state import CoreState, get_core
 
 router = APIRouter(tags=["remote-access"])
@@ -68,6 +68,8 @@ async def remote_enable(
     body: EnableIn, request: Request, core: CoreDep, info: SessionDep
 ) -> RemoteOut:
     _owner(info)
+    if info.no_secret:
+        raise RemoteAccessError("choose a password first: other devices sign in with it")
     confirm_with_secret(core, request, info.user_id, body.code)
     status = await asyncio.to_thread(
         core.remote.enable,

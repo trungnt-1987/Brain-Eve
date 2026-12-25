@@ -35,6 +35,7 @@ from typing import Any
 
 from eve.brain.notes import parse_note, render_note, split_frontmatter
 from eve.brain.store import BrainStore
+from eve.core import hostos
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.learning.extract import slugify
 
@@ -512,7 +513,7 @@ class SkillStore:
             frontmatter.setdefault("group", DEFAULT_GROUP)
             target = base / slug / "SKILL.md"
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(render_note(frontmatter, note.body), encoding="utf-8")
+            target.write_text(render_note(frontmatter, note.body), encoding="utf-8", newline="\n")
             old.unlink()
             moved += [f"skills/{old.name}", f"skills/{slug}/SKILL.md"]
         commit = self.brain.repo.commit_paths(moved, "eve: move skills into folders (v0.0.3)")
@@ -548,8 +549,8 @@ class SkillStore:
         try:
             self.state_file.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.state_file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            tmp.replace(self.state_file)
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8", newline="\n")
+            hostos.replace(tmp, self.state_file)
         except OSError:
             logger.warning("could not write the skills sidecar", exc_info=True)
 
@@ -602,7 +603,10 @@ def read_import(data: bytes, filename: str) -> dict[str, Any]:
             parts = PurePosixPath(name).parts
             if (
                 not name
-                or any(p in ("", ".", "..") or p.startswith(".") for p in parts)
+                or any(
+                    p in ("", ".", "..") or p.startswith(".") or not hostos.plain_name(p)
+                    for p in parts
+                )
                 or not name.lower().endswith(IMPORT_SUFFIXES)
                 or len(files) >= IMPORT_MAX_FILES
             ):

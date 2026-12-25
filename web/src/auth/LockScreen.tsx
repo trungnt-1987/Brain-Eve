@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError, getSession, type SessionInfo, unlockWithPassword, unlockWithPin } from '../api';
 import { shownName } from '../shell/UserAvatar';
+import { inDesktop } from '../desktop/bridge';
 import { AuthLayout } from './AuthLayout';
 
 const PIN_LENGTH = 6;
@@ -24,6 +25,8 @@ interface Props {
 
 export function LockScreen({ session, onUnlocked, onEnded, onSignOut }: Props) {
   const { t } = useTranslation();
+  // Eve for Windows: one person, one window; there is no other account to sign in with.
+  const desktop = inDesktop();
   const [mode, setMode] = useState<'pin' | 'password'>(session.pin_unlock ? 'pin' : 'password');
   const [pin, setPin] = useState('');
   const [password, setPassword] = useState('');
@@ -105,8 +108,10 @@ export function LockScreen({ session, onUnlocked, onEnded, onSignOut }: Props) {
 
   return (
     <AuthLayout greeting={t('lock.hello', { name: shownName(session) })}>
-      <h1>{t('lock.title')}</h1>
-      <p className="auth-lead">{mode === 'pin' ? t('lock.leadPin') : t('lock.leadPassword')}</p>
+      <h1>{t(desktop ? 'desktop.lockedHello' : 'lock.title')}</h1>
+      <p className="auth-lead">
+        {desktop ? t(mode === 'pin' ? 'desktop.lockedLead' : 'desktop.lockedPassword') : t(mode === 'pin' ? 'lock.leadPin' : 'lock.leadPassword')}
+      </p>
       {mode === 'pin' ? (
         <form
           className="pin-form"
@@ -192,13 +197,15 @@ export function LockScreen({ session, onUnlocked, onEnded, onSignOut }: Props) {
             }}
           >
             <KeyRound aria-hidden="true" />
-            {mode === 'pin' ? t('lock.usePassword') : t('lock.usePin')}
+            {mode === 'pin' ? t(desktop ? 'desktop.usePassword' : 'lock.usePassword') : t('lock.usePin')}
           </button>
         )}
-        <button type="button" className="btn-link" onClick={onSignOut}>
-          <LogOut aria-hidden="true" />
-          {t('home.logout')}
-        </button>
+        {!desktop && (
+          <button type="button" className="btn-link" onClick={onSignOut}>
+            <LogOut aria-hidden="true" />
+            {t('home.logout')}
+          </button>
+        )}
       </div>
     </AuthLayout>
   );

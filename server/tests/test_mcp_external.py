@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 import textwrap
 import time
@@ -299,7 +300,7 @@ def test_oauth_needs_redirect_url(servers: ExternalServers) -> None:
             config=ServerConfig(url="https://mcp.example.com/mcp", oauth=True),
         )
     )
-    with pytest.raises(McpServerError, match="EVE_PUBLIC_URL"):
+    with pytest.raises(McpServerError, match="turn on Settings > Remote access"):
         asyncio.run(servers.start_oauth("gh"))
     servers.create(
         ServerInput(
@@ -432,4 +433,5 @@ def test_real_stdio_server(state: AppState, tmp_path: Path) -> None:
     assert asyncio.run(scenario()) == "echo hi"
     log = state.paths.root / "logs" / "mcp-real.log"  # each Brain keeps its own MCP logs
     assert log.exists()
-    assert oct(log.stat().st_mode & 0o777) == "0o600"
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert oct(log.stat().st_mode & 0o777) == "0o600"

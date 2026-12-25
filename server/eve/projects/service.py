@@ -43,6 +43,7 @@ from eve.agents.lessons import LessonStore
 from eve.brain.notes import Note
 from eve.brain.store import BrainStore, InvalidPathError
 from eve.chat.models import ChatMessage, Conversation
+from eve.core import hostos
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.fence import fence_data as _fence
@@ -1134,7 +1135,7 @@ class ProjectService:
             doc_id = uuid.uuid4().hex
             stored = f"{doc_id}.{ext}"
             target = self._files_dir(folder) / stored
-            os.replace(upload, target)
+            hostos.replace(upload, target)
             os.chmod(target, 0o600)  # nosemgrep  # owner-only, stricter than default
         finally:
             upload.unlink(missing_ok=True)

@@ -16,6 +16,7 @@ Kind = Literal["phone", "tablet", "desktop", "unknown"]
 
 #: Checked in order: Edge, Opera and Samsung Internet also say "Chrome", Chrome says "Safari".
 _BROWSERS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("Eve Brain", re.compile(r"^EveBrain-Windows/")),  # the window of Eve for Windows
     ("Edge", re.compile(r"\bEdg(?:e|A|iOS)?/")),
     ("Opera", re.compile(r"\b(?:OPR|Opera)/")),
     ("Samsung Internet", re.compile(r"\bSamsungBrowser/")),

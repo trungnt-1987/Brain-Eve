@@ -18,6 +18,7 @@ from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
+from eve.core import hostos
 from eve.core.errors import ConfigurationError, EveError
 
 logger = logging.getLogger("eve.security.vault")
@@ -47,10 +48,10 @@ def _check_permissions(path: Path) -> None:
 def _write_keys(path: Path, keys: list[bytes]) -> None:
     path.parent.mkdir(mode=KEY_DIR_MODE, parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, KEY_FILE_MODE)
+    fd = hostos.open_fd(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, KEY_FILE_MODE)
     with os.fdopen(fd, "wb") as handle:
         handle.write(b"\n".join(keys) + b"\n")
-    os.replace(tmp, path)
+    hostos.replace(tmp, path)
     if os.name == "posix":
         path.chmod(KEY_FILE_MODE)
 

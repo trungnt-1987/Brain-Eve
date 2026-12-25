@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from eve.backup.archive import _NAME, PREFIX
+from eve.core import hostos
 from eve.core.errors import ConfigurationError, EveError
 
 Runner = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
@@ -98,13 +99,20 @@ def provider_of(providers: dict[str, str], remote: str) -> str:
 
 def _default_runner(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
     env = {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        **hostos.system_env(Path.home()),
+        "PATH": os.environ.get("PATH", hostos.default_path()),
         "HOME": os.environ.get("HOME") or str(Path.home()),
         # The container root is read-only; rclone's cache goes to the tmpfs.
         "XDG_CACHE_HOME": tempfile.gettempdir(),
     }
     return subprocess.run(  # noqa: S603  # nosec B603
-        list(args), capture_output=True, text=True, timeout=6 * 3600, check=False, env=env
+        list(args),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=6 * 3600,
+        check=False,
+        env=env,
     )
 
 

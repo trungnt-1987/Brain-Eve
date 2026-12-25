@@ -11,14 +11,22 @@ export type Language = (typeof LANGUAGES)[number];
 
 const STORAGE_KEY = 'eve.lang';
 
+declare global {
+  interface Window {
+    /** Set by the window of Eve for Windows before any script runs: the language of its setup. */
+    __EVE_LANG__?: string;
+  }
+}
+
 export function storedLanguage(): Language {
+  let value: string | null | undefined = null;
   try {
-    const value = window.localStorage.getItem(STORAGE_KEY);
-    if (value && (LANGUAGES as readonly string[]).includes(value)) return value as Language;
+    value = window.localStorage.getItem(STORAGE_KEY);
   } catch {
     // storage blocked (private mode); fall back to Vietnamese
   }
-  return 'vi';
+  value ??= window.__EVE_LANG__; // Eve for Windows: chosen in its setup
+  return LANGUAGES.find((lang) => lang === value) ?? 'vi';
 }
 
 export function rememberLanguage(lang: Language): void {

@@ -13,6 +13,8 @@ import { useTranslation } from 'react-i18next';
 import type { ModelsAccount, ModelsCard } from './api';
 import type { CardActions } from './CardPanel';
 import { ClaudeSignIn } from './ClaudeSignIn';
+import { inDesktop } from '../../desktop/bridge';
+import { ClaudeWindow } from '../../desktop/ClaudeWindow';
 import { useKept } from '../../ui/useKept';
 
 interface Props {
@@ -32,6 +34,17 @@ export function ClaudeConnect({ card, run, askLabel = false, onDone, onCancel }:
   // Step 1 is saved already: reload the page and say so, then close the box.
   function later() {
     void run(async () => saved, t('models.login.later', { email: saved?.email ?? '' })).then(() => onDone());
+  }
+
+  // Eve for Windows: Claude Code signs in by itself, in a window of its own. A second or a named
+  // account still goes through the steps below.
+  if (inDesktop() && phase === 'login' && !card.connected && !askLabel) {
+    return (
+      <ClaudeWindow
+        help={t('desktop.first.claudeHelp')}
+        onDone={() => void run(async () => undefined, t('desktop.first.claudeDone')).then(onDone)}
+      />
+    );
   }
 
   if (phase === 'tokenOnly') {

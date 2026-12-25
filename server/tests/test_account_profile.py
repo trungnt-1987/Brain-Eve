@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import os
 import struct
 import zlib
 from pathlib import Path
@@ -155,7 +156,8 @@ def test_avatar_upload_serve_replace_remove(
     assert first.status_code == 200, first.text  # type: ignore[attr-defined]
     url = first.json()["avatar_url"]  # type: ignore[attr-defined]
     assert url.startswith("/api/auth/avatar/u")
-    assert oct(folder.stat().st_mode & 0o777) == "0o700"
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert oct(folder.stat().st_mode & 0o777) == "0o700"
     shown = client.get(url)
     assert shown.status_code == 200
     assert shown.headers["content-type"] == "image/png"

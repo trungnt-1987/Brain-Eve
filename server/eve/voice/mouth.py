@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from eve.core import hostos
 from eve.core.errors import EveError
 from eve.providers.http import make_client
 
@@ -183,7 +184,7 @@ class PiperVoice:
             with tempfile.TemporaryDirectory(prefix="eve-piper-") as tmp:
                 out = Path(tmp) / "speech.wav"
                 proc = await asyncio.create_subprocess_exec(
-                    str(self._binary),
+                    *hostos.program(self._binary),
                     "--model",
                     str(model),
                     "--output_file",
@@ -195,7 +196,12 @@ class PiperVoice:
                     stderr=asyncio.subprocess.DEVNULL,
                     start_new_session=True,
                     # Nothing of Eve's own environment (keys, data paths) reaches Piper.
-                    env={"PATH": str(self._binary.parent), "HOME": tmp, "LANG": "C.UTF-8"},
+                    env={
+                        **hostos.system_env(tmp),
+                        "PATH": str(self._binary.parent),
+                        "HOME": tmp,
+                        "LANG": "C.UTF-8",
+                    },
                     cwd=tmp,
                 )
                 try:

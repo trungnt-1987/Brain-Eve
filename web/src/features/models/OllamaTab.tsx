@@ -7,6 +7,7 @@ import { Check, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { inDesktop } from '../../desktop/bridge';
 import { listOllamaModels, type ModelsCard, removeEndpoint, setCardSetting } from './api';
 import type { CardActions } from './CardPanel';
 import { modelsError } from './common';
@@ -36,7 +37,7 @@ export function bridgeHost(suggested: string | null): string | null {
 /** Steps to install Ollama and let Eve reach it (the sample's "Local Model" guide). */
 function OllamaGuide({ suggested }: { suggested: string | null }) {
   const { t } = useTranslation();
-  const host = bridgeHost(suggested);
+  const host = inDesktop() ? null : bridgeHost(suggested);
   const override = host
     ? `sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\\nEnvironment="OLLAMA_HOST=${host}:11434"\\n' | sudo tee /etc/systemd/system/ollama.service.d/override.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama`
     : null;
@@ -45,8 +46,16 @@ function OllamaGuide({ suggested }: { suggested: string | null }) {
       <summary>{t('models.ollama.guideTitle')}</summary>
       <ol>
         <li>
-          {t('models.ollama.guideInstall')}
-          <pre>{INSTALL}</pre>
+          {inDesktop() ? (
+            <a href="https://ollama.com/download/windows" target="_blank" rel="noreferrer">
+              {t('desktop.ollamaInstall')}
+            </a>
+          ) : (
+            <>
+              {t('models.ollama.guideInstall')}
+              <pre>{INSTALL}</pre>
+            </>
+          )}
         </li>
         {override && (
           <li>

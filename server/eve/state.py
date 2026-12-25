@@ -67,12 +67,15 @@ from eve.chatbots.service import Chatbots
 from eve.chatbots.store import ChatbotStore
 from eve.chatbots.telegram import TelegramChatbots, token_secret
 from eve.chatbots.zalo import ZaloChatbots
+from eve.core import load
 from eve.core import notify as notify_mod
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import EveError, NotFoundError
 from eve.core.log import redact_text
 from eve.core.notify_policy import NotifyPolicy, describe, digest_text
+from eve.desktop.helpers import Helpers
+from eve.desktop.host import Desktop
 from eve.files.area import FileArea
 from eve.github.oauth import DeviceFlow
 from eve.github.service import GitHubService
@@ -166,6 +169,8 @@ logger = logging.getLogger("eve.brains")
 
 #: Learning from the pushes nobody opened runs once an hour (digest loop ticks every minute).
 LEARN_EVERY_TICKS = 60
+#: Eve for Windows: how long to wait for the Zalo program, and how long it stays after its last use.
+ZALO_START_S, ZALO_LINGER_S = 20.0, 60.0
 
 
 @dataclass
@@ -208,6 +213,12 @@ class CoreState:
     remote: RemoteAccess = field(init=False)
     #: Eve Store (v0.1.24): the catalog of packs, fetched once for every Brain.
     store_catalog: StoreCatalog = field(init=False)
+    #: The window that started this server: only in Eve for Windows (ADR 0029).
+    desktop: Desktop | None = None
+    #: Zalo cá nhân and the tunnel as programs of this computer: only in Eve for Windows.
+    helpers: Helpers | None = None
+    #: When somebody last wanted something of the Zalo program (monotonic).
+    zalo_asked: float = 0.0
     #: Meetings (v0.1.30): one worker converts and hears the sound of every Brain, one at a time.
     meetings: MeetingWorker = field(init=False)
 
@@ -295,7 +306,9 @@ class CoreState:
         if not fresh:
             return False
         newest = fresh[0]
-        title, body = updates_mod.notice_text(newest, len(view.newer))
+        title, body = updates_mod.notice_text(
+            newest, len(view.newer), on_windows=self.desktop is not None
+        )
         try:
             self.brains.default().jobs.inbox.add(
                 InboxKind.SYSTEM, title, body, source_ref=f"update:{newest.tag}"
@@ -434,6 +447,35 @@ class CoreState:
             ticks += 1
             await asyncio.sleep(every)
 
+    async def zalo_address(self) -> str | None:
+        """Where the Zalo program answers. On Windows it starts when it is asked for, so this
+        waits for it: accounts can be added and looked at while the channel is off."""
+        if self.helpers is None:
+            return self.settings.zalo_personal_url
+        self.zalo_asked = began = time.monotonic()
+        while True:
+            found = self.helpers.address("zalo-personal")
+            waited = time.monotonic() - began
+            if found or waited > ZALO_START_S or self.helpers.failing("zalo-personal"):
+                return found
+            await asyncio.sleep(0.25)
+
+    def zalo_on(self) -> bool:
+        """Whether Zalo cá nhân is in use: as the owner's channel, for a chatbot, or looked at
+        a moment ago."""
+        if self.zalo_asked and time.monotonic() - self.zalo_asked < ZALO_LINGER_S:
+            return True
+        for info in self.brains.infos():
+            try:
+                brain = self.brains.get(info.id)
+            except BrainNotFoundError:  # closed or deleted while we looked
+                continue
+            if brain.channels.get("zalo_personal").enabled or any(
+                account.channel == "zalo_personal" for account in brain.chatbots.store.accounts()
+            ):
+                return True
+        return False
+
     def scheduled_backup(self, now: datetime | None = None) -> bool:
         """Start the daily backup chosen on the Backup screen when its time came (A5, D1). A
         machine that was off at that time runs it once when it is back."""
@@ -483,7 +525,7 @@ class CoreState:
                     last = current
             except Exception:  # pragma: no cover - logged, tried again next round
                 logger.exception("remote access check failed")
-            await asyncio.sleep(every)
+            await asyncio.sleep(load.look_again(every))
 
     def update_busy(self) -> bool:
         """A run is in progress or a request waits: the page and the bell follow it closely."""
@@ -1067,14 +1109,16 @@ class AppState:
         tooling.files.hidden_for = lambda ctx: scope.hides_file(ctx, brain.root)
         # No EVE_PUBLIC_URL: MCP servers with OAuth use the Remote access address (v0.1.0).
         tooling.servers.redirect_source = lambda: (
-            f"{url}/api/mcp/oauth/callback" if (url := core.remote.public_url()) else None
+            f"{url}/api/mcp/oauth/callback"
+            if (url := settings.local_url or core.remote.public_url())
+            else None
         )
         # Google Workspace through Google's own MCP servers (v0.1.3).
         google = GoogleWorkspace(
             secrets,
             audit,
             version=__version__,
-            public_url=core.remote.public_url,
+            public_url=lambda: settings.local_url or core.remote.public_url(),
             call_timeout=max(5.0, settings.tool_timeout_seconds - 5),
         )
         tooling.hub.add_provider(google)
@@ -1116,6 +1160,7 @@ class AppState:
         )
         zalo = channels.adapters["zalo_personal"]
         if isinstance(zalo, ZaloPersonalAdapter):
+            zalo.address = core.zalo_address
             tooling.hub.add_provider(ZaloTools(zalo, brain, scope=scope.view))  # M12a, 3D
         jobs = JobsModule.build(settings, db, secrets, audit, push=core.push)
         # The bell's filter by talking (2E, G2): account-wide, every change undoable.

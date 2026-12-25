@@ -360,8 +360,7 @@
 .set-about { display: grid; gap: var(--sp-3); }
 .about-card { border: 1px solid var(--line); border-radius: var(--r-md, 10px); padding: var(--sp-3); display: grid; gap: var(--sp-1h); }
 .about-brand .eve-lockup { margin-bottom: var(--sp-1); }
-.about-version, .about-site { margin: 0; }
-.about-site { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.about-version { margin: 0; }
 .about-facts { display: grid; margin: 0; }
 .about-fact { display: grid; grid-template-columns: minmax(110px, 180px) minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-1h) 0; border-bottom: 1px solid var(--line); }
 .about-fact:last-child { border-bottom: 0; }

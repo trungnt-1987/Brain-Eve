@@ -49,6 +49,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from eve.backup.archive import PREFIX
 from eve.backup.rclone import PushResult, Rclone, Runner
+from eve.core import hostos
 from eve.core.config import Settings
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.security.audit import AuditLog
@@ -337,9 +338,11 @@ class CloudBackup:
         with self._lock:
             self.dir.mkdir(mode=0o700, parents=True, exist_ok=True)
             tmp = self._file.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.write_text(
+                json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n"
+            )
             os.chmod(tmp, 0o600)
-            os.replace(tmp, self._file)
+            hostos.replace(tmp, self._file)
 
     def _audit(self, action: str, actor: str, ok: bool = True, **details: Any) -> None:
         self.audit.record(action, "success" if ok else "failure", actor=actor, details=details)
@@ -664,7 +667,7 @@ class CloudBackup:
             flow.status, flow.message = "error", exc.message
         except Exception:
             logger.exception("cloud sign-in failed")
-            flow.status, flow.message = "error", "Lỗi không mong đợi, xem nhật ký máy chủ."
+            flow.status, flow.message = "error", "Lỗi không mong đợi, xem nhật ký của Eve."
 
     def _token_json(self, body: dict[str, Any], old_refresh: str = "") -> str:
         expiry = datetime.now(UTC) + timedelta(seconds=int(body.get("expires_in", 3600)))
@@ -864,10 +867,10 @@ class CloudBackup:
                 with contextlib.suppress(EveError):
                     tokens[key] = self.secrets.get(self._secret(key))
         parser = self._sections(self.code() if code is None else code, tokens, data)
-        fd, name = tempfile.mkstemp(prefix="eve-rclone-", suffix=".conf")
+        fd, name = tempfile.mkstemp(prefix="eve-rclone-", suffix=".conf", dir=hostos.private_temp)
         path = Path(name)
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                 parser.write(handle)
             yield path
             if own:

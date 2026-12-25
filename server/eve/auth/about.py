@@ -18,6 +18,8 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
+from eve.core import hostos
+
 ABOUT_MAX = 4000
 #: File name inside the data folder (and ``core/`` of a backup).
 PROFILE_FILE = "user_profile.md"
@@ -50,7 +52,7 @@ def write_profile(data_dir: Path, text: str) -> None:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text + "\n")
         os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
+        hostos.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

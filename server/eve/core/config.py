@@ -133,6 +133,10 @@ class Settings(BaseSettings):
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
 
+    #: Folder of the built web pages, served by Eve itself (the Windows app has no nginx).
+    #: Unset (the default, every Docker install): Eve answers the API only.
+    web_dir: Path | None = None
+
     log_level: str = "INFO"
     log_format: LogFormat = LogFormat.JSON
 
@@ -378,6 +382,9 @@ class Settings(BaseSettings):
         default=None,
         description="Public HTTPS base URL (Cloudflare Tunnel), e.g. https://eve.example.com.",
     )
+    #: Eve on a personal computer (ADR 0029): the address there. Google and MCP servers send the
+    #: browser back to it after a sign-in; both allow this computer's own address over http.
+    local_url: str | None = Field(default=None, pattern=r"^http://127\.0\.0\.1:\d{1,5}$")
     channel_polling: bool = Field(
         default=True,
         description=(

@@ -146,7 +146,7 @@ def check_schema(path: Path, work: Path) -> str:
                 raise UnsafeDatabaseError("the Brain database is damaged")
             revision = _revision(con)
             shape = _shape(con)
-    except sqlite3.DatabaseError as exc:
+    except (sqlite3.DatabaseError, UnicodeDecodeError) as exc:
         raise UnsafeDatabaseError("the Brain database cannot be read") from exc
     if shape != _reference(work, revision):
         raise UnsafeDatabaseError("the Brain database has objects Eve did not make")

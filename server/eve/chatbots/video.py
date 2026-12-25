@@ -26,7 +26,16 @@ import threading
 import time
 from dataclasses import dataclass
 
-from eve.meetings.audio import Converter, SoundError, StoppedError, _in_memory, recognise
+from eve.core import hostos
+from eve.meetings.audio import (
+    Converter,
+    SoundError,
+    StoppedError,
+    _in_memory,
+    hand_over,
+    recognise,
+    source_of,
+)
 
 #: A longer video is read up to here, and the customer is told.
 VIDEO_MAX_SECONDS = 180
@@ -73,11 +82,10 @@ def _run(program: str, args: list[str], fd: int, ends: float) -> tuple[bytes, by
     try:
         done = subprocess.run(  # noqa: S603  # nosec B603  # fixed argv, no shell
             [*command, "-nostdin", "-hide_banner", *args],
-            stdin=subprocess.DEVNULL,
             capture_output=True,
-            env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"},
-            cwd="/",
-            pass_fds=(fd,),
+            env=hostos.bare_env(),
+            cwd=hostos.bare_folder(),
+            **hand_over(fd),
             timeout=max(0.1, ends - time.monotonic()),
             check=False,
         )
@@ -173,8 +181,9 @@ def watch(program: str, data: bytes) -> Watched:
     ends = time.monotonic() + WORK_SECONDS
     try:
         with _in_memory((data,), len(data)) as fd:
-            source = ["-protocol_whitelist", "file", "-threads", "1", "-f", kind]
-            source += ["-i", f"file:/proc/self/fd/{fd}"]
+            name = source_of(fd)
+            source = ["-protocol_whitelist", name.partition(":")[0], "-threads", "1", "-f", kind]
+            source += ["-i", name]
             _, said = _run(program, ["-v", "info", *source], fd, ends)
             found = _DURATION.search(said)
             seconds = int(found[1]) * 3600 + int(found[2]) * 60 + float(found[3]) if found else None

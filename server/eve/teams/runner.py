@@ -39,6 +39,7 @@ from sqlalchemy import func, select, update
 from eve.agents.lessons import split_markers
 from eve.agents.persona import PersonaService
 from eve.agents.store import Agent
+from eve.core import load
 from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
@@ -406,7 +407,7 @@ class TeamRunner:
                 except Exception:
                     logger.exception("team tick failed")
                 with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(self._wake.wait(), TICK_SECONDS)
+                    await asyncio.wait_for(self._wake.wait(), load.look_again(TICK_SECONDS))
                 self._wake.clear()
         finally:
             for task in list(self._tasks.values()):
@@ -641,7 +642,7 @@ class TeamRunner:
                     if job is not None and job.status in ("queued", "running"):
                         job.status, job.blocked = "blocked", "restart"
                         job.blocked_note = (
-                            "Máy chủ khởi động lại nhiều lần giữa chừng phần này; bấm Thử lại "
+                            "Eve khởi động lại nhiều lần giữa chừng phần này; bấm Thử lại "
                             "để chạy tiếp."
                         )
                     out["stopped"] += 1
@@ -898,7 +899,9 @@ class TeamRunner:
         request = ProviderRequest(
             messages=[Message(Role.USER, prompt)], system=system, max_tokens=self.max_tokens()
         )
-        async with self._lock(team_id, agent.slug), self._slot(provider):
+        # Work on a job takes its turn with the other background work; a reply does not wait.
+        turn = load.background.turn() if job_id else contextlib.nullcontext()
+        async with turn, self._lock(team_id, agent.slug), self._slot(provider):
             await asyncio.to_thread(self._spent, turn_id, job_id)
             answered: list[tuple[Any, str]] = []
             if gate is None:
@@ -2451,7 +2454,7 @@ class TeamRunner:
                     self._block,
                     job_id,
                     "no_tools",
-                    "công cụ của Model đang tắt trên máy chủ nên team không làm việc được.",
+                    "công cụ của Model đang tắt nên team không làm việc được.",
                 )
                 return "blocked"
             steps = await self._steps(agent)

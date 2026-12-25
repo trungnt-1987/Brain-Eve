@@ -15,7 +15,6 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-import shutil
 import tempfile
 import unicodedata
 import zipfile
@@ -26,6 +25,7 @@ from pathlib import Path, PurePosixPath
 
 from eve.brain.notes import fold
 from eve.brain.store import BrainStore
+from eve.core import hostos
 from eve.core.errors import ConflictError, EveError, NotFoundError
 
 #: Files the page opens in its text editor (ma_nguon-mau's list).
@@ -185,7 +185,12 @@ class FileArea:
             raise FilePathError("path is too long", reason="path_too_long")
         parts = PurePosixPath(raw).parts
         for part in parts:
-            if part in {"", ".", ".."} or part.startswith(".") or not _SEGMENT.match(part):
+            if (
+                part in {"", ".", ".."}
+                or part.startswith(".")
+                or not _SEGMENT.match(part)
+                or not hostos.plain_name(part)
+            ):
                 raise FilePathError("path has a forbidden segment", reason="invalid_name")
         return "/".join(parts)
 
@@ -333,7 +338,7 @@ class FileArea:
         """Move a fully received upload into the Brain and commit it."""
         with self.store.lock:
             rel, full = self.upload_target(folder, name)
-            os.replace(tmp, full)
+            hostos.replace(tmp, full)
             os.chmod(full, 0o600)  # nosemgrep  # owner-only, like every vault file
             return Change(rel, self._commit([rel], f"eve: upload {rel} ({actor})"))
 
@@ -359,7 +364,7 @@ class FileArea:
                     "a file or folder with this name already exists", reason="name_exists"
                 )
             before = self._tracked(rel)
-            os.replace(full, target)
+            hostos.replace(full, target)
             after = self._committable(target_rel)
             commit = self._commit(before + after, f"eve: rename {rel} -> {target_rel} ({actor})")
             return Change(target_rel, commit)
@@ -371,7 +376,7 @@ class FileArea:
         with self.store.lock:
             if full.is_dir():
                 before = self._tracked(rel)
-                shutil.rmtree(full)
+                hostos.rmtree(full)
             elif full.is_file():
                 before = self._tracked(rel)
                 full.unlink()
@@ -506,7 +511,7 @@ class FileArea:
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)
-            os.replace(tmp, full)
+            hostos.replace(tmp, full)
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise

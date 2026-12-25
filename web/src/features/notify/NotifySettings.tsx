@@ -10,6 +10,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext, useLocation } from 'react-router';
 
+import { inDesktop } from '../../desktop/bridge';
 import { pushTest } from '../tasks/api';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { PhoneFold, PhoneItem } from '../../ui/phoneKit';
@@ -122,7 +123,8 @@ export function NotifySettings() {
   );
   const deviceRows = (prefs: NotifyPrefs) => (
     <>
-      <PushRow />
+      {/* Eve for Windows shows its notices through Windows: nothing to turn on. */}
+      {!inDesktop() && <PushRow />}
       <RowBox>
         <div className="set-label">
           <span className="set-name">

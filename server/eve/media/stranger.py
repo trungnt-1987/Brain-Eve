@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from eve.core import hostos
 from eve.media.image_prep import (
     MAX_BYTES,
     MIME,
@@ -36,7 +37,7 @@ _CODES = frozenset({"too_large", "not_an_image", "unsupported_type", "unreadable
 
 def open_stranger(data: bytes) -> tuple[PreparedImage, bytes]:
     """The clean copy of a picture. Blocking: call it from a worker thread."""
-    with TemporaryDirectory(prefix="eve-chatbot-") as tmp:
+    with TemporaryDirectory(prefix="eve-chatbot-", dir=hostos.private_temp) as tmp:
         source, out = Path(tmp) / "in", Path(tmp) / "out"
         source.write_bytes(data)
         try:
@@ -45,14 +46,14 @@ def open_stranger(data: bytes) -> tuple[PreparedImage, bytes]:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
-                env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"},
-                cwd="/",
+                env=hostos.bare_env(),
+                cwd=hostos.bare_folder(),
                 timeout=WALL_SECONDS,
                 check=False,
             )
         except subprocess.TimeoutExpired:
             raise ImagePrepError("too_slow") from None
-        if done.returncode < 0:  # stopped by a limit
+        if hostos.ended_by_limit(done.returncode):
             raise ImagePrepError("too_slow")
         try:
             said = json.loads(done.stdout)

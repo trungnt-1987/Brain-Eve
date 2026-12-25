@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import tempfile
 import threading
 import time
@@ -23,6 +22,7 @@ from typing import Any
 
 from eve.brain.git import Commit, GitRepo
 from eve.brain.notes import Note, parse_note, render_note
+from eve.core import hostos
 from eve.core.errors import ConflictError, EveError, NotFoundError
 
 #: Folders Eve creates and understands. Users may add any other folder.
@@ -99,7 +99,12 @@ def normalize_path(path: str, *, notes_only: bool = True) -> str:
         raise InvalidPathError("path must be relative to the vault")
     parts = pure.parts
     for part in parts:
-        if part in {"", ".", ".."} or part.startswith(".") or not _SEGMENT.match(part):
+        if (
+            part in {"", ".", ".."}
+            or part.startswith(".")
+            or not _SEGMENT.match(part)
+            or not hostos.plain_name(part)
+        ):
             raise InvalidPathError("path has a forbidden segment")
     if notes_only and not raw.lower().endswith(".md"):
         raise InvalidPathError("only .md notes are allowed")
@@ -154,7 +159,7 @@ class BrainStore:
             created.extend(ensure_journal(self.root))
             for name, text in (("README.md", _README), (".gitignore", _GITIGNORE)):
                 if not (self.root / name).exists():
-                    (self.root / name).write_text(text, encoding="utf-8")
+                    (self.root / name).write_text(text, encoding="utf-8", newline="\n")
                     created.append(name)
             ignore = self.root / ".gitignore"
             lines = ignore.read_text(encoding="utf-8").splitlines()
@@ -302,7 +307,7 @@ class BrainStore:
             try:
                 with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                     handle.write(text)
-                os.replace(tmp, full)
+                hostos.replace(tmp, full)
             except BaseException:
                 Path(tmp).unlink(missing_ok=True)
                 raise
@@ -349,7 +354,7 @@ class BrainStore:
                 try:
                     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                         handle.write(text)
-                    os.replace(tmp, full)
+                    hostos.replace(tmp, full)
                 except BaseException:
                     Path(tmp).unlink(missing_ok=True)
                     raise
@@ -379,7 +384,7 @@ class BrainStore:
                 try:
                     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                         handle.write(text)
-                    os.replace(tmp, full)
+                    hostos.replace(tmp, full)
                 except BaseException:
                     Path(tmp).unlink(missing_ok=True)
                     raise
@@ -414,7 +419,7 @@ class BrainStore:
         with self._lock:
             if not full.is_dir():
                 return None
-            shutil.rmtree(full)
+            hostos.rmtree(full)
             return self.repo.commit_paths([rel], f"eve: delete {rel}/ ({actor})")
 
     def created_times(self) -> dict[str, int]:

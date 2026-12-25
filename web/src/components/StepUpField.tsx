@@ -3,10 +3,10 @@
 // The box that confirms a sensitive step: the 6-digit code from the authenticator app when
 // two-factor sign-in is on, else the password or PIN (v0.0.3 Đợt 5, 5B). The server checks
 // whichever comes, so this only picks the label and the keyboard.
-import type { Ref } from 'react';
+import { type Ref, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useTwoFactorOn } from '../auth/twoFactor';
+import { NO_SECRET, useNoSecret, useTwoFactorOn } from '../auth/twoFactor';
 
 interface Props {
   value: string;
@@ -27,6 +27,11 @@ export function stepUpReady(value: string, twoFactor: boolean): boolean {
 export function StepUpField({ value, onChange, codeLabel, className, autoFocus, inputRef, describedBy }: Props) {
   const { t } = useTranslation();
   const twoFactor = useTwoFactorOn();
+  const noSecret = useNoSecret();
+  useEffect(() => {
+    if (noSecret && !value) onChange(NO_SECRET);
+  }, [noSecret, value, onChange]);
+  if (noSecret) return null;
   return (
     <label className={className}>
       <span>{twoFactor ? codeLabel : t('totp.secretLabel')}</span>

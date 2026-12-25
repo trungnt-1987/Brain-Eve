@@ -31,6 +31,12 @@ export interface SessionInfo {
   welcome?: boolean;
   /** The installer made the password: suggest changing it. */
   generated_password?: boolean;
+  /** This session is the window of Eve for Windows (ADR 0029), signed in by Windows' account. */
+  desktop?: boolean;
+  /** Eve for Windows before the first PIN: no PIN and no password, nothing to confirm with. */
+  no_secret?: boolean;
+  /** Eve for Windows was never used: show its three first steps. */
+  first_run?: boolean;
 }
 
 /** Answer of the calls that hand out recovery codes, shown once. */

@@ -36,6 +36,7 @@ from eve.brain.git import GitError
 from eve.brain.store import BrainStore
 from eve.chatbots.judge.store import JudgeStore
 from eve.chatbots.store import AccountView, BotView
+from eve.core import hostos
 from eve.core.db import utcnow
 
 logger = logging.getLogger(__name__)
@@ -365,7 +366,7 @@ def _atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
-        os.replace(tmp, path)
+        hostos.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

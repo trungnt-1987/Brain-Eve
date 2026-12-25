@@ -19,7 +19,7 @@ from collections.abc import Callable, Mapping
 from typing import Annotated, Any, Literal, Protocol
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -33,6 +33,7 @@ from eve.core.errors import (
     EveError,
     RateLimitedError,
 )
+from eve.desktop.returns import back_to_eve
 from eve.meta.pages import CALLBACK_PATH, PRIVACY_PATH
 from eve.meta.privacy import PRIVACY_HTML
 from eve.meta.threads import CALLBACK_PATH as THREADS_CALLBACK_PATH
@@ -284,7 +285,7 @@ async def meta_callback(
     code: str = Query(default="", max_length=4096),
     state_param: str = Query(default="", alias="state", max_length=256),
     error: str = Query(default="", max_length=200),
-) -> RedirectResponse:
+) -> Response:
     """Facebook sends the browser back here, without Eve's cookie (SameSite strict). The code is
     exchanged at once; the page then shows the result to the owner."""
     _limit(request, state, "meta-signin")
@@ -296,11 +297,8 @@ async def meta_callback(
         outcome = "done"
     except EveError:
         outcome = "expired"
-    # 303 drops the code from the address bar and the history.
-    response = RedirectResponse(f"/b/{target.brain_id}/connections?meta={outcome}", status_code=303)
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    return response
+    path = f"/b/{target.brain_id}/connections?meta={outcome}"
+    return back_to_eve(core, path, asked=bool(waiting))
 
 
 @router.get("/webhooks/meta/{token}", tags=["webhooks"])
@@ -370,7 +368,7 @@ async def threads_callback(
     code: str = Query(default="", max_length=4096),
     state_param: str = Query(default="", alias="state", max_length=256),
     error: str = Query(default="", max_length=200),
-) -> RedirectResponse:
+) -> Response:
     """Threads sends the browser back here; the same rules as Facebook's callback."""
     _limit(request, state, "meta-signin")
     waiting = [b for b in core.brains.all() if b.threads.waiting_for(state_param)]
@@ -380,12 +378,8 @@ async def threads_callback(
         outcome = "done"
     except EveError:
         outcome = "expired"
-    response = RedirectResponse(
-        f"/b/{target.brain_id}/connections?threads={outcome}", status_code=303
-    )
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    return response
+    path = f"/b/{target.brain_id}/connections?threads={outcome}"
+    return back_to_eve(core, path, asked=bool(waiting))
 
 
 @router.get("/webhooks/threads/{token}", tags=["webhooks"])

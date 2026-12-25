@@ -38,6 +38,9 @@ from eve.skills.store import SkillStore, read_import
 from eve.state import AppState
 from tests.conftest import login
 
+#: Scripts of others are not run on Windows in this version (W3, ADR 0029).
+LINUX = pytest.mark.skipif(os.name != "posix", reason="the sandbox is a Linux container")
+
 AGENT = Path(__file__).resolve().parents[2] / "sandbox" / "agent.py"
 CTX = ToolContext(actor="trung", user_id=1, conversation_id="c1")
 
@@ -48,6 +51,8 @@ def agent() -> Iterator[SandboxClient]:
     if not AGENT.is_file():
         pytest.skip("sandbox/ is not in this checkout")
     # Its own folder in /tmp: as root the agent runs as "nobody", who cannot enter pytest's.
+    if os.name != "posix":
+        pytest.skip("the sandbox is a Linux container")
     base = Path(tempfile.mkdtemp(prefix="eve-sbx-"))
     os.chmod(base, 0o777)  # noqa: S103  # the test agent runs as another user
     sock = base / "agent.sock"
@@ -81,6 +86,7 @@ def agent() -> Iterator[SandboxClient]:
     shutil.rmtree(base, ignore_errors=True)
 
 
+@LINUX
 def test_agent_refuses_test_mode_as_root_and_real_mode_as_user() -> None:
     if not AGENT.is_file():
         pytest.skip("sandbox/ is not in this checkout")
@@ -642,6 +648,7 @@ def test_process_one_passes_the_stop_signal_on() -> None:
         proc.wait()
 
 
+@LINUX
 def test_uid_processes_counts_ended_ones_too(tmp_path: Path) -> None:
     agent = _agent_module()
     for pid, uid, state in ((1, 0, "S"), (40, 20001, "Z"), (41, 20001, "R"), (42, 20002, "Z")):
@@ -658,6 +665,7 @@ def test_uid_processes_counts_ended_ones_too(tmp_path: Path) -> None:
     assert agent.uid_processes(20001, str(tmp_path / "missing")) == 0
 
 
+@LINUX
 def test_a_slot_whose_processes_stay_is_not_used_again(monkeypatch: pytest.MonkeyPatch) -> None:
     """SEC3-001: after a job nothing of the slot's user may be left in the process table; if
     something stays, the slot is retired (the container then restarts) instead of failing

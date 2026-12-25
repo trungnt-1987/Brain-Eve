@@ -13,8 +13,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
-import os
-import signal
 import threading
 from typing import Annotated, Any
 
@@ -26,6 +24,7 @@ from eve.auth.routes import SessionDep
 from eve.auth.service import SessionInfo
 from eve.backup import restore
 from eve.backup.cloud import PROVIDERS, CloudError
+from eve.core import hostos
 from eve.core.errors import ConflictError, NotFoundError, PermissionDeniedError
 from eve.state import CoreState, get_core
 
@@ -53,19 +52,19 @@ def _brain_ids(core: CoreState) -> list[str]:
 
 
 def restart_server() -> None:
-    """Stop the server; Docker (restart: unless-stopped) starts it again, and the entrypoint
-    swaps the restored data in before anything opens it.
+    """Stop the server; Docker (restart: unless-stopped) or the Eve window starts it again, and
+    the start swaps the restored data in before anything opens it.
 
     Works from a coroutine and from a worker thread alike (QA1-002: a plain ``def`` route runs
     in a thread, where there is no running event loop)."""
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
-        timer = threading.Timer(RESTART_DELAY, os.kill, (os.getpid(), signal.SIGTERM))
+        timer = threading.Timer(RESTART_DELAY, hostos.stop_self)
         timer.daemon = True
         timer.start()
         return
-    loop.call_later(RESTART_DELAY, os.kill, os.getpid(), signal.SIGTERM)
+    loop.call_later(RESTART_DELAY, hostos.stop_self)
 
 
 #: Tests replace this.

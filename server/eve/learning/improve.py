@@ -50,6 +50,7 @@ import yaml
 from eve.brain.logs import is_log
 from eve.brain.notes import parse_note, render_note, split_frontmatter
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
+from eve.core import hostos
 from eve.core.errors import EveError
 from eve.learning.memory_index import OLD_KINDS, OWNER_KINDS
 from eve.learning.safety import secret_findings
@@ -144,7 +145,7 @@ def _atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
-        os.replace(tmp, path)
+        hostos.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

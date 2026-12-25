@@ -227,6 +227,7 @@ def test_folder_is_not_a_file(folders: tuple[Path, Path]) -> None:
     assert updates.read_status(folders[0]).problem == "unreadable"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="named pipes")
 def test_fifo_does_not_block(folders: tuple[Path, Path]) -> None:
     os.mkfifo(folders[0] / "status.json")
     assert updates.read_status(folders[0]).problem == "unreadable"
@@ -287,7 +288,8 @@ def test_check_request(
     files = sorted(p.name for p in folders[1].iterdir())
     assert files == [f"check-{ident}.json"]
     path = folders[1] / files[0]
-    assert oct(path.stat().st_mode & 0o777) == "0o644"
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert oct(path.stat().st_mode & 0o777) == "0o644"
     body = json.loads(path.read_text())
     assert body == {
         "schema": 1,
@@ -334,6 +336,7 @@ def test_check_folder_full(folders: tuple[Path, Path]) -> None:
         service.request_check("trung")
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Windows refuses such a name")
 def test_odd_request_name_is_not_waiting(folders: tuple[Path, Path]) -> None:
     """N2: a name ending in a newline is not Eve's request."""
     (folders[1] / "check-20261128T200000Z-0123abcd.json\n").write_text("{}")
@@ -351,6 +354,7 @@ def test_check_without_updater(client: TestClient, owner_secret: str) -> None:
     assert response.json()["error"]["code"] == "updater_not_installed"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="folder modes")
 def test_check_read_only_folder(folders: tuple[Path, Path]) -> None:
     if os.geteuid() == 0:
         pytest.skip("root writes anywhere")

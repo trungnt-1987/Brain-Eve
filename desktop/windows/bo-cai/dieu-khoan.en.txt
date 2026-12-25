@@ -1,0 +1,113 @@
+TERMS OF USE AND DISCLAIMER
+Software: EveBrain
+Developed by: Ngô Thành Trung
+Email: info@eveone.vn
+Website: https://eveone.vn
+Terms number 1, 25 December 2026.
+
+Please read before installing. Install and use EveBrain ("Eve") only if you agree with everything below. If you do not agree, leave the agreement box unticked and click Cancel to close the setup. Eve will then not be installed.
+
+SUMMARY (for easy reading only; the full text is in the sections below)
+- Eve is free, open-source software under the MIT License and runs on your own computer.
+- Eve does NOT collect personal data or any other data from you. The Author does not receive it, does not store it and cannot access it. Your data stays entirely on your computer.
+- The AI Models and the cloud backup use accounts that you registered yourself with each provider (Anthropic, OpenAI, Google, Microsoft and others). Data sent through those accounts is a matter between you and the provider. The Author disclaims responsibility for that data.
+- AI answers can be wrong. You are responsible for what you allow Eve to do and for how you use the results.
+- If you use Eve to process other people's data or to answer customers, you must follow the laws on personal data and on artificial intelligence.
+- The names and logos of Eve are not covered by the MIT License.
+
+1. PARTIES AND ACCEPTANCE
+1.1. "The Author" means the individual Ngô Thành Trung, who develops and releases Eve (contact: info@eveone.vn, https://eveone.vn). "Contributors" are people who submit code or content to the Eve project. "You" or "the User" means the person who installs and uses Eve.
+1.2. You confirm that you are at least 18 years old. A person under 18 may use Eve only with the consent and supervision of a parent or guardian.
+1.3. Ticking the box "I have read and agree to the terms of use and the disclaimer" in the setup, or continuing to install and use Eve, means that you have read and accepted these terms. The terms are published on the release page and are kept in the program folder so that you can read them again at any time.
+
+2. LICENCE AND INTELLECTUAL PROPERTY
+2.1. The source code of Eve is released under the MIT License. The full licence is in the LICENSE file in the program folder. These terms do not narrow the rights that the MIT License gives for the source code. Where the two differ about rights in the source code, the MIT License applies.
+2.2. The rules on use in these terms (especially section 12) restate the duty to obey the law and apply to the use of the setup and of services provided by the Author. They are not additional conditions of the MIT License for the source code.
+2.3. Eve is protected by copyright under the Law on Intellectual Property of Viet Nam and the international treaties to which Viet Nam is a party. Copyright arises when a work is created and expressed in a tangible form, and does not depend on registration. The copyright notice of Eve is in the LICENSE file.
+2.4. Eve draws on the functions of other open-source projects and uses third-party libraries. The credit and licence of each part are listed in the file THIRD_PARTY_NOTICES.md.
+2.5. You keep all rights in the content and data you put into Eve. The Author receives no rights in that content and data.
+2.6. Content created by AI can resemble existing content and can infringe the rights of others without anyone knowing. The law does not yet clearly regulate copyright in AI-generated content. Check it yourself before publishing it or using it commercially. Your right to use the output also depends on the terms of the Model provider you choose.
+2.7. Code submitted to the official Eve repository is understood to be licensed under the MIT License, unless agreed otherwise in writing with the Author.
+
+3. NAMES, LOGOS AND TRADEMARKS
+3.1. "Eve", "EveBrain", "Eve Brain", "Eve One", the logo and the accompanying identifying signs belong to the Author. The MIT License does not grant any right to use them. The Author reserves all rights in them, including the right to register them as trademarks.
+3.2. You may mention the name Eve truthfully to describe your use of Eve or the compatibility of a product with Eve. You may share the official setup unchanged with its original name.
+3.3. A modified version or a fork must use a different name and logo. Do not use the name or logo of Eve in a way that leads others to think the product was released or endorsed by the Author.
+3.4. Eve is not affiliated with and not endorsed by Anthropic, OpenAI, Google, Microsoft, Meta, Zalo, Telegram or Cloudflare. Their names and trademarks belong to their respective owners and are mentioned only to describe compatibility.
+
+4. SOFTWARE AND SERVICES OF OTHERS
+4.1. The setup includes or downloads software made by others, such as Claude Code by Anthropic (Eve downloads it at its first start), Codex by OpenAI, Git, Node.js, Python, rclone, cloudflared and Piper. Each has a licence of its own, listed in the file THIRD_PARTY_NOTICES.md. For each part, its own licence applies.
+4.2. When you connect a service such as Anthropic, OpenAI, Google, Zalo, Telegram, Meta, Microsoft or Cloudflare, you use your own account and are responsible for that account, your login details, its costs and for following the terms of that service.
+4.3. The Author does not control these services and is not responsible if they change prices, change policies, stop the service or lock an account.
+
+5. PERSONAL DATA AND PRIVACY
+5.1. COMMITMENT NOT TO COLLECT. Eve does not collect personal data or any other data from you. Eve has no function that sends data, conversations, files, account details or usage data back to the Author. The Author runs no server that receives your data. All data of Eve stays on your computer, in the data folder chosen during setup. You are the one who controls that data.
+5.2. YOUR OWN ACCOUNTS. The AI Models (for example from Anthropic, OpenAI, Google or OpenRouter) and the cloud backup services (for example Google Drive or OneDrive) that Eve connects to work with the rights and accounts that you registered yourself with each provider. You sign in yourself and you grant Eve its permissions yourself. If you choose a Model that runs on your own computer (for example Ollama), nothing is sent anywhere. When you use online services, the content they need is sent directly from your computer to the provider and does not pass through the Author. The provider's servers may be outside Viet Nam. How a provider collects, stores and processes data under its own policy is a matter between you and that provider. Read their policies before connecting.
+5.3. DISCLAIMER. Because the Author neither collects nor holds the data described above, to the extent the law allows the Author disclaims responsibility for any incident, loss, leak, damage or unauthorised use of that information and data, including data on your computer, data sent to a Model provider and backup data in your own cloud account. The Author is also not responsible when a provider changes its policy, is attacked, stops its service or locks an account. This does not exclude liability that the law does not allow to be excluded (see section 14.2).
+5.4. A technical point to know: Eve asks GitHub whether there is a new version, about twice a day. Eve downloads a new version only when you click to update. At its first start, or when a new version of Eve needs it, Eve downloads Claude Code from PyPI, where Anthropic publishes it. If Windows does not have the Microsoft Edge WebView2 Runtime, which shows the window, the setup or Eve downloads it from Microsoft. GitHub, PyPI and Microsoft see the network address and ordinary technical details of the computer, as they do when a web page is opened, and handle them under their own policies. That data is collected by those parties, not by Eve or the Author.
+5.5. For your own personal data, you decide. For personal data of other people that you put into Eve (customers, employees, partners, meeting participants, people who message a Chatbot), you are the one who decides the purpose and means of processing. You must make sure that:
+   a) you have a lawful basis to process it, usually the consent of the data subject;
+   b) you tell the data subject the purpose, the recipients and that the data is sent abroad;
+   c) you use the data only for the purpose you stated and delete it when it is no longer needed;
+   d) you keep the data safe and answer requests from data subjects to access, correct, delete or withdraw consent;
+   e) you complete the procedures required by law when personal data is transferred abroad (for example when content is sent to a Model provider with servers outside Viet Nam);
+   f) you notify the competent authority of a breach as the law requires.
+5.6. The Author does not access the data on your computer and does not decide the purposes of processing it. The Author therefore does not act as a controller or a processor of that data. If the Author offers a separately operated service in the future, data processing for it will be set out in a separate agreement.
+5.7. Do not put sensitive personal data of other people (for example health, finance, biometrics, location) or data of children under 16 into Eve unless you meet the conditions the law requires. Eve is not designed to collect children's data.
+5.8. The Author holds only the contact details you send yourself when you ask for support by email. They are used only to reply and are deleted when no longer needed. Send data requests to info@eveone.vn. A detailed privacy notice is published with the release page.
+
+6. ARTIFICIAL INTELLIGENCE
+6.1. Eve uses third-party artificial intelligence Models. The Author does not train them and does not control the content they produce.
+6.2. Answers written by AI can be wrong, incomplete or out of date. Check them before you rely on them. Do not use Eve in place of a doctor, a lawyer, a financial adviser or another professional. Do not use Eve's output as the only basis for a decision with legal effect or a significant impact on a person (hiring, credit, health, education, enforcement) without human review.
+6.3. Do not use Eve to control systems or critical infrastructure where a mistake could put people in danger.
+6.4. When you use a Chatbot to answer customers, or let Eve send messages or emails for you, you must make sure the recipient knows they are dealing with an AI system, unless the law allows otherwise. Images, audio or video created or edited by AI that could be mistaken for real must be labelled as required by the Law on Artificial Intelligence and its guiding documents.
+6.5. Do not use Eve to create fake content that imitates real people in order to deceive or manipulate, to bypass human oversight, or for other acts prohibited by the law on artificial intelligence.
+6.6. When you use Eve in a professional or business activity, you may be a deployer of an AI system under the Law on Artificial Intelligence and must meet the related duties. Eve is not designed for applications that the law classes as high-risk. Use Eve for such applications only after you have made your own assessment and met all legal duties.
+6.7. You can report harmful or seriously misleading AI content to info@eveone.vn.
+
+7. EVE CAN ACT ON THIS COMPUTER
+7.1. When allowed, Eve reads, changes or deletes files, runs tools, sends messages and works on a schedule. You decide what to allow and are responsible for what you allowed.
+7.2. Start with limited permissions and turn on confirmation for write, delete or send actions. Let Eve act only on systems and accounts you are entitled to use. On a computer owned by an employer or organisation, you must also follow its internal rules.
+
+8. RECORDING, TRANSCRIPTION AND CONTENT OF OTHERS
+When you use recording or transcription (for example recording a meeting), you must inform the participants and obtain their consent as the law requires. Audio or text may be sent to a Model provider for transcription or summary. Voices and conversations can be personal data. You are responsible for the recording and for how these contents are stored and shared.
+
+9. UNOFFICIAL CONNECTION
+The Zalo personal connection is not official and is off by default. It may go against Zalo's terms. Zalo may restrict or lock an account at any time and the Author does not guarantee that the connection works reliably. Weigh this yourself, use a spare account only and do not use it to send bulk messages.
+
+10. SECURITY AND BACKUPS
+10.1. You keep your own backups, PIN, password, API keys and recovery key file. Without them the data may be lost for good and the Author cannot bring it back.
+10.2. Protect your computer with a Windows password, disk encryption and system updates. Do not share the data folder or the recovery key file with others.
+10.3. If you find a security vulnerability in Eve, please report it privately through the security reporting feature of the GitHub repository or at info@eveone.vn before making it public.
+
+11. THE SETUP, SIGNATURES AND UPDATES
+11.1. Download Eve only from official sources: the release page https://github.com/trungnt-1987/Brain-Eve/releases. Do not use copies distributed by others.
+11.2. The setup downloaded from the release page may not have a Windows code signature, so Windows may show a warning when it is opened. Compare the SHA-256 shown on the release page when you want to be sure.
+11.3. When Eve updates itself, it checks the Author's signature before installing.
+11.4. Updates can change or remove features. Back up before updating.
+
+12. LAWFUL USE
+Do not use Eve to: break the law; get unauthorised access to systems or accounts of others; run security tests on systems that you do not own or are not authorised in writing to test; send spam; deceive people; infringe the copyright, trademarks, privacy or personal data of others; or create or spread content prohibited by law. You are legally responsible for your own use.
+
+13. NO WARRANTY
+Eve is provided "as is", without warranty of any kind, express or implied, including warranties of merchantability, fitness for a particular purpose, noninfringement, uninterrupted use or freedom from errors. Eve is at version 0.x and its features may change. These rules apply to the extent the law allows.
+
+14. LIMIT OF LIABILITY
+14.1. To the extent the law allows, the Author and the Contributors are not liable for any damage that comes from installing, using or being unable to use Eve, including loss of data, interrupted work, lost income, costs of other services, locked accounts or the results of content written by AI. Eve is provided free of charge and you accept this risk.
+14.2. This section does not exclude or limit: (i) liability for the Author's intentional fault; (ii) liability for harm to life or health; (iii) the rights of consumers and other liability that the law does not allow to be excluded.
+14.3. The Author is not responsible for the acts of the User, of third-party service providers or of AI Models. Responsibility for information and data in the User's own accounts (AI Model accounts, Google, Microsoft and other accounts) lies with the User and the respective provider, as set out in section 5.
+
+15. CHANGES AND STOPPING
+15.1. When there is a material change, the Author publishes the new terms on the release page and with the update. The new terms apply to an update only after you accept them again. If you do not agree, you may keep using the version you have under the MIT License or uninstall Eve.
+15.2. To stop using Eve, uninstall it in Settings > Apps. The data folder stays until you delete it yourself. Delete data you no longer need and revoke the API keys or tokens you gave to Eve.
+15.3. The Author may stop developing or supporting Eve. Copies already downloaded may still be used under the MIT License.
+15.4. Sections 2, 3, 13, 14 and 16 continue to apply after you stop using Eve.
+
+16. GOVERNING LAW, DISPUTES AND LANGUAGE
+16.1. These terms follow the law of Viet Nam.
+16.2. The parties will first try to settle any dispute by negotiation. If that fails, the dispute is settled by the competent court of Viet Nam. This does not limit a consumer's right to complain or to sue under the law on consumer protection.
+16.3. The Vietnamese text is the original and the English text is for reference. If the two differ, the Vietnamese text applies, unless the law requires the reading more favourable to the consumer.
+16.4. If any provision is found to be invalid, the other provisions remain in force.
+
+17. CONTACT
+The Author: Ngô Thành Trung. Email: info@eveone.vn. Website: https://eveone.vn. Send requests about personal data, reports of AI content, complaints and notices that Eve infringes your rights to this address (with a description of the right, where the content is found and your contact details).

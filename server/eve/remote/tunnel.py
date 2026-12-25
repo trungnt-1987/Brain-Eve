@@ -36,6 +36,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from eve.core import hostos
 from eve.core.config import Settings
 from eve.core.errors import EveError, NotFoundError
 from eve.security.audit import AuditLog
@@ -153,12 +154,12 @@ class RemoteAccess:
             raise RemoteAccessError("remote access needs the tunnel container (Docker install)")
         body = json.dumps({"schema": 1, **data})
         tmp = self._dir / f".{CONFIG_FILE}.{secrets.token_hex(4)}.tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
+        fd = hostos.open_fd(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(body)
             os.chmod(tmp, 0o640)  # read by the tunnel container through group 10001 only
-            os.replace(tmp, self._dir / CONFIG_FILE)
+            hostos.replace(tmp, self._dir / CONFIG_FILE)
         except BaseException:
             tmp.unlink(missing_ok=True)
             raise

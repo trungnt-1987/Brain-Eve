@@ -27,3 +27,23 @@ function subscribe(listener: () => void): () => void {
 export function useTwoFactorOn(): boolean {
   return useSyncExternalStore(subscribe, twoFactorOn, twoFactorOn);
 }
+
+// Eve for Windows before its first PIN (ADR 0029): the account has no PIN and no password, so
+// there is nothing to ask for. The boxes leave their field out and send a word in its place; the
+// server lets the step pass because Windows' own sign-in is the only lock.
+let noSecret = false;
+export const NO_SECRET = 'windows';
+
+export function setNoSecret(value: boolean): void {
+  if (value === noSecret) return;
+  noSecret = value;
+  for (const listener of listeners) listener();
+}
+
+export function useNoSecret(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => noSecret,
+    () => noSecret,
+  );
+}

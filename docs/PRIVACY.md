@@ -1,7 +1,7 @@
 # Chính sách quyền riêng tư / Privacy Policy
 
 Ứng dụng: **Eve Brain** (mã nguồn mở, giấy phép MIT) · https://github.com/trungnt-1987/Brain-Eve
-Cập nhật lần cuối / Last updated: 09/12/2026
+Cập nhật lần cuối / Last updated: 25/12/2026
 
 ---
 
@@ -12,6 +12,8 @@ Eve Brain là phần mềm **do người dùng tự cài và tự vận hành tr
 
 ### 2. Dữ liệu nằm ở đâu
 Ghi chú, hội thoại, tệp và cấu hình của bạn nằm trên máy hoặc máy chủ nơi bạn cài Eve. Người phát triển không nhìn thấy và không nhận được các dữ liệu đó.
+
+Trên **Windows**, dữ liệu nằm trong thư mục bạn chọn lúc cài (mặc định `C:\Users\<tên>\EveBrain`), chỉ tài khoản Windows của bạn, quản trị viên của máy và Windows mở được. Gỡ phần mềm không xoá thư mục này. Hai lần mỗi ngày Eve hỏi GitHub xem có bản mới không, GitHub thấy địa chỉ IP của máy như khi mở một trang web. Eve không gửi kèm mã máy, phiên bản hay nội dung nào của bạn. Eve tự tải Claude Code từ PyPI, nơi Anthropic phát hành, ở lần mở đầu hoặc khi bản mới cần; PyPI cũng thấy địa chỉ IP. Máy nào chưa có Microsoft Edge WebView2 Runtime, phần dùng để hiện cửa sổ, thì bộ cài hoặc Eve tải nó từ Microsoft. Thời điểm bạn đồng ý điều khoản chỉ được ghi trong Windows trên chính máy đó.
 
 ### 3. Sao lưu lên Google Drive
 Nếu bạn bật **Sao lưu lên đám mây** và kết nối Google Drive:
@@ -34,7 +36,7 @@ Việc Eve Brain sử dụng và chuyển giao thông tin nhận từ các API c
 Eve có thể kết nối các dịch vụ bạn chọn (Microsoft OneDrive, GitHub, nhà cung cấp Models AI, Telegram, Zalo, v.v.). Mỗi dịch vụ có chính sách riêng của nhà cung cấp. Dữ liệu chỉ được gửi tới dịch vụ đó khi bạn bật tính năng tương ứng.
 
 ### 6. Quyền của bạn và liên hệ
-Bạn toàn quyền xem, xuất, xoá dữ liệu trên bản cài của mình, và ngắt mọi kết nối. Câu hỏi về quyền riêng tư: mở một Issue tại https://github.com/trungnt-1987/Brain-Eve/issues hoặc báo lỗ hổng theo [SECURITY.md](../SECURITY.md).
+Bạn toàn quyền xem, xuất, xoá dữ liệu trên bản cài của mình cũng như ngắt mọi kết nối. Câu hỏi về quyền riêng tư: mở một Issue tại https://github.com/trungnt-1987/Brain-Eve/issues hoặc báo lỗ hổng theo [SECURITY.md](../SECURITY.md).
 
 Khi chính sách thay đổi, ngày "Cập nhật lần cuối" ở đầu trang sẽ đổi và lịch sử thay đổi nằm trong lịch sử Git của tệp này.
 
@@ -47,6 +49,8 @@ Eve Brain is open-source software (MIT licence) that **you install and run on yo
 
 ### 2. Where your data lives
 Your notes, conversations, files and settings stay on the machine where you installed Eve. The developer does not see or receive them.
+
+On **Windows** the data is in the folder you choose during setup (`C:\Users\<name>\EveBrain` unless you change it). Only your Windows account, the computer's administrators and Windows itself can open it. Removing the program does not delete it. Twice a day Eve asks GitHub whether there is a newer version; GitHub sees the computer's IP address, as with any web page. Eve sends no machine ID, version or content of yours with it. At its first start, or when a new version needs it, Eve downloads Claude Code from PyPI, where Anthropic publishes it; PyPI sees the IP address too. If the computer does not have the Microsoft Edge WebView2 Runtime, which shows the window, the setup or Eve downloads it from Microsoft. The time you agreed to the terms is only written down in Windows on that computer.
 
 ### 3. Backup to Google Drive
 If you turn on **Cloud backup** and connect Google Drive:

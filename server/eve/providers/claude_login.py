@@ -27,7 +27,6 @@ import logging
 import os
 import re
 import secrets
-import shutil
 import signal
 import subprocess  # nosec B404  # runs claude auth with a fixed argument list
 import threading
@@ -36,6 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from eve.core import hostos
 from eve.providers.claude_signin import (
     _KEEP_ENV,
     SignInFailedError,
@@ -97,6 +97,7 @@ def _env(folder: Path) -> dict[str, str]:
     """Only what the command needs: never Eve's own settings, a key or a token, so the CLI
     can only use the session in ``folder``."""
     env = {key: value for key, value in os.environ.items() if _KEEP_ENV.fullmatch(key)}
+    env.update(hostos.system_env(folder))
     env.update(
         HOME=str(folder),
         CLAUDE_CONFIG_DIR=str(folder),
@@ -163,22 +164,22 @@ class ClaudeSessions:
         old = self.root / f".old-{account}-{secrets.token_hex(4)}"
         moved = target.exists()
         if moved:
-            target.rename(old)
+            hostos.replace(target, old)
         try:
-            folder.rename(target)
+            hostos.replace(folder, target)
         except OSError:
             if moved:
-                old.rename(target)  # the working session stays
+                hostos.replace(old, target)  # the working session stays
             raise
-        shutil.rmtree(old, ignore_errors=True)
+        hostos.rmtree(old, ignore_errors=True)
 
     def remove(self, account: str) -> None:
         with contextlib.suppress(ValueError):
-            shutil.rmtree(self.folder(account), ignore_errors=True)
+            hostos.rmtree(self.folder(account), ignore_errors=True)
 
     def discard(self, folder: Path) -> None:
         if folder.parent == self.root and folder.name.startswith(".login-"):
-            shutil.rmtree(folder, ignore_errors=True)
+            hostos.rmtree(folder, ignore_errors=True)
 
     def clean(self, older_than: float = SESSION_S + 60) -> None:
         """Remove what a stopped server left behind (unfinished sign-ins, replaced sessions).
@@ -192,7 +193,7 @@ class ClaudeSessions:
                 continue
             with contextlib.suppress(OSError):
                 if now - path.lstat().st_mtime > older_than:
-                    shutil.rmtree(path, ignore_errors=True)
+                    hostos.rmtree(path, ignore_errors=True)
 
 
 def read_status(cli: str, folder: Path, *, timeout: float = STATUS_WAIT_S) -> LoginStatus:
@@ -245,6 +246,8 @@ class _Run:
     #: The folder went to :meth:`ClaudeSessions.adopt`: the reader must not remove it.
     kept: bool = False
     stdin_lock: threading.Lock = field(default_factory=threading.Lock)
+    #: Runs in a window of its own (Eve for Windows): nothing to read or type.
+    window: bool = False
     finished: threading.Event = field(default_factory=threading.Event)
 
 
@@ -285,14 +288,14 @@ class ClaudeLogin:
         self._run: _Run | None = None
 
     def available(self) -> bool:
-        return os.name == "posix" and self._cli() is not None
+        return self._cli() is not None
 
     # ---- start --------------------------------------------------------------------------
 
     def start(self, *, account: str | None = None, label: str = "") -> tuple[str, str]:
         """Run the sign-in and wait for its claude.ai link (blocking). Returns the sign-in's
         id (the page sends it back with the code) and the link."""
-        cli = self._cli() if os.name == "posix" else None
+        cli = self._cli()
         if not cli:
             raise SignInUnavailableError(
                 "Claude Code is not installed on the Eve server: use a token instead"
@@ -401,6 +404,75 @@ class ClaudeLogin:
                 run.done = True
             elif run.code_sent and any(word in said for word in _REFUSED):
                 run.refused = _last_words(run.output)
+
+    # ---- in a window of its own (Eve for Windows, ADR 0029) --------------------------------
+
+    def start_window(self, *, account: str | None = None, label: str = "") -> str:
+        """Run the sign-in in Claude Code's own window: it opens the browser and takes the
+        answer itself, so there is no code to copy and Eve sees neither link nor answer.
+        Returns the sign-in's id; :meth:`finish_window` tells when it is over."""
+        cli = self._cli()
+        if not cli:
+            raise SignInUnavailableError("Claude Code is not installed")
+        with self._starting:
+            self.stop()
+            folder = self.sessions.new_folder()
+            env = _env(folder)
+            env.pop("BROWSER", None)
+            try:
+                proc = subprocess.Popen(  # noqa: S603  # nosec B603  # fixed argv, no shell
+                    [cli, "auth", "login", "--claudeai"],
+                    env=env,
+                    cwd=str(folder),
+                    close_fds=True,
+                    creationflags=hostos.NEW_CONSOLE,
+                )
+            except OSError as exc:
+                self.sessions.discard(folder)
+                raise SignInUnavailableError(
+                    f"Claude Code could not start: {type(exc).__name__}"
+                ) from exc
+            run = _Run(
+                proc=proc,
+                folder=folder,
+                started=self._clock(),
+                account=account,
+                label=label,
+                window=True,
+            )
+            with self._lock:
+                self._run = run
+            threading.Thread(
+                target=self._watch, args=(run,), daemon=True, name="eve-claude-window"
+            ).start()
+        return run.id
+
+    def _watch(self, run: _Run) -> None:
+        """Wait for the window to close, or close it when the sign-in is stopped."""
+        while run.proc.poll() is None and not run.ended:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                run.proc.wait(timeout=TICK_S)
+        _reap(run)
+        with self._lock:
+            run.done = not run.ended
+            keep = run.kept
+        if run.ended and not keep:
+            self.sessions.discard(run.folder)
+        run.finished.set()
+
+    def finish_window(self, run_id: str) -> LoginResult | None:
+        """The saved session once the window closed by itself; ``None`` while it is open.
+        Raises :class:`SignInFailedError` when it closed without one."""
+        with self._lock:
+            run = self._run
+        if run is None or not run.window or not secrets.compare_digest(run.id, run_id):
+            raise SignInFailedError("this sign-in has ended", reason="ended")
+        if self._expired(run):
+            self._end(run)
+            raise SignInFailedError("this sign-in has ended", reason="ended")
+        if not run.finished.is_set():
+            return None
+        return self._confirm(run)
 
     # ---- the code -----------------------------------------------------------------------
 
@@ -541,7 +613,7 @@ def _signal(run: _Run, sig: signal.Signals) -> None:
     if run.proc.poll() is not None:
         return
     try:
-        os.killpg(run.proc.pid, sig)
+        hostos.signal_group(run.proc.pid, sig)
     except OSError:
         with contextlib.suppress(OSError):
             run.proc.send_signal(sig)
@@ -554,6 +626,6 @@ def _reap(run: _Run) -> None:
     try:
         run.proc.wait(timeout=STOP_WAIT_S)
     except subprocess.TimeoutExpired:
-        _signal(run, signal.SIGKILL)
+        _signal(run, hostos.SIGKILL)
         with contextlib.suppress(subprocess.TimeoutExpired):
             run.proc.wait(timeout=STOP_WAIT_S)

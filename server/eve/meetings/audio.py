@@ -10,7 +10,8 @@ the rest.
 ffmpeg reads files strangers made, so it runs with hard limits (:mod:`eve.meetings.limited`), no
 environment, no network protocol and only the format Eve recognised itself. Sound goes in and
 out through pipes; a format whose index is at the end needs a file it can seek in, which then
-lives in memory only (``memfd``), never on the disk.
+lives in memory only (``memfd``), never on the disk. Windows has no such file: see
+:func:`_in_memory`.
 """
 
 from __future__ import annotations
@@ -20,11 +21,13 @@ import os
 import shutil
 import subprocess  # nosec B404
 import sys
+import tempfile
 import threading
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
+from eve.core import hostos
 from eve.core.errors import EveError
 
 FRAME_BYTES = 192
@@ -80,6 +83,8 @@ def recognise(head: bytes) -> str | None:
 
 
 def _free_memory() -> int | None:
+    if (known := hostos.memory_mb()) is not None:
+        return known[1] * 1024 * 1024
     try:
         for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
             if line.startswith("MemAvailable:"):
@@ -139,23 +144,21 @@ class Converter:
         """
         if kind == "mov":
             with _in_memory(pieces, size) as fd:
-                source = f"file:/proc/self/fd/{fd}"
-                command = self._command(kind, source, max_seconds)
-                return self._run(command, (), sink, lenient, (fd,))
+                command = self._command(kind, source_of(fd), max_seconds)
+                return self._run(command, (), sink, lenient, fd)
         return self._run(self._command(kind, "pipe:0", max_seconds), pieces, sink, lenient)
 
-    def _start(self, command: list[str], fds: tuple[int, ...]) -> subprocess.Popen[bytes]:
+    def _start(self, command: list[str], fd: int | None) -> subprocess.Popen[bytes]:
         with self._lock:
             if self._stopped:
                 raise StoppedError
             self._process = subprocess.Popen(  # noqa: S603  # nosec B603  # fixed argv, no shell
                 command,
-                stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"},
-                cwd="/",
-                pass_fds=fds,
+                env=hostos.bare_env(),
+                cwd=hostos.bare_folder(),
+                **({"stdin": subprocess.PIPE} if fd is None else hand_over(fd)),
             )
             return self._process
 
@@ -165,11 +168,11 @@ class Converter:
         pieces: Iterable[bytes],
         sink: Callable[[bytes], None],
         lenient: bool,
-        fds: tuple[int, ...] = (),
+        fd: int | None = None,
     ) -> int:
-        process = self._start(command, fds)
+        process = self._start(command, fd)
         stdin, stdout, stderr = process.stdin, process.stdout, process.stderr
-        if stdin is None or stdout is None or stderr is None:  # pragma: no cover - three pipes
+        if stdout is None or stderr is None:  # pragma: no cover - always pipes
             raise RuntimeError("the program has no pipes")
         feeder = _Feeder(stdin, pieces)
         said = _Tail(stderr)
@@ -211,13 +214,15 @@ class Converter:
 class _Feeder(threading.Thread):
     """Writes the pieces to the program while the caller reads what comes out."""
 
-    def __init__(self, pipe: IO[bytes], pieces: Iterable[bytes]) -> None:
+    def __init__(self, pipe: IO[bytes] | None, pieces: Iterable[bytes]) -> None:
         super().__init__(daemon=True, name="eve-meeting-feed")
         self._pipe = pipe
         self._pieces = pieces
         self.error: Exception | None = None
 
     def run(self) -> None:
+        if self._pipe is None:  # the program reads a file it was handed
+            return
         try:
             for piece in self._pieces:
                 self._pipe.write(piece)
@@ -245,13 +250,39 @@ class _Tail(threading.Thread):
                     self.text += block
 
 
+def source_of(fd: int) -> str:
+    """How ffmpeg names the file ``fd`` it is handed with :func:`hand_over`."""
+    return "fd:" if hostos.WINDOWS else f"file:/proc/self/fd/{fd}"
+
+
+def hand_over(fd: int) -> dict[str, Any]:
+    """Arguments for ``subprocess``: the program gets ``fd`` and can jump around in it. On
+    Windows only the three standard streams reach a program, so the file is its input."""
+    if hostos.WINDOWS:
+        os.lseek(fd, 0, os.SEEK_SET)
+        return {"stdin": fd}
+    return {"stdin": subprocess.DEVNULL, "pass_fds": (fd,)}
+
+
 @contextlib.contextmanager
 def _in_memory(pieces: Iterable[bytes], size: int) -> Iterator[int]:
-    """The pieces joined in a file that exists in memory only."""
+    """The pieces joined in a file that exists in memory only.
+
+    Windows has no such file: there it is a temporary one of this account that Windows itself
+    deletes when it is closed, also when Eve is ended in the middle.
+    """
     free = _free_memory()
     if size > MAX_IN_MEMORY or (free is not None and size + _SPARE_MEMORY > free):
         raise SoundError("no_memory")
-    fd = os.memfd_create("eve-meeting", os.MFD_CLOEXEC)
+    if sys.platform == "win32":
+        where = hostos.private_temp or tempfile.gettempdir()
+        name = os.path.join(where, f"eve-{os.urandom(8).hex()}.tmp")
+        if shutil.disk_usage(where).free < size + _SPARE_MEMORY:
+            raise SoundError("no_memory")
+        how = os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_BINARY | os.O_NOINHERIT
+        fd = os.open(name, how | os.O_TEMPORARY | os.O_SHORT_LIVED, 0o600)
+    else:
+        fd = os.memfd_create("eve-meeting", os.MFD_CLOEXEC)
     try:
         for piece in pieces:
             view = memoryview(piece)

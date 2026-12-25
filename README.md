@@ -2,19 +2,28 @@
 
 Eve (Eve Brain) là trợ lý AI tự host kiêm "bộ não thứ hai" (Second Brain): chat với Claude, ChatGPT
 và các Models khác, gọi công cụ qua MCP Hub có phân quyền, lưu kiến thức thành ghi chú Markdown
-tương thích Obsidian, nhắc việc, và nhận lệnh qua Telegram, Zalo, Messenger.
+tương thích Obsidian, nhắc việc, nhận lệnh qua Telegram, Zalo, Messenger.
 
 *Eve is a self-hosted AI assistant and second brain. Project documents are in Vietnamese;
 code, comments and commit messages are in English.*
 
 > [!WARNING]
-> **Đang thử nghiệm.** Eve đang ở giai đoạn thử nghiệm (v0.0.x): giao diện, dữ liệu và cách cài còn
+> **Đang thử nghiệm.** Eve đang ở giai đoạn thử nghiệm (v0.x): giao diện, dữ liệu và cách cài còn
 > thay đổi. **Chưa dùng cho dữ liệu quan trọng**; tự sao lưu dữ liệu của mình. Phần mềm cung cấp
 > "nguyên trạng", không bảo hành (giấy phép MIT).
 >
 > *Testing phase: not for important data yet. Provided as is, without warranty.*
 
 ## Cài đặt
+
+### Windows 10 và 11
+
+Windows 10 bản 22H2 hoặc Windows 11, 64 bit, ít nhất 8 GB RAM. Tải `EveBrain-Setup-Web.exe` (tệp nhỏ, tự
+tải phần còn lại) hoặc `EveBrain-Setup.exe` (đủ mọi thứ) ở trang
+[Releases](https://github.com/trungnt-1987/Brain-Eve/releases/latest) rồi mở. Eve chạy như một phần mềm có
+cửa sổ riêng, không cần Docker. Chi tiết: [docs/deploy/cai-dat-windows.md](docs/deploy/cai-dat-windows.md).
+
+### Máy chủ hoặc máy Ubuntu
 
 Máy Ubuntu 24.04 hoặc 26.04 (amd64/arm64), ít nhất 2 GB RAM và 10 GB đĩa trống, có `sudo`. Cấu hình
 khuyến nghị: 2 CPU, 4 GB RAM, 40 GB đĩa trống.
@@ -29,6 +38,11 @@ phát hành bằng khoá có sẵn trong bộ cài, chạy Eve và hỏi tài kh
 **Cài đặt > Cập nhật** trong Eve và bấm **Cập nhật ngay**; trình cập nhật tự cập nhật chính nó. Dấu vân
 tay khoá ký bản phát hành: `SHA256:2TeGoxCUc/TDbjhe2X28+6yBW/FeHVHs6C87bvzbX+U`. Chi tiết:
 [docs/deploy/cai-dat-mot-lenh.md](docs/deploy/cai-dat-mot-lenh.md).
+
+## Ký mã (Code signing policy)
+
+Bản Windows chưa được ký mã. Ai duyệt, ký những tệp nào và tạo ra sao:
+[docs/CODE_SIGNING_POLICY.md](docs/CODE_SIGNING_POLICY.md).
 
 ## Báo lỗi
 

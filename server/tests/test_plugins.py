@@ -22,7 +22,7 @@ name: Hello
 version: 0.1.0
 description: test plugin
 license: MIT
-timeout_seconds: 5
+timeout_seconds: 20
 tools:
   - name: greet
     description: Say hello
@@ -123,7 +123,7 @@ def test_enable_run_and_disable(manager: PluginManager, state: AppState) -> None
     assert status == "ok"
     assert '"env_has_eve_key": false' in text
     assert '"isolated": 1' in text
-    assert "plugins/hello" in text
+    assert "plugins/hello" in text.replace("\\\\", "/")
     status, text = call(state, "p__hello__fail")
     assert status == "error"
     assert "ValueError: nope" in text

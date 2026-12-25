@@ -24,7 +24,7 @@ from sqlalchemy import func, select
 
 from eve.brains.layout import BrainPaths, brain_paths, valid_brain_id
 from eve.brains.registry import BrainInfo, BrainNotFoundError
-from eve.core import migrate
+from eve.core import hostos, migrate
 from eve.core.config import Settings
 from eve.core.db import Database
 from eve.core.errors import ConfigurationError, DiskFullError
@@ -389,14 +389,14 @@ class BrainManager:
         if root.is_symlink():
             root.unlink()
         elif root.exists():
-            shutil.rmtree(root)
+            hostos.rmtree(root)
         key.unlink(missing_ok=True)
         # The Brain's 5H version files in the shared server folder (like ma_nguon-mau).
         blobs = brain_folder(settings.data_dir / "improvement", paths.id)
         if blobs.is_symlink():
             blobs.unlink()
         elif blobs.is_dir():
-            shutil.rmtree(blobs)
+            hostos.rmtree(blobs)
 
     def purge_due(self, *, now: datetime | None = None) -> int:
         """Purge every Brain whose 30 days in the trash are over. Returns how many."""

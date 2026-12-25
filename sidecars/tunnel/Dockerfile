@@ -6,7 +6,7 @@
 # access on in Settings. cloudflared comes from Cloudflare's own image (same pinned tag as the
 # old "tunnel" profile), so nothing is downloaded at build time.
 
-ARG CLOUDFLARED_TAG=2025.8.1
+ARG CLOUDFLARED_TAG=2026.12.2
 FROM cloudflare/cloudflared:${CLOUDFLARED_TAG} AS cloudflared
 
 FROM python:3.12-alpine

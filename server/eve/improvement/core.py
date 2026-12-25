@@ -28,6 +28,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from eve.brain.notes import _NoAliasLoader
+from eve.core import hostos
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError, PermissionDeniedError
 from eve.improvement.blobs import MAX_BYTES, Blobs, sha256
@@ -257,7 +258,7 @@ class Core:
                 raise NotFoundError("source unavailable")
             if not path.resolve(strict=True).is_relative_to(resolved_root):
                 raise NotFoundError("source unavailable")
-            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+            fd = hostos.open_fd(path, os.O_RDONLY | hostos.O_NOFOLLOW)
             with os.fdopen(fd, "rb") as handle:
                 info = os.fstat(handle.fileno())
                 content = handle.read(MAX_BYTES + 1)

@@ -50,7 +50,7 @@ import re
 import secrets
 import time
 import unicodedata
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -65,6 +65,7 @@ from eve.channels.base import (
     SeenCache,
     ascii_int,
 )
+from eve.core import hostos
 from eve.core.db import utcnow
 from eve.core.errors import EveError
 
@@ -212,12 +213,12 @@ def write_link(folder: Path, secret: str, webhook_path: str) -> bool:
         return False
     body = json.dumps({"schema": 1, "secret": secret, "webhook_path": webhook_path})
     tmp = folder / f".{LINK_FILE}.{secrets.token_hex(4)}.tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
+    fd = hostos.open_fd(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(body)
         os.chmod(tmp, 0o640)  # whatever the umask
-        os.replace(tmp, folder / LINK_FILE)
+        hostos.replace(tmp, folder / LINK_FILE)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
@@ -313,6 +314,8 @@ class ZaloPersonalAdapter(ChannelAdapter):
         settings = self._settings
         self.available = settings.zalo_personal_enabled
         self.unavailable_reason = "" if self.available else DISABLED
+        #: Where the sidecar answers; Eve for Windows starts it first (``CoreState``).
+        self.address: Callable[[], Awaitable[str | None]] | None = None
         self._replay = SeenCache(ttl=2 * TOLERANCE_SECONDS)
         self._session: dict[str, Any] = {"state": "unknown", "updated_at": None}
         self._feed_listeners: list[Callable[[dict[str, Any]], None]] = []
@@ -444,11 +447,19 @@ class ZaloPersonalAdapter(ChannelAdapter):
         }
         return body, headers
 
+    async def _url(self, path: str) -> str:
+        self.require("sidecar_secret")  # never set up: nothing to wait for
+        place = await self.address() if self.address else self._settings.zalo_personal_url
+        if place is None:
+            raise ChannelSendError("Zalo cá nhân: cannot reach the sidecar")
+        return f"{place}{path}"
+
     async def _call(self, path: str, payload: dict[str, Any], action: str) -> dict[str, Any]:
+        url = await self._url(path)
         body, headers = self._signed(path, payload)
         return await self.request_json(
             "POST",
-            f"{self._settings.zalo_personal_url}{path}",
+            url,
             content=body,
             headers=headers,
             action=action,
@@ -461,12 +472,11 @@ class ZaloPersonalAdapter(ChannelAdapter):
         owner (e.g. ``busy``, ``not_allowed``), so the web UI can say what went wrong."""
         if not self.available:
             raise ChannelError(self.unavailable_reason)
+        url = await self._url(path)
         body, headers = self._signed(path, payload)
         try:
             async with self.client(timeout) as client:
-                response = await client.post(
-                    f"{self._settings.zalo_personal_url}{path}", content=body, headers=headers
-                )
+                response = await client.post(url, content=body, headers=headers)
         except (httpx.HTTPError, httpx.InvalidURL, UnicodeError):
             raise ChannelSendError("Zalo cá nhân: cannot reach the sidecar") from None
         try:

@@ -20,12 +20,12 @@ import hashlib
 import json
 import logging
 import os
-import shutil
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from eve.core import hostos
 from eve.core.log import redact_text
 from eve.mcp.turn_server import TurnServer, turn_server
 from eve.providers.base import (
@@ -129,7 +129,7 @@ def forget_account(root: Path, tokens: ChatGPTTokens) -> None:
     home = account_home(root, tokens)
     if _POOL is not None:
         _POOL.forget_home(str(home.path))
-    shutil.rmtree(home.path, ignore_errors=True)
+    hostos.rmtree(home.path, ignore_errors=True)
 
 
 def turn_error(error: object) -> ProviderError:
@@ -162,7 +162,8 @@ def turn_error(error: object) -> ProviderError:
 def _env(home: CodexHome, mcp_key: str | None) -> dict[str, str]:
     """A small, known environment: nothing of the server's own secrets reaches Codex."""
     env = {
-        "PATH": "/usr/local/bin:/usr/bin:/bin",
+        **hostos.system_env(home.path),
+        "PATH": hostos.default_path() if hostos.WINDOWS else "/usr/local/bin:/usr/bin:/bin",
         "HOME": str(home.path),
         "CODEX_HOME": str(home.path),
         "LANG": "C.UTF-8",
@@ -236,7 +237,7 @@ class CodexRunner:
         try:
             if proc is None:
                 key = self.server.issue(tools, label="codex") if tools else ""
-                argv = [str(self.config.binary), "app-server", "--strict-config"]
+                argv = [*hostos.program(self.config.binary), "app-server", "--strict-config"]
                 for value in overrides:
                     argv += ["-c", value]
                 try:
@@ -497,7 +498,7 @@ class CodexRunner:
                 limit=request.max_tool_rounds,
             )
         argv = [
-            str(self.config.binary),
+            *hostos.program(self.config.binary),
             "exec",
             "--json",
             "--strict-config",
@@ -618,7 +619,7 @@ class CodexRunner:
                     await task
             if proc.returncode is None:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.killpg(proc.pid, 15)
+                    hostos.signal_group(proc.pid, 15)
                 with contextlib.suppress(BaseException):
                     await asyncio.wait_for(proc.wait(), 3)
             if attached:

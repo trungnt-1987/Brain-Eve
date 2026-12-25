@@ -14,8 +14,9 @@ import math
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 from urllib.parse import urlsplit
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -190,6 +191,17 @@ def client_ip(scope: Scope, trusted_header: str | None) -> str:
     return str(client[0]) if client else "unknown"
 
 
+def from_here(scope: Mapping[str, Any]) -> bool:
+    """Asked on this computer, by this computer's own name: not through Remote access."""
+    client = scope.get("client") or ("",)
+    hosts = [v for k, v in scope.get("headers", []) if k.lower() == b"host"]
+    return (
+        client[0] == "127.0.0.1"
+        and len(hosts) == 1
+        and host_without_port(hosts[0].decode("latin-1")) in {"127.0.0.1", "localhost"}
+    )
+
+
 async def _reject(send: Send, status: int, code: str, message: str) -> None:
     body = json.dumps({"error": {"code": code, "message": message}}).encode()
     await send(
@@ -228,9 +240,13 @@ class HostGuardMiddleware:
             return
         host = _headers(scope).get("host", "")
         if (
-            not host_allowed(host, self.allowed)
-            and not (self.derive and derived_host_ok(host))
-            and not (self.extra is not None and host_allowed(host, self.extra()))
+            # Two of them: each check would believe a different one (RFC 9112 3.2 asks for 400).
+            sum(name.lower() == b"host" for name, _ in scope.get("headers", [])) > 1
+            or (
+                not host_allowed(host, self.allowed)
+                and not (self.derive and derived_host_ok(host))
+                and not (self.extra is not None and host_allowed(host, self.extra()))
+            )
         ):
             if scope["type"] == "websocket":
                 await send({"type": "websocket.close", "code": 1008})
@@ -372,14 +388,25 @@ class RateLimiter:
 class RateLimitMiddleware:
     """Per-client-IP request limit for ``/api`` and WebSocket routes."""
 
-    def __init__(self, app: ASGIApp, limiter: RateLimiter, trusted_header: str | None) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        limiter: RateLimiter,
+        trusted_header: str | None,
+        unlimited: Callable[[Scope], bool] | None = None,
+    ) -> None:
         self.app = app
         self.limiter = limiter
         self.trusted_header = trusted_header
+        #: Eve's own window on Windows: other programs of the same computer share its address,
+        #: and must not be able to use up its requests.
+        self.unlimited = unlimited
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] in {"http", "websocket"} and scope.get("path", "").startswith(
-            ("/api/", "/ws")
+        if (
+            scope["type"] in {"http", "websocket"}
+            and scope.get("path", "").startswith(("/api/", "/ws"))
+            and not (self.unlimited is not None and self.unlimited(scope))
         ):
             wait = self.limiter.hit(client_ip(scope, self.trusted_header))
             if wait:
@@ -411,9 +438,18 @@ class ProxyHeaderGuardMiddleware:
     mis-set tunnel route) could pick its own IP for the login and webhook rate limits.
     """
 
-    def __init__(self, app: ASGIApp, header: str | None, cidrs: Iterable[str]) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        header: str | None,
+        cidrs: Iterable[str],
+        direct: Callable[[Scope], bool | None] | None = None,
+    ) -> None:
         self.app = app
         self.header = header.lower().encode() if header else None
+        #: Eve for Windows: the proxy and every other program share this computer's address, so
+        #: a request that did not come through the proxy is told by its Host. ``None``: not there.
+        self.direct = direct
         self.networks = [ipaddress.ip_network(c, strict=False) for c in cidrs]
 
     def _trusted(self, scope: Scope) -> bool:
@@ -424,13 +460,26 @@ class ProxyHeaderGuardMiddleware:
             return False
         return peer is not None and any(peer in net for net in self.networks)
 
+    def _from_outside(self, scope: Scope) -> bool:
+        """The proxy named a visitor, and not this computer."""
+        given = [v for k, v in scope.get("headers", []) if k.lower() == self.header]
+        try:
+            return len(given) == 1 and not ipaddress.ip_address(given[0].decode()).is_loopback
+        except ValueError:
+            return False
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (
-            scope["type"] in ("http", "websocket")
-            and self.header
-            and self.networks
-            and not self._trusted(scope)
-        ):
+        asked = scope["type"] in ("http", "websocket")
+        direct = self.direct(scope) if asked and self.direct is not None else None
+        if direct is False and not self._from_outside(scope):
+            # A program on this computer that uses the public name: its failed sign-ins would
+            # count as the window's.
+            if scope["type"] == "http":
+                await _reject(send, 403, "permission_denied", "not a request of Remote access")
+            else:
+                await send({"type": "websocket.close", "code": 1008})
+            return
+        if asked and self.header and self.networks and (not self._trusted(scope) or direct is True):
             headers = [(k, v) for k, v in scope.get("headers", []) if k.lower() != self.header]
             scope = {**scope, "headers": headers}
         await self.app(scope, receive, send)
@@ -443,6 +492,8 @@ def install_web_security(
     *,
     extra_hosts: Callable[[], Iterable[str]] | None = None,
     extra_origins: Callable[[], Iterable[str]] | None = None,
+    unlimited: Callable[[Scope], bool] | None = None,
+    direct: Callable[[Scope], bool | None] | None = None,
 ) -> ASGIApp:
     """Wrap ``app`` with all protections. Outermost runs first: Host, headers, rate, Origin.
 
@@ -451,11 +502,11 @@ def install_web_security(
     wrapped: ASGIApp = OriginCheckMiddleware(
         app, settings.allowed_origins, extra=extra_origins, derive=settings.auto_hosts
     )
-    wrapped = RateLimitMiddleware(wrapped, limiter, settings.trusted_proxy_header)
+    wrapped = RateLimitMiddleware(wrapped, limiter, settings.trusted_proxy_header, unlimited)
     wrapped = SecurityHeadersMiddleware(wrapped, hsts=settings.secure_cookies)
     wrapped = HostGuardMiddleware(
         wrapped, settings.allowed_hosts, extra=extra_hosts, derive=settings.auto_hosts
     )
     return ProxyHeaderGuardMiddleware(
-        wrapped, settings.trusted_proxy_header, settings.trusted_proxy_cidrs
+        wrapped, settings.trusted_proxy_header, settings.trusted_proxy_cidrs, direct
     )

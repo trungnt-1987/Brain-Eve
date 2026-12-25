@@ -32,9 +32,14 @@ from typing import Any
 FOLDER = Path(os.environ.get("EVE_TUNNEL_DIR", "/tunnel"))
 TARGET = os.environ.get("EVE_TUNNEL_TARGET", "http://eve-web:8080")
 BINARY = os.environ.get("EVE_CLOUDFLARED", "/usr/local/bin/cloudflared")
+#: Port 0 on Windows: any free one, the computer may run a cloudflared of its own.
+METRICS = "127.0.0.1:0" if os.name == "nt" else "127.0.0.1:20241"
 CONFIG_FILE = "config.json"
 STATUS_FILE = "status.json"
 MODES = ("quick", "token")
+#: The rest is what a Windows program needs to reach the network (Eve for Windows).
+PASSED = ("PATH", "HOME", "TZ", "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "TEMP", "TMP", "USERPROFILE",
+          "HTTPS_PROXY", "NO_PROXY") if os.name == "nt" else ("PATH", "HOME", "TZ")
 
 QUICK_URL_RE = re.compile(r"https://([a-z0-9-]+\.trycloudflare\.com)", re.I)
 # cloudflared logs the remote configuration of a named tunnel as escaped JSON:
@@ -65,8 +70,8 @@ def read_config(folder: Path = FOLDER) -> dict[str, Any] | None:
 
 def command(config: dict[str, Any], target: str = TARGET) -> tuple[list[str], dict[str, str]]:
     """cloudflared's arguments and environment for ``config`` (the token never in argv)."""
-    base = [BINARY, "tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241"]
-    env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TZ")}
+    base = [BINARY, "tunnel", "--no-autoupdate", "--metrics", METRICS]
+    env = {k: v for k, v in os.environ.items() if k in PASSED}
     if config["mode"] == "quick":
         return [*base, "--url", target], env
     return [*base, "run"], {**env, "TUNNEL_TOKEN": config["token"]}
@@ -142,6 +147,8 @@ class Supervisor:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 bufsize=1,
             )
         except OSError as exc:

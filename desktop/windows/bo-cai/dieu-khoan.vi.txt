@@ -1,0 +1,113 @@
+ĐIỀU KHOẢN SỬ DỤNG VÀ MIỄN TRỪ TRÁCH NHIỆM
+Phần mềm: EveBrain
+Phát triển bởi: Ngô Thành Trung
+Email: info@eveone.vn
+Website: https://eveone.vn
+Bản điều khoản số 1, ngày 25/12/2026.
+
+Đọc kỹ trước khi cài. Chỉ cài và dùng EveBrain ("Eve") khi đồng ý với toàn bộ nội dung dưới đây. Nếu không đồng ý, hãy để trống ô đồng ý rồi bấm Hủy để thoát bộ cài. Khi đó Eve sẽ không được cài.
+
+TÓM TẮT (chỉ để dễ đọc, nội dung đầy đủ nằm ở các mục sau)
+- Eve là phần mềm miễn phí, mã nguồn mở theo Giấy phép MIT, chạy trên máy của người dùng.
+- Eve KHÔNG thu thập dữ liệu cá nhân hay bất kỳ dữ liệu nào của người dùng. Tác giả không nhận, không lưu và không có khả năng truy cập dữ liệu đó. Dữ liệu nằm hoàn toàn trên máy của người dùng.
+- Các Model AI và việc sao lưu đám mây đều dùng tài khoản do chính người dùng đăng ký với nhà cung cấp (Anthropic, OpenAI, Google, Microsoft và các bên khác). Dữ liệu gửi qua các tài khoản đó thuộc quan hệ giữa người dùng và nhà cung cấp. Tác giả miễn trừ trách nhiệm đối với những dữ liệu này.
+- Câu trả lời của AI có thể sai. Người dùng chịu trách nhiệm về những gì mình cho phép Eve làm và về việc dùng kết quả.
+- Dùng Eve để xử lý dữ liệu của người khác hoặc để trả lời khách hàng thì người dùng phải tuân thủ pháp luật về dữ liệu cá nhân và về trí tuệ nhân tạo.
+- Tên và biểu trưng Eve không nằm trong Giấy phép MIT.
+
+1. CÁC BÊN VÀ CHẤP THUẬN
+1.1. "Tác giả" là cá nhân Ngô Thành Trung, người phát triển và phát hành Eve (liên hệ: info@eveone.vn, https://eveone.vn). "Người đóng góp" là những người gửi mã nguồn hoặc nội dung vào dự án Eve. "Người dùng" là người cài và sử dụng Eve.
+1.2. Người dùng xác nhận đã đủ 18 tuổi. Người chưa đủ 18 tuổi chỉ được dùng Eve khi có cha mẹ hoặc người giám hộ đồng ý và giám sát.
+1.3. Việc đánh dấu vào ô "Tôi đã đọc và đồng ý với điều khoản sử dụng và miễn trừ trách nhiệm" trong bộ cài hoặc việc tiếp tục cài và sử dụng Eve được hiểu là người dùng đã đọc và chấp thuận các điều khoản này. Điều khoản được công bố trên trang phát hành và nằm trong thư mục cài đặt để người dùng đọc lại bất cứ lúc nào.
+
+2. GIẤY PHÉP VÀ QUYỀN SỞ HỮU TRÍ TUỆ
+2.1. Mã nguồn của Eve được phát hành theo Giấy phép MIT. Nguyên văn giấy phép nằm trong tệp LICENSE ở thư mục cài đặt. Các điều khoản này không thu hẹp quyền mà Giấy phép MIT đã trao đối với mã nguồn. Nếu có chỗ khác nhau về quyền đối với mã nguồn thì Giấy phép MIT được áp dụng.
+2.2. Những quy định về cách sử dụng trong các điều khoản này (đặc biệt mục 12) nhắc lại nghĩa vụ tuân thủ pháp luật và áp dụng cho việc dùng bản cài cùng các dịch vụ do Tác giả cung cấp. Chúng không phải là điều kiện bổ sung của Giấy phép MIT đối với mã nguồn.
+2.3. Eve được bảo hộ quyền tác giả theo Luật Sở hữu trí tuệ của Việt Nam và các điều ước quốc tế mà Việt Nam là thành viên. Quyền tác giả phát sinh từ khi tác phẩm được sáng tạo và thể hiện dưới một hình thức vật chất nhất định, không phụ thuộc vào việc đăng ký. Thông báo quyền tác giả của Eve nằm trong tệp LICENSE.
+2.4. Eve có tham khảo chức năng của một số dự án mã nguồn mở khác và sử dụng các thư viện của bên thứ ba. Việc ghi nhận nguồn và giấy phép của từng phần nằm trong tệp THIRD_PARTY_NOTICES.md.
+2.5. Người dùng giữ mọi quyền đối với nội dung và dữ liệu mình đưa vào Eve. Tác giả không nhận quyền nào đối với những nội dung và dữ liệu đó.
+2.6. Nội dung do AI tạo ra có thể giống với nội dung đã có và có thể xâm phạm quyền của người khác mà không ai hay biết. Pháp luật hiện hành chưa quy định rõ về quyền tác giả đối với nội dung do AI tạo ra. Người dùng tự kiểm tra trước khi công bố hoặc dùng cho mục đích thương mại. Quyền sử dụng kết quả còn phụ thuộc điều khoản của nhà cung cấp Model mà người dùng chọn.
+2.7. Mã nguồn được gửi vào kho mã chính thức của Eve được hiểu là được cấp phép theo Giấy phép MIT, trừ khi có thỏa thuận khác bằng văn bản với Tác giả.
+
+3. TÊN, BIỂU TRƯNG VÀ NHÃN HIỆU
+3.1. "Eve", "EveBrain", "Eve Brain", "Eve One", biểu trưng và các dấu hiệu nhận diện đi kèm là dấu hiệu của Tác giả. Giấy phép MIT không cấp quyền sử dụng các dấu hiệu này. Tác giả bảo lưu mọi quyền đối với chúng, kể cả quyền đăng ký nhãn hiệu.
+3.2. Người dùng được nêu tên Eve một cách trung thực để mô tả việc mình dùng Eve hoặc việc một sản phẩm tương thích với Eve. Người dùng được chia sẻ nguyên vẹn bộ cài chính thức cùng tên gốc.
+3.3. Bản đã chỉnh sửa hoặc bản phân nhánh phải dùng tên và biểu trưng khác. Không được dùng tên hoặc biểu trưng của Eve theo cách khiến người khác hiểu nhầm rằng sản phẩm đó do Tác giả phát hành hoặc được Tác giả bảo trợ.
+3.4. Eve không liên kết và không được bảo trợ bởi Anthropic, OpenAI, Google, Microsoft, Meta, Zalo, Telegram hay Cloudflare. Tên và nhãn hiệu của các bên đó thuộc về chủ sở hữu tương ứng và chỉ được nêu để mô tả khả năng tương thích.
+
+4. PHẦN MỀM VÀ DỊCH VỤ CỦA BÊN KHÁC
+4.1. Bộ cài kèm hoặc tự tải thêm phần mềm của bên khác, ví dụ Claude Code của Anthropic (Eve tự tải ở lần mở đầu), Codex của OpenAI, Git, Node.js, Python, rclone, cloudflared và Piper. Mỗi phần mềm có giấy phép riêng, liệt kê trong tệp THIRD_PARTY_NOTICES.md. Với phần của họ thì giấy phép của họ được áp dụng.
+4.2. Khi kết nối một dịch vụ như Anthropic, OpenAI, Google, Zalo, Telegram, Meta, Microsoft hoặc Cloudflare, người dùng dùng tài khoản của chính mình và tự chịu trách nhiệm về tài khoản, thông tin đăng nhập, chi phí và việc tuân thủ điều khoản của dịch vụ đó.
+4.3. Tác giả không kiểm soát các dịch vụ này và không chịu trách nhiệm khi họ thay đổi giá, thay đổi chính sách, ngừng dịch vụ hoặc khóa tài khoản.
+
+5. DỮ LIỆU CÁ NHÂN VÀ QUYỀN RIÊNG TƯ
+5.1. CAM KẾT KHÔNG THU THẬP. Eve không thu thập dữ liệu cá nhân hay bất kỳ dữ liệu nào của người dùng. Eve không có tính năng gửi dữ liệu, nội dung trò chuyện, tệp, thông tin tài khoản hoặc dữ liệu sử dụng về cho Tác giả. Tác giả không vận hành máy chủ nào để nhận dữ liệu của người dùng. Toàn bộ dữ liệu của Eve nằm trên máy của người dùng, trong thư mục dữ liệu chọn lúc cài. Người dùng là người kiểm soát dữ liệu đó.
+5.2. TÀI KHOẢN CỦA NGƯỜI DÙNG. Các Model AI (ví dụ của Anthropic, OpenAI, Google, OpenRouter) và dịch vụ sao lưu đám mây (ví dụ Google Drive, OneDrive) mà Eve kết nối đều hoạt động bằng quyền và tài khoản do chính người dùng đăng ký với nhà cung cấp. Người dùng tự đăng nhập và tự cấp quyền cho Eve. Nếu người dùng chọn Model chạy ngay trên máy (ví dụ Ollama) thì nội dung không được gửi đi đâu. Khi dùng các dịch vụ trực tuyến, nội dung cần thiết được gửi thẳng từ máy của người dùng tới nhà cung cấp, không đi qua Tác giả. Máy chủ của nhà cung cấp có thể nằm ngoài Việt Nam. Việc nhà cung cấp thu thập, lưu trữ và xử lý dữ liệu theo chính sách của họ là quan hệ giữa người dùng và nhà cung cấp đó. Người dùng nên đọc chính sách của họ trước khi kết nối.
+5.3. MIỄN TRỪ. Vì Tác giả không thu thập và không nắm giữ các dữ liệu nói trên, trong phạm vi pháp luật cho phép Tác giả miễn trừ trách nhiệm đối với mọi sự cố, tổn thất, lộ lọt, mất mát hoặc việc sử dụng trái phép các thông tin và dữ liệu đó, kể cả dữ liệu nằm trên máy của người dùng, dữ liệu gửi tới nhà cung cấp Model và dữ liệu sao lưu trong tài khoản đám mây của người dùng. Tác giả cũng không chịu trách nhiệm khi nhà cung cấp thay đổi chính sách, bị tấn công, ngừng dịch vụ hoặc khóa tài khoản. Điều này không loại trừ những trách nhiệm mà pháp luật không cho phép loại trừ (xem mục 14.2).
+5.4. Ngoại lệ kỹ thuật cần biết: Eve hỏi GitHub xem có bản mới hay không, khoảng hai lần mỗi ngày. Eve chỉ tải bản mới khi người dùng bấm cập nhật. Ở lần mở đầu, hoặc khi bản mới của Eve cần, Eve tự tải Claude Code từ PyPI, nơi Anthropic phát hành. Nếu Windows chưa có Microsoft Edge WebView2 Runtime, phần dùng để hiện cửa sổ, bộ cài hoặc Eve tải nó từ Microsoft. GitHub, PyPI cùng Microsoft nhận được địa chỉ mạng và thông tin kỹ thuật thông thường của máy, như khi mở một trang web, rồi xử lý theo chính sách của họ. Dữ liệu này do các bên đó thu thập chứ Eve và Tác giả không thu thập.
+5.5. Với dữ liệu cá nhân của chính mình, người dùng tự quyết định. Với dữ liệu cá nhân của người khác mà người dùng đưa vào Eve (khách hàng, nhân viên, đối tác, người tham gia cuộc họp, người nhắn tin tới Chatbot), người dùng là bên quyết định mục đích và cách thức xử lý. Người dùng phải bảo đảm:
+   a) có căn cứ hợp pháp để xử lý, thông thường là sự đồng ý của chủ thể dữ liệu;
+   b) thông báo cho chủ thể dữ liệu về mục đích xử lý, bên nhận dữ liệu và việc dữ liệu được gửi ra nước ngoài;
+   c) chỉ dùng dữ liệu đúng mục đích đã thông báo và xóa khi không còn cần;
+   d) giữ an toàn cho dữ liệu và đáp ứng yêu cầu của chủ thể dữ liệu về truy cập, chỉnh sửa, xóa hoặc rút lại đồng ý;
+   đ) thực hiện các thủ tục theo quy định khi chuyển dữ liệu cá nhân ra nước ngoài (ví dụ gửi nội dung cho nhà cung cấp Model đặt máy chủ ở nước ngoài);
+   e) báo cho cơ quan có thẩm quyền khi xảy ra vi phạm theo quy định.
+5.6. Tác giả không truy cập dữ liệu trên máy của người dùng và không quyết định mục đích xử lý dữ liệu đó. Vì vậy Tác giả không đóng vai trò bên kiểm soát hay bên xử lý đối với dữ liệu này. Trường hợp Tác giả cung cấp dịch vụ vận hành riêng trong tương lai, việc xử lý dữ liệu sẽ được quy định bằng thỏa thuận riêng.
+5.7. Không đưa vào Eve dữ liệu cá nhân nhạy cảm của người khác (ví dụ sức khỏe, tài chính, sinh trắc học, vị trí) hoặc dữ liệu của trẻ em dưới 16 tuổi nếu chưa đáp ứng điều kiện mà pháp luật yêu cầu. Eve không được thiết kế để thu thập dữ liệu của trẻ em.
+5.8. Tác giả chỉ có thông tin liên hệ mà người dùng tự gửi khi nhờ hỗ trợ qua email. Thông tin này chỉ dùng để phản hồi và bị xóa khi không còn cần. Yêu cầu về dữ liệu gửi tới info@eveone.vn. Thông báo quyền riêng tư chi tiết được đăng cùng trang phát hành.
+
+6. TRÍ TUỆ NHÂN TẠO
+6.1. Eve dùng Model trí tuệ nhân tạo của bên thứ ba. Tác giả không huấn luyện và không kiểm soát nội dung do các Model đó tạo ra.
+6.2. Câu trả lời do AI tạo ra có thể sai, thiếu hoặc lỗi thời. Hãy kiểm tra lại trước khi dùng. Không dùng Eve thay cho ý kiến của bác sĩ, luật sư, chuyên gia tài chính hoặc người có chuyên môn. Không dùng kết quả của Eve làm căn cứ duy nhất cho quyết định có ảnh hưởng pháp lý hoặc tác động đáng kể tới một người (tuyển dụng, tín dụng, y tế, giáo dục, xử lý vi phạm) mà không có người xem xét.
+6.3. Không dùng Eve để điều khiển những hệ thống mà một lỗi có thể gây nguy hiểm cho con người hoặc hạ tầng quan trọng.
+6.4. Khi dùng Chatbot trả lời khách hoặc để Eve gửi tin nhắn, thư thay mình, người dùng phải bảo đảm người nhận biết họ đang tương tác với hệ thống AI, trừ trường hợp pháp luật cho phép khác. Nội dung hình ảnh, âm thanh, video do AI tạo ra hoặc chỉnh sửa mà có thể gây nhầm lẫn là thật phải được gắn nhãn theo quy định của Luật Trí tuệ nhân tạo và văn bản hướng dẫn.
+6.5. Không dùng Eve để tạo nội dung giả mạo người thật nhằm lừa dối hay thao túng, để vượt qua cơ chế giám sát của con người hoặc cho các hành vi khác bị cấm theo pháp luật về trí tuệ nhân tạo.
+6.6. Khi dùng Eve cho hoạt động nghề nghiệp hay kinh doanh, người dùng có thể là bên triển khai hệ thống AI theo Luật Trí tuệ nhân tạo và phải thực hiện nghĩa vụ tương ứng. Eve không được thiết kế cho các ứng dụng có mức rủi ro cao theo luật. Người dùng chỉ dùng Eve cho những ứng dụng đó sau khi tự đánh giá và đáp ứng đủ nghĩa vụ pháp lý.
+6.7. Có thể báo nội dung AI gây hại hoặc sai lệch nghiêm trọng tới info@eveone.vn.
+
+7. EVE CÓ THỂ THAO TÁC TRÊN MÁY
+7.1. Khi được cho phép, Eve đọc, sửa hoặc xóa tệp, chạy công cụ, gửi tin nhắn và làm việc theo lịch. Người dùng quyết định cấp quyền nào và chịu trách nhiệm về việc đã cho phép.
+7.2. Nên bắt đầu với quyền hạn chế và bật xác nhận cho các thao tác ghi, xóa hoặc gửi tin đi. Người dùng chỉ cho Eve thao tác trên hệ thống và tài khoản mà mình có quyền sử dụng. Trên máy của cơ quan hoặc doanh nghiệp, người dùng còn phải tuân thủ quy định nội bộ.
+
+8. GHI ÂM, PHIÊN ÂM VÀ NỘI DUNG CỦA NGƯỜI KHÁC
+Khi dùng tính năng ghi âm hoặc phiên âm (ví dụ ghi cuộc họp), người dùng phải thông báo cho những người tham gia và có sự đồng ý của họ theo quy định của pháp luật. Tệp âm thanh hoặc văn bản có thể được gửi tới nhà cung cấp Model để phiên âm hoặc tóm tắt. Giọng nói và nội dung cuộc trò chuyện có thể là dữ liệu cá nhân. Người dùng chịu trách nhiệm về việc ghi âm và về việc lưu trữ, chia sẻ các nội dung này.
+
+9. KẾT NỐI CHƯA CHÍNH THỨC
+Kết nối Zalo cá nhân là kết nối chưa chính thức, mặc định tắt. Kết nối này có thể trái điều khoản của Zalo. Zalo có thể hạn chế hoặc khóa tài khoản bất cứ lúc nào và Tác giả không bảo đảm kết nối hoạt động ổn định. Người dùng tự cân nhắc, chỉ nên dùng tài khoản phụ và không dùng để gửi tin hàng loạt.
+
+10. BẢO MẬT VÀ SAO LƯU
+10.1. Người dùng tự giữ bản sao lưu, mã PIN, mật khẩu, khóa API và Tệp khóa khôi phục. Mất những thứ này thì có thể không lấy lại được dữ liệu và Tác giả không thể khôi phục giúp.
+10.2. Người dùng nên bảo vệ máy tính bằng mật khẩu Windows, mã hóa ổ đĩa và cập nhật hệ điều hành. Không chia sẻ thư mục dữ liệu hoặc Tệp khóa khôi phục cho người khác.
+10.3. Phát hiện lỗ hổng bảo mật trong Eve, xin báo riêng qua tính năng báo cáo bảo mật của kho mã trên GitHub hoặc qua info@eveone.vn trước khi công bố.
+
+11. BỘ CÀI, CHỮ KÝ VÀ CẬP NHẬT
+11.1. Chỉ tải Eve từ nguồn chính thức: trang phát hành https://github.com/trungnt-1987/Brain-Eve/releases. Không dùng bản do bên khác phân phối.
+11.2. Bộ cài tải từ trang phát hành có thể chưa có chữ ký số của Windows nên Windows có thể cảnh báo khi mở. Khi cần chắc chắn, hãy so mã SHA-256 ghi trên trang phát hành.
+11.3. Khi cập nhật trong Eve, Eve tự kiểm tra chữ ký của Tác giả trước khi cài.
+11.4. Bản cập nhật có thể thay đổi hoặc bỏ tính năng. Nên sao lưu trước khi cập nhật.
+
+12. SỬ DỤNG ĐÚNG PHÁP LUẬT
+Không dùng Eve để: vi phạm pháp luật; truy cập trái phép hệ thống hoặc tài khoản của người khác; thử nghiệm bảo mật trên hệ thống mà mình không sở hữu hoặc không được ủy quyền bằng văn bản; gửi tin nhắn, thư rác; lừa đảo; xâm phạm quyền tác giả, nhãn hiệu, quyền riêng tư hoặc dữ liệu cá nhân của người khác; tạo hoặc phát tán nội dung bị pháp luật cấm. Người dùng chịu trách nhiệm trước pháp luật về việc sử dụng của mình.
+
+13. KHÔNG BẢO ĐẢM
+Eve được cung cấp "nguyên trạng", không kèm bất kỳ bảo đảm nào, dù nêu rõ hay ngầm hiểu, kể cả bảo đảm về khả năng thương mại, sự phù hợp với một mục đích cụ thể, việc không vi phạm quyền của bên khác, việc chạy liên tục hoặc không có lỗi. Eve đang ở giai đoạn 0.x, tính năng có thể thay đổi. Các quy định này áp dụng trong phạm vi pháp luật cho phép.
+
+14. GIỚI HẠN TRÁCH NHIỆM
+14.1. Trong phạm vi pháp luật cho phép, Tác giả và Người đóng góp không chịu trách nhiệm về thiệt hại phát sinh từ việc cài, dùng hoặc không dùng được Eve, gồm mất dữ liệu, gián đoạn công việc, mất doanh thu, chi phí dịch vụ của bên khác, tài khoản bị khóa hoặc hậu quả của nội dung do AI tạo ra. Eve được cung cấp miễn phí và người dùng chấp nhận mức rủi ro này.
+14.2. Điều khoản này không loại trừ và không hạn chế: (i) trách nhiệm do lỗi cố ý của Tác giả; (ii) trách nhiệm đối với thiệt hại về tính mạng hoặc sức khỏe; (iii) quyền của người tiêu dùng và những trách nhiệm khác mà pháp luật không cho phép loại trừ.
+14.3. Tác giả không chịu trách nhiệm về hành vi của người dùng, của nhà cung cấp dịch vụ bên thứ ba hoặc của các Model AI. Trách nhiệm đối với thông tin và dữ liệu nằm trong tài khoản của người dùng (tài khoản Model AI, tài khoản Google, Microsoft và các tài khoản khác) thuộc về người dùng và nhà cung cấp tương ứng, theo mục 5.
+
+15. THAY ĐỔI VÀ NGỪNG SỬ DỤNG
+15.1. Khi có thay đổi quan trọng, Tác giả công bố điều khoản mới trên trang phát hành và kèm theo bản cập nhật. Điều khoản mới chỉ áp dụng cho bản cập nhật sau khi người dùng chấp thuận lại. Nếu không đồng ý, người dùng có thể tiếp tục dùng bản đã cài theo Giấy phép MIT hoặc gỡ Eve.
+15.2. Muốn ngừng dùng thì gỡ Eve trong Settings > Apps. Thư mục dữ liệu được giữ lại cho đến khi người dùng tự xóa. Nên xóa dữ liệu không còn cần và thu hồi khóa API hoặc token đã cấp cho Eve.
+15.3. Tác giả có thể ngừng phát triển hoặc ngừng hỗ trợ Eve. Bản đã tải vẫn được dùng theo Giấy phép MIT.
+15.4. Các mục 2, 3, 13, 14 và 16 tiếp tục có hiệu lực sau khi người dùng ngừng dùng Eve.
+
+16. LUẬT ÁP DỤNG, GIẢI QUYẾT TRANH CHẤP VÀ NGÔN NGỮ
+16.1. Điều khoản này theo pháp luật Việt Nam.
+16.2. Khi có tranh chấp, các bên ưu tiên thương lượng. Nếu không thương lượng được thì tranh chấp được giải quyết tại Tòa án có thẩm quyền của Việt Nam. Quy định này không hạn chế quyền khiếu nại hoặc khởi kiện của người tiêu dùng theo pháp luật về bảo vệ quyền lợi người tiêu dùng.
+16.3. Bản tiếng Việt là bản gốc. Bản tiếng Anh dùng để tham khảo. Nếu hai bản khác nhau thì bản tiếng Việt được áp dụng, trừ trường hợp pháp luật bắt buộc áp dụng cách hiểu có lợi hơn cho người tiêu dùng.
+16.4. Nếu một quy định bị xác định là không có hiệu lực thì các quy định còn lại vẫn có hiệu lực.
+
+17. LIÊN HỆ
+Tác giả: Ngô Thành Trung. Email: info@eveone.vn. Website: https://eveone.vn. Gửi vào địa chỉ này các yêu cầu về dữ liệu cá nhân, báo cáo nội dung AI, khiếu nại và thông báo cho rằng Eve xâm phạm quyền của mình (kèm mô tả quyền bị xâm phạm, vị trí nội dung và thông tin liên hệ).

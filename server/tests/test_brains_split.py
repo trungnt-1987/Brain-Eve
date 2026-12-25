@@ -156,7 +156,8 @@ def test_split_moves_everything_and_the_server_opens_it(settings: Settings, lega
     assert (paths.vault_dir / "notes" / "a.md").read_text(encoding="utf-8") == "ghi chu"
     assert not (data / ".split-tmp").exists()
     assert not (data / ".split.lock").exists()
-    assert stat.S_IMODE(paths.key_file.stat().st_mode) == 0o600
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert stat.S_IMODE(paths.key_file.stat().st_mode) == 0o600
     assert report.reencrypted == {
         "secrets.ciphertext": 1,
         "mcp_servers.config": 1,

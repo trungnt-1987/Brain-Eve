@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from typing import Any
 
 import pytest
@@ -204,7 +205,8 @@ def test_profile_by_chat_and_settings(
     # one file for the whole server, as in ma_nguon-mau (5F table, F1)
     profile = state.settings.data_dir / "user_profile.md"
     assert profile.read_text(encoding="utf-8") == "Gọi tôi là anh, trả lời ngắn.\n"
-    assert profile.stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert profile.stat().st_mode & 0o777 == 0o600
     put = client.put(
         "/api/auth/about", json={"about": "  Trả lời bằng tiếng Việt.\x00 "}, headers=headers
     )

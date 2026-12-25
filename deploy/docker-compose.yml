@@ -131,7 +131,7 @@ services:
   # The token lives in deploy/cloudflared.env (chmod 600, never committed), see
   # docs/deploy/cloudflare-tunnel.md.
   cloudflared:
-    image: cloudflare/cloudflared:${CLOUDFLARED_TAG:-2025.8.1}
+    image: cloudflare/cloudflared:${CLOUDFLARED_TAG:-2026.12.2}
     profiles: [tunnel]
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run"]
@@ -157,7 +157,7 @@ services:
       context: ..
       dockerfile: sidecars/tunnel/Dockerfile
       args:
-        CLOUDFLARED_TAG: ${CLOUDFLARED_TAG:-2025.8.1}
+        CLOUDFLARED_TAG: ${CLOUDFLARED_TAG:-2026.12.2}
     image: eve-tunnel:${EVE_IMAGE_TAG:-local}
     restart: unless-stopped
     # eve-server first, so it creates the shared volume with its own owner (eve, 10001).

@@ -57,7 +57,7 @@ from eve.channels.zalo_bot import ZaloBotAdapter
 from eve.channels.zalo_oa import ZaloOaAdapter
 from eve.channels.zalo_personal import ZaloAccountError, ZaloPersonalAdapter, read_link, write_link
 from eve.chat.service import ChatService
-from eve.core import secrets_registry
+from eve.core import load, secrets_registry
 from eve.core.config import Settings
 from eve.core.db import Database, utcnow
 from eve.core.errors import (
@@ -206,7 +206,7 @@ def _pair_reason(exc: Exception) -> str:
     text = str(exc)
     if "cannot reach" in text:
         return (
-            "chưa kết nối được tới máy chủ của nền tảng (mạng của máy chủ Eve), "
+            "chưa kết nối được tới máy chủ của nền tảng (mạng của máy chạy Eve), "
             "chưa cấp mã ghép. Thử lại sau ít phút."
         )
     if "not accepted" in text or re.search(r"HTTP 40[134]\b", text):
@@ -1011,7 +1011,7 @@ class ChannelService:
                 state.mark = state.resume = None
                 state.failures = 0
                 state.error = None
-                return POLL_IDLE_SECONDS
+                return load.look_again(POLL_IDLE_SECONDS)
             mark = hashlib.sha256(token.encode()).hexdigest()
             if state.mark != mark:
                 # First poll since the channel came on or the token changed.

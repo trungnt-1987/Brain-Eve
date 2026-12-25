@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from datetime import timedelta
 from typing import Any
 
@@ -498,7 +499,6 @@ def test_capabilities_off_by_default(state: AppState, owner_id: int, brain: Brai
 
 # ------------------------------------------------------------- table 5G answers (G1, G2, G7)
 def test_conversation_log_is_daily_redacted_clipped_and_not_notes(state: AppState) -> None:
-    import os
     import stat
     from datetime import datetime
 
@@ -511,7 +511,8 @@ def test_conversation_log_is_daily_redacted_clipped_and_not_notes(state: AppStat
     path = conversation_log.append(root, when, "Mật khẩu sk-ant-api03-" + "x" * 40, long)
     assert path is not None
     assert path == root / "memory/conversations/2026-12-07.md"
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    if os.name == "posix":  # Windows: the folder says who may open it
+        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
     text = path.read_text(encoding="utf-8")
     assert "## 09:30\n**Bạn:** " in text
     assert "sk-ant-api03-xxxx" not in text

@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""Fetch OpenAI's Codex program for the server image (v0.0.3 Đợt 5, 5C).
+"""Fetch OpenAI's Codex program for the server image (v0.0.3 Đợt 5, 5C) and for the package of
+Eve for Windows (ADR 0029).
 
 Only the pinned version, only from OpenAI's own npm package, and only when both the package and
 the program inside it match the SHA-256 written here: anything else stops the build. Only the
 ``codex`` program is kept (not its voice libraries, sandbox helper or search tool).
 
-Usage (build stage): python fetch-codex.py <amd64|arm64> <out-file>
-Raise the version: download both packages, check them, and update VERSION and the four sums.
+Usage (build stage): python fetch-codex.py <amd64|arm64|windows> <out-file>
+Raise the version: download the three packages, check them, then update VERSION and the six sums.
 """
 
 from __future__ import annotations
@@ -34,6 +35,12 @@ PINS = {
         "f31e3687226ad881b746dae00d8398c00883c694c69b5f8672bcf1ef0534b4f2",
         "33a9518a5c8a23bb9e6706f57dae81db0dd48c2f7defd024edb3e060411806f7",
     ),
+    "windows": (
+        "win32-x64",
+        "x86_64-pc-windows-msvc",
+        "75476ea16558f31a44873c515d70b0fdd8296b524f9ab9fbe417677da7969ffa",
+        "943ad74573ce3d54e8d052600ce1a43e2aeeba8b9622743915ec4505c94409c4",
+    ),
 }
 URL = "https://registry.npmjs.org/@openai/codex/-/codex-{version}-{suffix}.tgz"
 
@@ -51,7 +58,8 @@ def main() -> int:
     if got != package_sum:
         print(f"fetch-codex: package checksum mismatch ({got})", file=sys.stderr)
         return 1
-    member = f"package/vendor/{folder}/bin/codex"
+    name = "codex.exe" if arch == "windows" else "codex"
+    member = f"package/vendor/{folder}/bin/{name}"
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
         entry = archive.getmember(member)
         if not entry.isfile():

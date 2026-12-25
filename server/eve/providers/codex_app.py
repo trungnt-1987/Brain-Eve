@@ -20,7 +20,6 @@ import asyncio
 import contextlib
 import json
 import logging
-import os
 import signal
 import time
 from collections import deque
@@ -30,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from eve import __version__
+from eve.core import hostos
 from eve.core.log import redact_text
 
 logger = logging.getLogger("eve.providers.codex")
@@ -232,19 +232,19 @@ class CodexProcess:
         """End the process group at once, without waiting (cancellation, clean-up paths)."""
         if self.alive:
             with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(self.proc.pid, signal.SIGKILL)
+                hostos.signal_group(self.proc.pid, hostos.SIGKILL)
         for task in self._tasks:
             task.cancel()
 
     async def close(self) -> None:
         if self.alive:
             with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(self.proc.pid, signal.SIGTERM)
+                hostos.signal_group(self.proc.pid, signal.SIGTERM)
             try:
                 await asyncio.wait_for(self.proc.wait(), 3)
             except TimeoutError:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.killpg(self.proc.pid, signal.SIGKILL)
+                    hostos.signal_group(self.proc.pid, hostos.SIGKILL)
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self.proc.wait(), 3)
         for task in self._tasks:
@@ -256,6 +256,8 @@ class CodexProcess:
 
 def free_memory_mb() -> int | None:
     """``MemAvailable`` in MB, or None where it cannot be read."""
+    if (memory := hostos.memory_mb()) is not None:
+        return memory[1]
     try:
         with open("/proc/meminfo", encoding="ascii") as handle:
             for line in handle:

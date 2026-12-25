@@ -26,6 +26,7 @@ from starlette.requests import ClientDisconnect
 
 from eve.backup.archive import BrainSource, create_full_backup
 from eve.brains import dbcheck
+from eve.core import hostos
 from eve.core.db import utcnow
 from eve.core.errors import DiskFullError
 from eve.meetings import audio, routes, store
@@ -155,9 +156,9 @@ def test_a_recording_becomes_one_encrypted_sound(
         raw = path.read_bytes()
         assert audio.recognise(raw[12:]) is None
         assert whole.content[:400] not in raw
-        assert path.stat().st_mode & 0o077 == 0
+        assert hostos.WINDOWS or path.stat().st_mode & 0o077 == 0
         for folder in path.relative_to(state.paths.meetings).parents:
-            assert (state.paths.meetings / folder).stat().st_mode & 0o077 == 0
+            assert hostos.WINDOWS or (state.paths.meetings / folder).stat().st_mode & 0o077 == 0
 
 
 def test_the_same_piece_twice_changes_nothing(api: TestClient, webm: bytes) -> None:
@@ -241,6 +242,23 @@ def test_the_sound_still_arrives_after_the_screen_locked(api: TestClient, webm: 
     assert api.get(f"{API}/{mid}").status_code == 423
     assert api.post(f"{API}/{mid}/takes").status_code == 423
     assert finish(api, mid, (number, 2)).status_code == 423
+
+
+def test_eve_knows_when_sound_still_arrives(
+    api: TestClient, state: AppState, meetings: MeetingService, webm: bytes
+) -> None:
+    """Closing Eve then would cut the meeting off."""
+    assert not state.core.meetings.arriving()
+    mid = start(api)
+    put(api, mid, take(api, mid), 0, webm)
+    assert state.core.meetings.arriving()
+    now = meetings._clock
+    meetings._clock = lambda: now() + timedelta(minutes=5)
+    assert not meetings.arriving()  # its page was closed, or it is paused
+    assert meetings.arriving(timedelta(hours=1))
+    meetings._clock = now
+    finish(api, mid, (1, 1))
+    assert not state.core.meetings.arriving()
 
 
 def test_nothing_recorded(api: TestClient) -> None:
@@ -502,6 +520,7 @@ def test_missing_program(meetings: MeetingService, webm: bytes) -> None:
     assert meetings.get(view.id).error == "no_program"
 
 
+@pytest.mark.skipif(hostos.WINDOWS, reason="a shell script; see test_windows_port")
 def test_the_program_has_limits_and_no_secrets(tmp_path: Path) -> None:
     """The converter's process cannot write a file and sees none of Eve's environment."""
     script = tmp_path / "probe"
@@ -514,7 +533,7 @@ def test_the_program_has_limits_and_no_secrets(tmp_path: Path) -> None:
         converter = audio.Converter(str(script))
         said: list[bytes] = []
         command = converter._command("ogg", "pipe:0", 5)
-        process = converter._start(command, ())
+        process = converter._start(command, None)
         said.append(process.communicate(b"")[0])
     finally:
         del os.environ["EVE_PROBE_SECRET"]

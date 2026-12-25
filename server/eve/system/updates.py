@@ -38,6 +38,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from sqlalchemy import select
 
 from eve import __version__
+from eve.core import hostos
 from eve.core.db import Database
 from eve.core.errors import ConflictError, RateLimitedError
 from eve.security.models import AuditEvent
@@ -222,9 +223,9 @@ def read_status(folder: Path | None) -> StatusRead:
     if folder is None:
         return StatusRead(installed=False)
     path = folder / STATUS_NAME
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    flags = os.O_RDONLY | hostos.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0)
     try:
-        fd = os.open(path, flags)
+        fd = hostos.open_fd(path, flags)
     except FileNotFoundError:
         return StatusRead(installed=False)
     except OSError:
@@ -602,16 +603,17 @@ class UpdateService:
         """Write next to the target under a dot name, then rename: the updater only ever sees a
         whole file. Mode 0644: the updater runs as another user and only needs to read it."""
         temp = folder / f".{name}.{secrets.token_hex(4)}.tmp"
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | hostos.O_NOFOLLOW
         try:
-            fd = os.open(temp, flags, 0o644)
+            fd = hostos.open_fd(temp, flags, 0o644)
             try:
                 os.write(fd, body)
-                os.fchmod(fd, 0o644)
+                if not hostos.WINDOWS:  # files take the folder's access list there
+                    os.fchmod(fd, 0o644)
                 os.fsync(fd)
             finally:
                 os.close(fd)
-            os.replace(temp, folder / name)
+            hostos.replace(temp, folder / name)
         except OSError as exc:
             with contextlib.suppress(OSError):
                 temp.unlink()
@@ -638,7 +640,7 @@ NOTICE_KINDS: tuple[tuple[str, str], ...] = (
 )
 
 
-def notice_text(release: Release, count: int) -> tuple[str, str]:
+def notice_text(release: Release, count: int, *, on_windows: bool = False) -> tuple[str, str]:
     """Title and body of the bell notice for a new release (round 13 U3, U8)."""
     title = f"Eve có bản mới v{release.version}"
     lines = []
@@ -648,7 +650,8 @@ def notice_text(release: Release, count: int) -> tuple[str, str]:
         items = sum(len(s.items) for s in release.sections if s.kind == kind)
         if items:
             lines.append(f"- {label}: {items} mục")
-    lines.append("Xem chi tiết và cập nhật ở Hệ thống > Cập nhật.")
+    where = "Cài đặt > Eve trên Windows" if on_windows else "Hệ thống > Cập nhật"
+    lines.append(f"Xem chi tiết và cập nhật ở {where}.")
     return title, "\n".join(lines)
 
 

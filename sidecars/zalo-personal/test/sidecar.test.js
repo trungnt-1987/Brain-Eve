@@ -69,7 +69,7 @@ test('credential store encrypts, rejects a wrong key and clears', async () => {
   await store.save({ imei: 'i', cookie: [{ name: 'zpw', value: 'secret-cookie' }], userAgent: 'ua' });
   const raw = await readFile(store.path, 'utf8');
   assert.ok(!raw.includes('secret-cookie'));
-  assert.equal((await stat(store.path)).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal((await stat(store.path)).mode & 0o777, 0o600); // Windows: the folder's own permissions
   assert.equal((await store.load()).imei, 'i');
   const wrong = new CredentialStore(store.dir, 'y'.repeat(40));
   assert.equal(await wrong.load(), null);
@@ -500,7 +500,7 @@ test('history: encrypted on disk, read after a restart, 30-day retention (Z7)', 
   const raw = await readFile(join(dir, files[0]), 'utf8');
   // Random base64 may hold any short digit run, so check for JSON and the text, not for '42'.
   assert.ok(!raw.includes('đơn hàng') && !raw.includes('thread_id'), 'no plain text on disk');
-  assert.equal((await stat(join(dir, files[0]))).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal((await stat(join(dir, files[0]))).mode & 0o777, 0o600); // Windows: the folder's own permissions
 
   const again = new MessageHistory(dir, SECRET, { days: 30, now: () => now });
   assert.deepEqual((await again.read({})).map((m) => m.text), ['đơn hàng số 7', 'họp lúc 3h']);
