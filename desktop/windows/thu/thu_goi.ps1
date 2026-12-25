@@ -56,7 +56,7 @@ $app = "$Out/app"
 # everything elevated, where WebView2 reads the policies of the machine, not of the user.
 $policy = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
 New-Item $policy -Force | Out-Null
-Set-ItemProperty $policy -Name "EveBrain.exe" -Value "--remote-debugging-port=9222"
+Set-ItemProperty $policy -Name "EveBrain.exe" -Value "--remote-debugging-port=9222 --use-fake-device-for-media-stream --use-fake-ui-for-media-stream" # there is no microphone
 try {
 
 $clock = [Diagnostics.Stopwatch]::StartNew()

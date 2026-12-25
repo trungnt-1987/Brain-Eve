@@ -268,6 +268,28 @@ if (part === 'first') {
     if (done.status !== 'saved') throw new Error(JSON.stringify(done).slice(0, 300));
     return `${(await call('GET', `/api/meetings/${id}/audio`)).data} bytes`;
   });
+  await check('Cuộc họp: ghi bằng micro, cửa sổ thu xuống khay vẫn ghi', async () => {
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('eve-desktop', { detail: { kind: 'open', url: '/meetings/new' } })));
+    await page.getByRole('checkbox').first().click();
+    await page.getByRole('button', { name: 'Bắt đầu ghi' }).click();
+    await page.getByText('Đang ghi', { exact: true }).first().waitFor();
+    await picture('4a-dang-ghi');
+    const id = /meetings\/([0-9a-f]{32})/.exec(page.url())?.[1];
+    if (!id) throw new Error(`no meeting at ${page.url()}`);
+    await page.locator('.dk-buttons button.x').click();
+    await until(() => placed() === 'hidden');
+    await sleep(15_000);
+    again();
+    await until(() => placed() === 'normal');
+    await page.getByRole('button', { name: 'Kết thúc họp' }).click();
+    await page.getByRole('button', { name: 'Kết thúc', exact: true }).click();
+    const done = await until(async () => {
+      const now = (await call('GET', `/api/meetings/${id}`)).data;
+      return ['saved', 'failed'].includes(now.status) && now;
+    }, 60_000, 'the sound');
+    if (done.status !== 'saved' || done.duration_ms < 14_000) throw new Error(JSON.stringify(done).slice(0, 300));
+    return `${Math.round(done.duration_ms / 1000)} s`;
+  });
   await check('Zalo cá nhân khởi động khi bật, tắt thì dừng', async () => {
     const on = await call('PUT', '/api/channels/zalo_personal/enabled', { enabled: true, accept_risk: true });
     if (on.status !== 200) throw new Error(JSON.stringify(on));
