@@ -33,7 +33,7 @@ jobs:
           }
           Get-Process | Where-Object MainWindowHandle -ne 0 | Format-Table Name, Id, MainWindowTitle -AutoSize
           Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, explorer -ErrorAction SilentlyContinue | Select-Object Name, Id
-          New-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE" -Force | Set-ItemProperty -Name DisablePrivacyExperience -Value 1 -Type DWord
+          New-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE" -Force | Out-Null; reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" /v DisablePrivacyExperience /t REG_DWORD /d 1 /f
           Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker -ErrorAction SilentlyContinue | Stop-Process -Force
           Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 12
           if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 10 }
