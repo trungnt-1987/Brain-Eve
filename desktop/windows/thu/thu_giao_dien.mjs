@@ -282,9 +282,24 @@ if (part === 'first') {
     await sleep(15_000);
     again();
     await until(() => placed() === 'normal');
+    // Changing the language tells the window so: no question whether to leave the page.
+    const questions = [];
+    const heard = (dialog) => {
+      questions.push(dialog.type());
+      return dialog.accept();
+    };
+    page.on('dialog', heard);
+    await page.locator('button', { hasText: /^VI$/ }).first().click();
+    await page.getByRole('button', { name: 'End meeting' }).waitFor();
+    await sleep(1000);
+    await page.locator('button', { hasText: /^EN$/ }).first().click();
+    await page.getByRole('button', { name: 'Kết thúc họp' }).waitFor();
+    await sleep(1000);
+    page.off('dialog', heard);
+    if (questions.length) throw new Error(`the page asked: ${questions}`);
     // Quitting now asks first. "No" (IDNO, 7): Eve stays and the recording goes on.
     const asked = () => ask('[Eve]::Question -ne [IntPtr]::Zero') === 'True';
-    await page.evaluate(() => window.location.assign('eve-window:quit'));
+    await page.evaluate(() => void window.open('eve-window:quit'));
     await until(asked, 20_000, 'the question before Eve ends');
     screen('4b-hoi-truoc-khi-thoat');
     ask('[void][Eve]::PostMessage([Eve]::Question, 0x111, [IntPtr]7, [IntPtr]::Zero)');

@@ -24,6 +24,11 @@ type OwnWord = 'ready' | 'signin' | 'locked' | 'taskbar' | 'language-vi' | 'lang
 const GAP_MS = 250;
 let line: Promise<unknown> = Promise.resolve();
 
+/** A word leaves the page where it is, but the page would first ask whether to leave it (a meeting
+ * is being recorded, a note is not saved). This listener comes before those. */
+let speaking = false;
+window.addEventListener('beforeunload', (event) => speaking && event.stopImmediatePropagation(), { capture: true });
+
 export function press(word: PressWord): void {
   if (inDesktop()) window.open(`eve-window:${word}`);
 }
@@ -32,8 +37,11 @@ export function press(word: PressWord): void {
 export function say(word: OwnWord): void {
   if (!inDesktop()) return;
   line = line.then(() => {
+    speaking = true;
     window.location.assign(`eve-window:${word}`); // refused by the window: the page stays
-    return new Promise((next) => window.setTimeout(next, GAP_MS));
+    return new Promise((next) => window.setTimeout(next, GAP_MS)).finally(() => {
+      speaking = false;
+    });
   });
 }
 
