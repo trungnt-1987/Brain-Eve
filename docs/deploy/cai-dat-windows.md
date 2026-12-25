@@ -62,7 +62,7 @@ có thể thay thư mục.
 
 Eve hỏi ba bước, bước nào cũng đổi lại được sau này:
 
-1. Tên gọi và múi giờ.
+1. Tên gọi và múi giờ (chọn sẵn giờ Việt Nam).
 2. Kết nối một Model: API key, Claude Code hoặc Ollama trên máy. Bấm **Để sau** thì vào Eve ngay.
 3. Có chạy cùng Windows không, bấm nút đóng thì thu xuống khay hay thoát hẳn.
 

@@ -205,6 +205,7 @@ describe('the first start', () => {
     answers['POST /api/auth/welcome/done'] = session;
     const done = vi.fn();
     render(<FirstRun session={session} onDone={done} />);
+    expect(screen.getByLabelText<HTMLSelectElement>('Múi giờ').value).toBe('Asia/Ho_Chi_Minh');
     fireEvent.change(screen.getByLabelText('Eve gọi người dùng là'), { target: { value: 'Lan' } });
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
 

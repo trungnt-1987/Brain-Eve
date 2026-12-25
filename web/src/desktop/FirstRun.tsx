@@ -76,19 +76,14 @@ export function FirstRun({ session, onDone }: Props) {
 
 type Heading = (text: string) => ReactNode;
 
-function browserZone(): string {
-  try {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    return zone === 'Asia/Saigon' ? 'Asia/Ho_Chi_Minh' : zone; // the name people know
-  } catch {
-    return 'UTC';
-  }
-}
+/** Offered to everybody, whatever Windows is set to: many computers here still have the zone they
+ * came with. */
+const ZONE = 'Asia/Ho_Chi_Minh';
 
 function Welcome({ session, heading, onNext }: { session: SessionInfo; heading: Heading; onNext: () => void }) {
   const { t } = useTranslation();
   const [name, setName] = useState(session.display_name ?? '');
-  const [zone, setZone] = useState(browserZone);
+  const [zone, setZone] = useState(ZONE);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const zones = knownZones();
