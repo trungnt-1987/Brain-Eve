@@ -136,6 +136,10 @@ $bytes = [IO.File]::ReadAllBytes("$Out\phuc-vu.exe"); $bytes[$bytes.Length - 1] 
 $small = Start-Process $web -PassThru
 $window = Wait-For { $w = Find-Window $small; if ($w -and (Find-Part $w "Chưa tải được EveBrain*")) { $w } } 40
 Check "another file is refused with words" ($null -ne $window)
+if (-not $window) {
+    "  ended: $($small.HasExited) $($small.ExitCode), $((Get-Content "$Out\cham.txt") -join ", ")"
+    if ($window = Find-Window $small) { $window.FindAll("Descendants", [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "  [$($_.Current.Name)] $($_.Current.IsOffscreen)" } }
+}
 if ($window) { Save-Window $window "bo-cai-web-3-loi"; [U.W]::PostMessage($window.Current.NativeWindowHandle, 0x10, 0, 0) | Out-Null }
 Check "closed: failed, nothing ran" ($small.WaitForExit(10000) -and $small.ExitCode -eq 2 -and -not (Test-Path "$there\EveBrain-Setup.exe"))
 Stop-Process $server -Force
