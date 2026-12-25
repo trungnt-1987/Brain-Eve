@@ -12,67 +12,40 @@ on:
 permissions:
   contents: read
 
+env:
+  RUN: "51799878282"
+  COMMIT: 68001df4
+
 jobs:
-  # A Windows without WebView2 and a user who is no administrator.
-  webview2:
-    runs-on: windows-2025
-    timeout-minutes: 25
-    defaults:
-      run:
-        shell: pwsh
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write # the pre-release `windows-thu` only
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: cargo build --release --locked --manifest-path desktop/windows/vo/Cargo.toml
-      - run: |
-          . desktop/windows/thu/bo_webview2.ps1
-          Remove-WebView2
-          if (Get-WebView2) { "still there"; exit 1 }
-          New-Item -ItemType Directory C:\Thu | Out-Null
-          Copy-Item desktop/windows/vo/target/release/EveBrain.exe C:\Thu
-          "== Microsoft cannot be reached"
-          Set-NetFirewallProfile -All -Enabled True
-          New-NetFirewallRule -DisplayName thu -Direction Outbound -Program C:\Thu\EveBrain.exe -Action Block | Out-Null
-          $began = Get-Date
-          $run = Start-Process C:\Thu\EveBrain.exe "--webview" -PassThru -Wait
-          "{0:N0} s, exit code {1}" -f ((Get-Date) - $began).TotalSeconds, $run.ExitCode
-          Remove-NetFirewallRule -DisplayName thu
-          "WebView2: $(Get-WebView2)"
-          if ($run.ExitCode -ne 1) { exit 1 }
-          "== Opened by hand: Eve asks, Microsoft's window shows how far it is"
-          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-          function Save-Screen([string]$Name) {
-              $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-              $picture = [Drawing.Bitmap]::new($area.Width, $area.Height)
-              [Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
-              $bytes = [IO.MemoryStream]::new()
-              $picture.Save($bytes, [Drawing.Imaging.ImageFormat]::Jpeg)
-              Write-Host "PICTURE $Name $([Convert]::ToBase64String($bytes.ToArray()))"
-          }
-          $began = Get-Date
-          $eve = Start-Process C:\Thu\EveBrain.exe -PassThru
-          Start-Sleep 4; Save-Screen "hoi"
-          $eve.Refresh()
-          (New-Object -ComObject WScript.Shell).AppActivate($eve.Id) | Out-Null
-          [Windows.Forms.SendKeys]::SendWait("{ENTER}")
-          Start-Sleep 8; Save-Screen "dang-cai"
-          while (-not (Get-WebView2) -and ((Get-Date) - $began).TotalSeconds -lt 240) { Start-Sleep 2 }
-          "there after {0:N0} s: {1}" -f ((Get-Date) - $began).TotalSeconds, "$(Get-WebView2)"
-          Start-Sleep 15; Save-Screen "xong"
-          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle | Out-String
-          Get-Process EveBrain, MicrosoftEdge*, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep 3
-          "== In silence, as an ordinary user"
-          Remove-WebView2
-          if (Get-WebView2) { "still there"; exit 1 }
-          $began = Get-Date
-          # 0x20000: as an ordinary user, without the rights of an administrator.
-          Set-Content C:\Thu\chay.cmd "@C:\Thu\EveBrain.exe --webview`r`n@(echo %ERRORLEVEL%)> C:\Thu\ma.txt`r`n@whoami /groups > C:\Thu\ai.txt"
-          runas /trustlevel:0x20000 "cmd /c C:\Thu\chay.cmd"
-          while (-not (Test-Path C:\Thu\ai.txt) -and ((Get-Date) - $began).TotalSeconds -lt 600) { Start-Sleep 1 }
-          "{0:N0} s, exit code {1}" -f ((Get-Date) - $began).TotalSeconds, "$(Get-Content C:\Thu\ma.txt)"
-          Select-String "Administrators|Mandatory Label" C:\Thu\ai.txt | ForEach-Object Line
-          "now: $(Get-WebView2)"
-          "left in TEMP: $((Get-ChildItem $env:TEMP -Filter 'EveBrain-WebView2-*').Name)"
-          if ("$(Get-Content C:\Thu\ma.txt)".Trim() -ne "0" -or -not (Get-WebView2)) { exit 1 }
+      - name: Only a run that passed, of the commit named above
+        run: |
+          got="$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '.name + " " + .conclusion + " " + .head_sha')"
+          echo "$got"
+          case "$got" in "Windows package success $COMMIT"*) ;; *) exit 1 ;; esac
+          echo "SHA=${got##* }" >> "$GITHUB_ENV"
+      - run: gh run download "$RUN" --name bo-cai --dir goi && ls -l goi && (cd goi && sha256sum EveBrain-Setup*.exe | tee EveBrain-Setup.sha256)
+      - name: The page
+        run: |
+          cat > ghi-chu.md <<'TEXT'
+          **Bản thử, chưa phải bản phát hành.** Dùng để kiểm tra bộ cài trên máy Windows thật, sẽ được gỡ sau khi thử xong.
+
+          - `EveBrain-Setup-Web.exe`: tệp nhỏ, tự tải bộ cài đầy đủ rồi mở.
+          - `EveBrain-Setup.exe`: bộ cài đầy đủ.
+
+          Chỉ cho Windows 10 (22H2) hoặc Windows 11, 64 bit. Bộ cài chưa có chữ ký số nên Windows sẽ cảnh báo khi mở.
+
+          *Test build, not a release. It will be removed after the test.*
+          TEXT
+          gh release upload windows-thu --clobber goi/EveBrain-Setup-Web.exe goi/EveBrain-Setup.exe goi/EveBrain-Setup.sha256
+          gh release edit windows-thu --prerelease --latest=false --notes-file ghi-chu.md
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/windows-thu" -f sha="$SHA" -F force=true --jq .object.sha
