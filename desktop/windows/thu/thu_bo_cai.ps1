@@ -119,10 +119,10 @@ Check "only /S hides it" ($null -ne ($window = Find-Window $small))
 $server = Start-Process python "`"$PSScriptRoot/may_chu_cham.py`" `"$Out\phuc-vu.exe`" 9444" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Out\cham.txt"
 Start-Sleep 7
 Save-Window (Find-Window $small) "bo-cai-web-1-tai"
-$inner = Wait-For { Get-Process "EveBrain-Setup" -ErrorAction SilentlyContinue | Where-Object Path -like "$there\*" } 60
+$inner = Wait-For { Get-Process "EveBrain-Setup" -ErrorAction SilentlyContinue | Where-Object Path -like "*\EveBrain-0.1.33\*" } 60 # $there may be in the short spelling
 Check "the whole setup opens by itself" ($null -ne $inner)
 "  $((Get-Content "$Out\cham.txt") -join ", ")"
-Check "a cut download went on" ((Get-Content "$Out\cham.txt") -match "asked from [1-9]")
+Check "a cut download went on" ("$(Get-Content "$Out\cham.txt")" -match "asked from [1-9]")
 if ($inner) {
     Save-Window (Find-Window $inner) "bo-cai-web-2-mo"
     Check "the folder is closed" (Test-Closed $there)
