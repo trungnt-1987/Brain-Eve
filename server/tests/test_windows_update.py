@@ -453,6 +453,33 @@ async def test_now_waits_for_the_end_of_a_meeting(
 
 
 @awaited
+async def test_tonight_looks_again_after_a_meeting(
+    make: Callable[..., WindowsUpdates], signer: Signer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran: list[Path] = []
+    hour, meeting = [23], [True]
+
+    async def recording() -> bool:
+        return meeting[0]
+
+    monkeypatch.setattr(update, "RECORDING_LOOK_S", 0.02)
+    updates = make(
+        GitHub(signer.tag()),
+        run_setup=lambda path, night: ran.append(path),
+        recording=recording,
+        now=lambda: datetime(2027, 1, 2, hour[0], 0),
+    )
+    await updates.check()
+    updates.choose("tonight")
+    looking = asyncio.create_task(updates.run())
+    await until(lambda: updates.waiting)
+    meeting[0], hour[0] = False, 9
+    await until(lambda: updates.phase == "idle")
+    assert (ran, updates.when, updates.waiting) == ([], "tonight", False)
+    looking.cancel()
+
+
+@awaited
 async def test_somebody_comes_back_during_the_download(
     make: Callable[..., WindowsUpdates], signer: Signer
 ) -> None:

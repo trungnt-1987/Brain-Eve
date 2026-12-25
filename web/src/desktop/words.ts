@@ -156,6 +156,10 @@ const AGAIN: Record<string, Pair> = {
     'Chưa được phép dùng micro. Mở Settings > Privacy & security > Microphone trong Windows để cho phép rồi thử lại.',
     'The microphone is not allowed. Allow it in Windows under Settings > Privacy & security > Microphone, then try again.',
   ],
+  'meetings.mic.denied': [
+    'Eve chưa được phép dùng micro. Mở Settings > Privacy & security > Microphone trong Windows để cho phép rồi thử lại.',
+    'Eve may not use the microphone yet. Allow it in Windows under Settings > Privacy & security > Microphone, then try again.',
+  ],
   'meetings.rec.otherTab': [
     'Cuộc họp đang được ghi ở một cửa sổ khác. Mở cửa sổ đó để dừng hoặc kết thúc.',
     'The meeting is being recorded in another window. Open that window to pause or end it.',

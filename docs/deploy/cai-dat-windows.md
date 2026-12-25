@@ -12,7 +12,7 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
 |---|---|
 | Hệ điều hành | Windows 10 bản 22H2 hoặc Windows 11, 64 bit (x64). Windows Server và máy ARM chưa hỗ trợ |
 | RAM | Tối thiểu 8 GB. Từ 16 GB thì dùng được mức Mạnh |
-| Đĩa trống | Khoảng 3 GB lúc cài, 3,3 GB lúc cập nhật. Phần mềm dùng khoảng 1,2 GB, có Claude Code thì thêm 0,3 GB, thêm chỗ cho dữ liệu. Eve cần luôn còn ít nhất 1 GB trống để mở |
+| Đĩa trống | Khoảng 3,2 GB lúc cài, 3,5 GB lúc cập nhật. Phần mềm dùng khoảng 1,3 GB, có Claude Code thì thêm 0,3 GB, thêm chỗ cho dữ liệu. Eve cần luôn còn ít nhất 1 GB trống để mở |
 | WebView2 | Có sẵn trong Windows 11 và Windows 10 đã cập nhật |
 | Mạng | Cần Internet để dùng Models trực tuyến. Dùng Ollama trên máy thì không cần |
 | Smart App Control | Phải tắt. Đây là tính năng của Windows 11 chặn mọi phần mềm chưa ký (mục 2) |
@@ -21,7 +21,7 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
 
 1. Mở trang [Releases](https://github.com/trungnt-1987/Brain-Eve/releases/latest), tải
    **EveBrain-Setup.exe**. Chỉ tải ở trang này. Trình duyệt có thể báo tệp ít người tải: chọn giữ lại.
-   Có hai tệp: `EveBrain-Setup.exe` (khoảng 455 MB) có đủ mọi thứ, `EveBrain-Setup-Web.exe` (dưới 1 MB) tự tải tệp kia
+   Có hai tệp: `EveBrain-Setup.exe` (khoảng 500 MB) có đủ mọi thứ, `EveBrain-Setup-Web.exe` (dưới 1 MB) tự tải tệp kia
    của đúng phiên bản đó, kiểm mã băm rồi mở. Mạng hay đứt hoặc cài nhiều máy thì dùng tệp đủ.
 2. Mở tệp vừa tải. Bộ cài chưa ký bằng chứng chỉ trả phí nên Windows hiện "Windows protected your PC":
    bấm **More info > Run anyway**.

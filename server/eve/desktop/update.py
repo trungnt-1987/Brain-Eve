@@ -274,6 +274,9 @@ class WindowsUpdates:
             while await self._recording():
                 self.waiting = True
                 await asyncio.sleep(RECORDING_LOOK_S)
+            if tonight and self.waiting and not await self._good_moment():
+                self.phase, self.waiting = "idle", False
+                return  # a meeting began just then: whoever held it may still be here
             self.waiting = False
             # The file that runs is the signed one, not only the one that arrived.
             if (await asyncio.to_thread(digest, path)).hexdigest() != setup.sha256:
