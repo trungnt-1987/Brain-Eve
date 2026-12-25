@@ -61,7 +61,15 @@ jobs:
           "uv==0.14.0 --hash=sha256:bf2aa77b0798ddc74520593c4a89f37deca603761eec08a792587a934f42ecb3" > $env:RUNNER_TEMP/uv.txt
           pip install --require-hashes --only-binary :all: -r $env:RUNNER_TEMP/uv.txt
           desktop/windows/dong-goi.ps1 -Out $env:RUNNER_TEMP/goi -Quick:$${{ inputs.keep != true }}
-      # Says that this very job made both files, before anything else touches them. The owner's
+      # The small one fetches exactly the setup made above, from the release it is meant for. A trial
+      # that is not released fetches from the page of trials.
+      - name: The small setup
+        env:
+          PAGE: ${{ inputs.keep && github.ref_name || 'windows-thu' }}
+        run: |
+          $version = [regex]::Match((Get-Content server/eve/__init__.py -Raw), '(?m)^__version__ = "([0-9.]+)"').Groups[1].Value
+          desktop/windows/bo-cai-web.ps1 -Setup $env:RUNNER_TEMP/goi/EveBrain-Setup.exe -Version $version -Out $env:RUNNER_TEMP/goi/EveBrain-Setup-Web.exe -Url "https://github.com/trungnt-1987/Brain-Eve/releases/download/$env:PAGE/EveBrain-Setup.exe"
+      # Says that this very job made the files, before anything else touches them. The owner's
       # computer checks it before the update is signed (desktop/windows/ky-ban.ps1).
       - id: attest
         if: inputs.keep
@@ -69,6 +77,7 @@ jobs:
         with:
           subject-path: |
             ${{ runner.temp }}/goi/EveBrain-Setup.exe
+            ${{ runner.temp }}/goi/EveBrain-Setup-Web.exe
             ${{ runner.temp }}/goi/EveBrain-windows.json
       - if: inputs.keep
         env:
@@ -78,11 +87,26 @@ jobs:
         with:
           name: bo-cai
           path: |
-            ${{ runner.temp }}/goi/EveBrain-Setup.exe
+            ${{ runner.temp }}/goi/EveBrain-Setup*.exe
             ${{ runner.temp }}/goi/EveBrain-windows*.json
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
+
+  # Trial only, removed afterwards: the question of a real Windows 11.
+  taskbar:
+    needs: package
+    runs-on: windows-11-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bo-cai
+          path: ${{ runner.temp }}/goi
+      - run: desktop/windows/ghim-thu/thu.ps1
 
   # On a machine of its own: what runs here cannot touch the files that are released.
   trial:

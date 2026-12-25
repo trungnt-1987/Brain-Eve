@@ -8,6 +8,8 @@
 //! make <folder>     a new folder that only this account, Windows and administrators open
 //! close <folder>    the same for a folder that may be there already, with what is in it
 //! remove <folder>   delete it; a link goes away, what it points to stays
+//! mark <shortcut>   write into it whose it is: Windows pins only such a program to the taskbar
+//! unpin <shortcut>  take what it starts off the taskbar, before the shortcut is deleted
 //!
 //! Exit codes: 0 fine, 1 it did not work, 2 a folder above it is open to other accounts,
 //! 3 the folder, or for "close" something in it, belongs to another account, or it is a link.
@@ -21,7 +23,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
-use windows::core::{HSTRING, PCWSTR, PWSTR};
+use windows::core::{h, Interface, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
 use windows::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SetNamedSecurityInfoW,
@@ -36,7 +38,17 @@ use windows::Win32::Storage::FileSystem::{
     CreateDirectoryW, DELETE, FILE_ATTRIBUTE_REPARSE_POINT, FILE_DELETE_CHILD, FILE_FLAG_BACKUP_SEMANTICS,
     FILE_FLAG_OPEN_REPARSE_POINT, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
 };
+use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, IPersistFile, StructuredStorage::PROPVARIANT, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+    STGM_READWRITE,
+};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
+use windows::Win32::UI::Shell::{IShellItem, IStartMenuPinnedList, SHCreateItemFromParsingName, ShellLink, StartMenuPin};
+
+/// What Windows knows EveBrain by: its window, its shortcuts and its notices (bo-cai.nsi).
+pub const APP_ID: &HSTRING = h!("EveOne.EveBrain");
 
 pub const FINE: i32 = 0;
 const FAILED: i32 = 1;
@@ -60,6 +72,8 @@ pub fn run(word: &str, folder: &Path) -> i32 {
         "make" => make(folder).map(|()| FINE),
         "close" => close(folder),
         "remove" => remove(folder).map(|()| FINE),
+        "mark" => mark(folder).map(|()| FINE),
+        "unpin" => unpin(folder).map(|()| FINE),
         _ => return FAILED,
     };
     done.unwrap_or(FAILED)
@@ -294,9 +308,53 @@ fn remove(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn mark(shortcut: &Path) -> io::Result<()> {
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        let link: IPersistFile = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        link.Load(&wide(shortcut), STGM_READWRITE)?;
+        let properties: IPropertyStore = link.cast()?;
+        properties.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(APP_ID.to_string().as_str()))?;
+        properties.Commit()?;
+        link.Save(PCWSTR::null(), true)?;
+    }
+    Ok(())
+}
+
+fn unpin(shortcut: &Path) -> io::Result<()> {
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        let item: IShellItem = SHCreateItemFromParsingName(&wide(shortcut), None)?;
+        let pinned: IStartMenuPinnedList = CoCreateInstance(&StartMenuPin, None, CLSCTX_INPROC_SERVER)?;
+        pinned.RemoveFromList(&item)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shortcut_says_whose_it_is_and_still_starts_the_same() {
+        let place = place("lối tắt");
+        make(&place).unwrap();
+        let shortcut = place.join("Eve.lnk");
+        let text = shortcut.display().to_string();
+        let shell = |what: &str| {
+            let done = Command::new("powershell").args(["-NoProfile", "-Command", what]).output().unwrap();
+            String::from_utf8_lossy(&done.stdout).trim().to_owned()
+        };
+        shell(&format!("$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{text}'); $s.TargetPath = 'C:\\Windows\\notepad.exe'; $s.Save()"));
+        assert_eq!(run("mark", &shortcut), FINE);
+        let found = shell(&format!(
+            "$f = (New-Object -ComObject Shell.Application).NameSpace('{}').ParseName('Eve.lnk'); $f.ExtendedProperty('System.AppUserModel.ID'); $f.GetLink.Path",
+            place.display()
+        ));
+        assert_eq!(found.lines().map(str::trim).collect::<Vec<_>>(), ["EveOne.EveBrain", "C:\\Windows\\notepad.exe"]);
+        assert_eq!(run("mark", &place.join("không có.lnk")), FAILED);
+        remove(&place).unwrap();
+    }
 
     fn place(name: &str) -> PathBuf {
         let place = std::env::temp_dir().join(format!("thu-muc {name} {}", std::process::id()));

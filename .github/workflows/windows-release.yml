@@ -99,13 +99,13 @@ jobs:
             echo "Release $TAG đã có bộ cài: giữ nguyên."
             exit 0
           fi
-          (cd goi && sha256sum EveBrain-Setup.exe | tee EveBrain-Setup.exe.sha256)
+          (cd goi && sha256sum EveBrain-Setup.exe EveBrain-Setup-Web.exe | tee EveBrain-Setup.exe.sha256)
           cp desktop/windows/bo-cai/dieu-khoan.vi.txt goi/Dieu-khoan-su-dung.txt
           cp desktop/windows/bo-cai/dieu-khoan.en.txt goi/Terms-of-use.txt
           cp docs/PRIVACY.md goi/Quyen-rieng-tu-Privacy.md
           # The setup comes last: when it is there, all the rest is of the same build.
           (cd goi && gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
-            EveBrain-windows.json EveBrain-windows.sigstore.json EveBrain-Setup.exe.sha256 Dieu-khoan-su-dung.txt Terms-of-use.txt Quyen-rieng-tu-Privacy.md)
+            EveBrain-windows.json EveBrain-windows.sigstore.json EveBrain-Setup-Web.exe EveBrain-Setup.exe.sha256 Dieu-khoan-su-dung.txt Terms-of-use.txt Quyen-rieng-tu-Privacy.md)
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" goi/EveBrain-Setup.exe
 
   offer:

@@ -225,6 +225,7 @@ describe('the first start', () => {
     await waitFor(() => expect(done).toHaveBeenCalled());
     expect(sent('PATCH /api/desktop')).toEqual([{ close: 'tray', autostart: true }]);
     expect(sent('POST /api/desktop/first-run/done')).toHaveLength(1);
+    expect(say).toHaveBeenCalledWith('taskbar');
   });
 
   it('can pass the Model and says when a key is refused', async () => {

@@ -23,7 +23,8 @@ fn main() {
     let mut about = tauri_winres::WindowsResource::new();
     about
         .set_icon("../vo/icons/icon.ico")
-        .set_manifest(include_str!("cua-so.manifest"))
+        // By its path: written into the resource as text it would lose its UTF-8.
+        .set_manifest_file(concat!(env!("CARGO_MANIFEST_DIR"), "/cua-so.manifest"))
         .set("ProductName", "EveBrain")
         .set("FileDescription", "EveBrain Setup")
         .set("CompanyName", "Ngô Thành Trung")

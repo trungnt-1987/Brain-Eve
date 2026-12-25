@@ -212,6 +212,8 @@ Check "when the terms were agreed to: $agreed" ([Math]::Abs(([DateTimeOffset]::U
 $entry = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EveBrain"
 "  Installed apps: $($entry.DisplayName) | $($entry.DisplayVersion) | $($entry.Publisher) | $($entry.Contact) | $($entry.URLInfoAbout) | $($entry.EstimatedSize) KB"
 Check "a name with accents was unpacked" (Test-Path "$program\app\python\Lib\thư mục có dấu\tệp 0.1.33.txt")
+$named = foreach ($place in "Programs", "Desktop") { (New-Object -ComObject Shell.Application).NameSpace([Environment]::GetFolderPath($place)).ParseName("EveBrain.lnk").ExtendedProperty("System.AppUserModel.ID") }
+Check "the shortcuts carry the name Windows pins by" ("$named" -eq "EveOne.EveBrain EveOne.EveBrain")
 Check "shortcuts" ((Test-Path "$([Environment]::GetFolderPath('Programs'))\EveBrain.lnk") -and (Test-Path "$([Environment]::GetFolderPath('Desktop'))\EveBrain.lnk"))
 "  who may change the program:"; icacls $program | Select-Object -SkipLast 2
 Check "nobody else may" (Test-Closed $program)

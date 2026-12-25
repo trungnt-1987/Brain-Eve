@@ -18,6 +18,7 @@ import {
   findOllama,
   finishFirstRun,
   getDesktop,
+  say,
 } from './bridge';
 import { ClaudeWindow } from './ClaudeWindow';
 import './desktop.css';
@@ -48,6 +49,7 @@ export function FirstRun({ session, onDone }: Props) {
     await finishWelcome();
     const fresh = await getSession();
     if (fresh) onDone(fresh);
+    say('taskbar'); // Windows 11 asks once whether Eve may stay there
   }
 
   const heading = (text: string) => (

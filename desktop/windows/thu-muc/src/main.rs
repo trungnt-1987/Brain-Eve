@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-//! `thu-muc <word> <folder>` for the setup; see the library for the words and the exit codes.
+//! `thu-muc <word> <path>` for the setup; see the library for the words and the exit codes.
 
 #[cfg(windows)]
 fn main() {

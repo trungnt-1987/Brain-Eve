@@ -19,7 +19,7 @@ export const inDesktop = (): boolean => window.__EVE_DESKTOP__ === true;
 /** What the person's own press sends; "stay" takes a first press of the X back. */
 type PressWord = 'minimize' | 'maximize' | 'close' | 'stay' | 'tray' | 'quit';
 /** What the page says by itself: a browser may stop a window.open nobody pressed for. */
-type OwnWord = 'ready' | 'signin' | 'locked' | 'language-vi' | 'language-en';
+type OwnWord = 'ready' | 'signin' | 'locked' | 'taskbar' | 'language-vi' | 'language-en';
 
 const GAP_MS = 250;
 let line: Promise<unknown> = Promise.resolve();

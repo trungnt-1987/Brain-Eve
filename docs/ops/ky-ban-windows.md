@@ -12,7 +12,7 @@ nằm trên máy của chủ dự án, GitHub không có.
 | # | Ai làm | Việc |
 |---|---|---|
 | 1 | Chủ dự án | Ký và đẩy tag `eve-vX.Y.Z` như mọi bản |
-| 2 | GitHub | Workflow **Phát hành cho Windows** tạo bộ cài từ đúng commit đó, cài thử trên máy sạch, rồi đưa lên trang Release: `EveBrain-Setup.exe`, `EveBrain-Setup.exe.sha256`, `EveBrain-windows.json`, `EveBrain-windows.sigstore.json` (chứng thực nguồn gốc), hai tệp điều khoản và thông báo quyền riêng tư (khoảng 40 phút) |
+| 2 | GitHub | Workflow **Phát hành cho Windows** tạo bộ cài từ đúng commit đó, cài thử trên máy sạch, rồi đưa lên trang Release: `EveBrain-Setup.exe`, `EveBrain-Setup-Web.exe` (bản nhỏ tự tải tệp trước), `EveBrain-Setup.exe.sha256`, `EveBrain-windows.json`, `EveBrain-windows.sigstore.json` (chứng thực nguồn gốc), hai tệp điều khoản và thông báo quyền riêng tư (khoảng 40 phút) |
 | 3 | Chủ dự án | Chạy lệnh ở mục 2: tải bộ cài, kiểm nguồn gốc, so SHA-256, cài thử, gõ số phiên bản để ký và đẩy tag `windows-vX.Y.Z` |
 | 4 | GitHub | Kiểm chữ ký, so lại với bộ cài trên trang, đăng `EveBrain-windows.update`. Từ lúc này Eve trên Windows báo có bản mới |
 

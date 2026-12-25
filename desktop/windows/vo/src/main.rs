@@ -110,6 +110,8 @@ pub fn order(app: &AppHandle, word: &str) {
         "quit" => quit(app),
         "tray" => window::to_tray(app),
         "locked" => window::close_views(app),
+        // The first steps are done. From another thread: not in the middle of this word.
+        "taskbar" => aside(app, |app, _| drop(app.run_on_main_thread(win::ask_for_taskbar))),
         // The owner changed their mind in the "what does closing mean" question.
         "stay" => eve.asked.store(false, SeqCst),
         "ready" => {
@@ -191,6 +193,7 @@ fn arrived(app: &AppHandle, arguments: &[String]) {
 fn main() {
     // The setup of an update runs below that and hands it on.
     win::normal_priority();
+    win::be_eve();
     let home = match kept::home() {
         Ok(home) => home,
         // Without it nobody knows the language either.

@@ -1021,8 +1021,10 @@ Section
 
   SetOutPath "$INSTDIR\app" ; where the shortcuts start the program
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\app\${EXE}"
+  !insertmacro Folder "" mark "$SMPROGRAMS\${NAME}.lnk" ; without it only the taskbar pin is missing
   ${If} $WantShortcut == 1
     CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\app\${EXE}"
+    !insertmacro Folder "" mark "$DESKTOP\${NAME}.lnk"
   ${ElseIf} $Updating != 1
     Delete "$DESKTOP\${NAME}.lnk"
   ${EndIf}
@@ -1380,6 +1382,7 @@ Section "Uninstall"
   StrCpy $0 $INSTDIR
   Call un.LeaveFolder
   !insertmacro Folder "un." remove "$LOCALAPPDATA\vn.eveone.evebrain" ; what the window keeps for itself: caches
+  !insertmacro Folder "un." unpin "$SMPROGRAMS\${NAME}.lnk"
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$DESKTOP\${NAME}.lnk"
   DeleteRegKey HKCU "${UNKEY}"

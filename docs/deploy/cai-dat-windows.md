@@ -21,6 +21,8 @@ Windows. Không cần Docker hay WSL, không mở trong trình duyệt.
 
 1. Mở trang [Releases](https://github.com/trungnt-1987/Brain-Eve/releases/latest), tải
    **EveBrain-Setup.exe**. Chỉ tải ở trang này. Trình duyệt có thể báo tệp ít người tải: chọn giữ lại.
+   Có hai tệp: `EveBrain-Setup.exe` (khoảng 455 MB) có đủ mọi thứ, `EveBrain-Setup-Web.exe` (dưới 1 MB) tự tải tệp kia
+   của đúng phiên bản đó, kiểm mã băm rồi mở. Mạng hay đứt hoặc cài nhiều máy thì dùng tệp đủ.
 2. Mở tệp vừa tải. Bộ cài chưa ký bằng chứng chỉ trả phí nên Windows hiện "Windows protected your PC":
    bấm **More info > Run anyway**.
 3. Đọc điều khoản, tick **Tôi đã đọc và đồng ý** rồi bấm **Tiếp tục**. Chọn **English** ở góc phải để
@@ -63,6 +65,14 @@ Eve hỏi ba bước, bước nào cũng đổi lại được sau này:
 1. Tên gọi và múi giờ.
 2. Kết nối một Model: API key, Claude Code hoặc Ollama trên máy. Bấm **Để sau** thì vào Eve ngay.
 3. Có chạy cùng Windows không, bấm nút đóng thì thu xuống khay hay thoát hẳn.
+
+**Ghim vào taskbar.** Xong ba bước thì Windows 11 bản mới (từ bản cập nhật tháng 2/2026) tự hỏi một lần có
+ghim EveBrain vào taskbar không, bấm **Yes** là xong. Windows không cho phần mềm tự ghim mà không hỏi.
+Trên Windows 10 và Windows 11 cũ: khi Eve đang mở, bấm chuột phải vào biểu tượng của Eve trên taskbar, chọn
+**Pin to taskbar**.
+
+**Trong Start.** EveBrain có sẵn trong danh sách ứng dụng: bấm Start rồi gõ `EveBrain`. Muốn đặt lên phần
+**Pinned** thì bấm chuột phải vào EveBrain, chọn **Pin to Start**. Windows không cho phần mềm ngoài Microsoft Store tự làm việc này.
 
 ## 4. Khoá Eve
 

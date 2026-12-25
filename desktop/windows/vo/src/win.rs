@@ -7,6 +7,7 @@ use crate::text::Words;
 use std::io;
 use std::path::Path;
 use std::sync::OnceLock;
+use thu_muc::APP_ID;
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -15,18 +16,17 @@ use windows::Win32::System::RemoteDesktop::{WTSRegisterSessionNotification, NOTI
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{GetCurrentProcess, SetPriorityClass, NORMAL_PRIORITY_CLASS};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
-use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::Shell::{SetCurrentProcessExplicitAppUserModelID, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MessageBoxW, RegisterClassW,
     MB_ICONWARNING, MB_OK, MSG, SW_SHOWNORMAL, WINDOW_EX_STYLE, WM_ENDSESSION, WM_WTSSESSION_CHANGE,
     WNDCLASSW, WS_POPUP, WTS_SESSION_LOCK,
 };
 use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+use windows::UI::Shell::TaskbarManager;
 
 /// The name of the start-up entry.
 const NAME: &str = "EveBrain";
-/// Who the notices come from. The setup registers it (bo-cai/bo-cai.nsi).
-const SENDER: &HSTRING = windows::core::h!("EveOne.EveBrain");
 /// The address Windows opens when a notice is pressed: `evebrain:/inbox`.
 pub const SCHEME: &str = "evebrain:";
 
@@ -147,12 +147,12 @@ pub fn show_notice(notice: &Notice, words: &Words) -> windows::core::Result<()> 
     if !notice.tag.is_empty() {
         toast.SetTag(&HSTRING::from(notice.tag))?;
     }
-    ToastNotificationManager::CreateToastNotifierWithId(SENDER)?.Show(&toast)
+    ToastNotificationManager::CreateToastNotifierWithId(APP_ID)?.Show(&toast)
 }
 
 /// Take Eve's notices out of the notification centre: it locks, they must not be read there.
 pub fn clear_notices() {
-    let _ = ToastNotificationManager::History().and_then(|history| history.ClearWithId(SENDER));
+    let _ = ToastNotificationManager::History().and_then(|history| history.ClearWithId(APP_ID));
 }
 
 fn open(what: &HSTRING) {
@@ -171,6 +171,23 @@ pub fn open_address(address: &tauri::Url) {
     if matches!(address.scheme(), "http" | "https" | "mailto") {
         open(&HSTRING::from(address.as_str()));
     }
+}
+
+/// Before the first window: the taskbar takes the window and the shortcuts for one program.
+pub fn be_eve() {
+    let _ = unsafe { SetCurrentProcessExplicitAppUserModelID(APP_ID) };
+}
+
+/// Let Windows ask the user whether Eve may stay on the taskbar. Only Windows 11 since 2026 has
+/// this question; it wants to be asked on the window's own thread, with the window in front. It
+/// says nothing when Eve is there already. Whatever the answer is, nobody asks again.
+pub fn ask_for_taskbar() {
+    let _ = TaskbarManager::GetDefault().and_then(|bar| {
+        if bar.IsSupported()? && bar.IsPinningAllowed()? {
+            bar.RequestPinCurrentAppAsync()?;
+        }
+        Ok(())
+    });
 }
 
 /// Not the one of whoever started this program.
