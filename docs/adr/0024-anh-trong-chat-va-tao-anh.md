@@ -77,6 +77,6 @@ không ghi nội dung (K3).
 - Ảnh gửi đi rời khỏi máy chủ tới nhà cung cấp của Model đã chọn (như chữ của câu hỏi); mắt
   mượn gửi ảnh sang một thẻ khác người dùng đã kết nối (thẻ CHÍNH, ChatGPT hoặc Claude Code).
 - Ảnh cũ hơn 30 ngày biến mất khỏi cuộc trò chuyện và khỏi các bản sao lưu sau đó.
-- Tạo ảnh phụ thuộc gói ChatGPT của người dùng và đường không chính thức của ChatGPT; hỏng thì
+- Tạo ảnh phụ thuộc gói ChatGPT của người dùng và đường chưa chính thức của ChatGPT; hỏng thì
   chỉ tính năng tạo ảnh ngừng, chat vẫn chạy.
 - Siêu dữ liệu nguồn gốc C2PA trong ảnh ChatGPT tạo được giữ nguyên (không phải dữ liệu cá nhân).

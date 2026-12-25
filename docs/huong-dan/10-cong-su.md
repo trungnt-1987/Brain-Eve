@@ -15,6 +15,9 @@ bên > Công việc & học tập > **Trợ lý**.
 | Cột phải, quy trình | **Tiến độ** lần chạy đang xem, **Các bước**, **Sửa**, **Xuất**, **Hội thoại**, **Lịch sử chạy** (bấm một lần chạy để xem đầu vào, kết quả từng bước và công cụ đã gọi) |
 | Cột phải, Eve Core | **Model của Eve Core** (chọn Model trong ô chat của Core cũng đổi mục này), hội thoại |
 
+Trên điện thoại, trang mở ra danh sách đầy đủ: hai tab, ô tìm, bộ lọc, từng dòng, cuối trang là **Tạo trợ lý** cùng
+**Nhập (.zip)**. Chạm một dòng để vào chat; mũi tên trái quay về danh sách.
+
 ## Việc hay làm
 
 | Việc | Cách làm |

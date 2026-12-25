@@ -9,7 +9,7 @@ written to disk or logged. Services sometimes "hear" stock phrases in silence (a
 sign-off, subtitle credits): a short answer that is only such a phrase is dropped, so silence
 gives an empty box instead of a stray sentence.
 
-The ChatGPT step uses the same ``backend-api`` the ChatGPT apps use, as ma_nguon-mau does: **not
+The ChatGPT step uses the same ``backend-api`` the ChatGPT apps use, as ma_nguon-mau does: **not yet
 an official API**, it may change or close at any time. Written for Eve, no code copied.
 """
 

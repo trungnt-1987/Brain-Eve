@@ -1,10 +1,10 @@
 # Kênh Zalo cá nhân (EVE-051, M12a)
 
-> **Cảnh báo:** API Zalo hiện Eve đang sử dụng hiện tại là không
+> **Cảnh báo:** API Zalo hiện Eve đang sử dụng hiện tại là chưa
 > chính thức: Tuyệt đối không sử dụng với mục đích Spam hoặc vi phạm chính sách, điều khoản zalo
 > không cho phép.
 >
-> **Rủi ro (R02):** thư viện **không chính thức** `zca-js`; Zalo có thể khoá tài khoản dùng nó.
+> **Rủi ro (R02):** thư viện **chưa chính thức** `zca-js`; Zalo có thể khoá tài khoản dùng nó.
 > **Chỉ dùng tài khoản Zalo phụ.** Các biện pháp kiểm soát bên dưới đã được chủ sở hữu duyệt (câu N5).
 
 ## Nhiều tài khoản và công cụ Zalo (M12a, 03/12/2026)

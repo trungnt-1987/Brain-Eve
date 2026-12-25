@@ -40,6 +40,11 @@ theo dòng dữ liệu của cuộc trò chuyện, không theo điều Model nó
 | Việc lặp, quy trình | Mọi dự án |
 | Chatbot trả lời khách, nơi gọi không xác định được | Không dự án nào |
 
+"Mọi dự án" không gồm dự án trong Thùng rác (từ v0.1.31): ghi chú của dự án đó chỉ hội thoại nằm
+trong chính nó còn đọc được, khôi phục dự án thì đọc lại được như cũ. Phần không nằm trong thư mục
+của dự án vẫn đọc được từ ngoài dự án: các nhật ký nêu ở dưới (hội thoại theo ngày, lần chạy của trợ lý, việc lặp),
+tên cùng kết quả việc Team đã làm cho dự án.
+
 Phần bị ẩn trả lời đúng câu của ghi chú hoặc tệp không tồn tại. Nơi gọi bị giới hạn cũng không đọc
 được các nhật ký Eve tự ghi vì chúng chép việc của mọi dự án: `memory/conversations/`,
 `memory/agents/<trợ lý>/runs/`, `loops/log/`. `eve_improve` không sửa các nhật ký này ở bất cứ đâu.

@@ -126,7 +126,7 @@ class MemberStore:
 
     @staticmethod
     def _name(value: str) -> str:
-        name = clean(value)[:120].strip()
+        name = clean(value, 120)
         if not name:
             raise InvalidMemberError("a name is needed", field="name")
         return name
@@ -166,7 +166,7 @@ class MemberStore:
         contact = self._contact(email, zalo)
         now = self._clock()
         row = MeetingMember(
-            id=uuid.uuid4().hex, name=self._name(name), role=clean(role)[:120].strip(),
+            id=uuid.uuid4().hex, name=self._name(name), role=clean(role, 120),
             contact_enc=contact, created_at=now, updated_at=now,
         )  # fmt: skip
         with self._db.session() as session:
@@ -201,7 +201,7 @@ class MemberStore:
             if name is not None:
                 row.name = self._name(name)
             if role is not None:
-                row.role = clean(role)[:120].strip()
+                row.role = clean(role, 120)
             if email is not None or set_zalo:
                 old = self._view(row, [])
                 row.contact_enc = self._contact(

@@ -350,7 +350,7 @@ class MeetingService:
 
     @staticmethod
     def _title(value: str) -> str:
-        title = clean(value)[:200].strip()
+        title = clean(value, 200)
         if not title:
             raise InvalidMeetingError("a title is needed", field="title")
         return title

@@ -389,7 +389,9 @@ def cmd_channel(args: argparse.Namespace) -> int:
                 name, args.action == "enable", actor="cli", accept_risk=args.accept_risk
             )
             if view.id == "zalo_personal" and view.enabled:
-                print("WARNING: unofficial Zalo API. Use a secondary account; it can be locked.")
+                print(
+                    "WARNING: not yet official Zalo API. Use a secondary account; it can be locked."
+                )
             print(f"{view.id}: {'on' if view.enabled else 'off'}")
         elif args.action == "pair":
             code = channels.start_pairing(name, actor="cli")

@@ -32,7 +32,7 @@ vận hành máy chủ và từng kênh nằm ở các thư mục khác (xem cu�
 | Đóng hộp thoại, menu | `Esc`, hoặc bấm ra ngoài hộp |
 | Khoá màn hình ngay | Nút ổ khoá trên thanh trên cùng; mở lại bằng mật khẩu hoặc mã PIN |
 | Đổi sáng/tối, ngôn ngữ | Nút mặt trăng và nút `VI`/`EN` ở chân thanh bên |
-| Trên điện thoại | Thanh dưới có 5 ô, từ trái sang phải: Thêm, Dự án, Nhiệm vụ, Trò chuyện, Tổng quan; **Thêm** mở menu có mọi màn hình còn lại, nút sáng hoặc tối, ngôn ngữ, **Khoá** và **Cài đặt hệ thống**. Thanh trên có tên màn hình (chạm dòng nhỏ bên dưới để đổi Bộ não), tìm kiếm, dấu cộng, chuông (hai thẻ Thông báo và Phê duyệt) và dấu ba chấm **⋯** chứa các thao tác ít dùng cùng dòng **Giải thích trang này**. Dấu ba chấm ở cuối mỗi dòng mở thao tác của dòng đó; cuộc chat và tin nhắn có thể chạm giữ. Nhiệm vụ hiện các danh sách trước, chạm một ô để mở danh sách đó |
+| Trên điện thoại | Thanh dưới có 5 ô, từ trái sang phải: Thêm, Dự án, Nhiệm vụ, Trò chuyện, Tổng quan; **Thêm** mở menu có mọi màn hình còn lại, nút sáng hoặc tối, ngôn ngữ, **Khoá** và **Cài đặt hệ thống**. Thanh trên có tên màn hình (chạm dòng nhỏ bên dưới để đổi Bộ não), tìm kiếm, dấu cộng, nút **Phê duyệt** (hình khiên), chuông, dấu ba chấm **⋯** chứa các thao tác ít dùng cùng dòng **Giải thích trang này**. Dấu ba chấm ở cuối mỗi dòng mở thao tác của dòng đó; cuộc chat và tin nhắn có thể chạm giữ. Nhiệm vụ hiện các danh sách trước, chạm một ô để mở danh sách đó |
 | Thao tác cần xác minh | Lưu token, xoá dữ liệu quan trọng, xuất toàn bộ bộ não... hỏi mật khẩu hoặc mã PIN, có khi thêm mã xác thực 6 số (TOTP) |
 
 ## Tài liệu liên quan

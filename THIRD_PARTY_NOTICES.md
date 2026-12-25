@@ -91,7 +91,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
   image build time; nothing of it is in this repository. Its copyright file is
   in the image at `/usr/share/doc/fonts-liberation/copyright`.
 - Not copied into the repository, installed from npm at image build time:
-  the Zalo personal sidecar depends on `zca-js` 2.3.0 (MIT, unofficial Zalo
+  the Zalo personal sidecar depends on `zca-js` 2.3.0 (MIT, not yet official Zalo
   client) and its dependencies (MIT, ISC, BSD-3-Clause, MIT AND Zlib,
   WTFPL OR MIT). CI checks their licenses; the sidecar image keeps each
   package's own license file under `node_modules/`.
@@ -135,7 +135,7 @@ details of any reused code are recorded in `REUSED-CODE.md`.
 - ChatGPT sign-in (M12 D2-11): Eve One uses the public OAuth client id of
   OpenAI's Codex CLI and OpenAI's device-code endpoints, the way the reference
   project (#1) does. Only these identifiers and the published protocol are used;
-  no code is copied. The Models page states that this way in is unofficial.
+  no code is copied. The Models page states that this way in is not yet official.
 - BSD-3-Clause (#4): binary redistribution must reproduce the copyright
   notice, the conditions and the disclaimer, so the full text ships with the
   built web assets. The highlight.js name is not used to endorse Eve One.

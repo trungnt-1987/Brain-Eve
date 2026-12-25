@@ -1,6 +1,6 @@
 # 14. Chatbot trả lời khách (Telegram, Zalo cá nhân, Messenger, Instagram và Threads)
 
-Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, học viên) bằng giọng của một Trợ lý, trên Telegram, Zalo cá nhân và Messenger (Page Facebook). Phiên bản áp dụng: v0.1.30. Từ khoá: Chatbot, bot trả lời khách, Hội thoại, Bot, Kênh, Thống kê, Giờ trực, Bot bí, Chờ cho phép, tiếp quản, A.I. soạn tôi duyệt, Bộ phán xử, Được ghi, Toàn quyền, chatbot/<tên-bot>.
+Chatbot là bot trả lời người ngoài (khách hàng, nhóm đại lý, học viên) bằng giọng của một Trợ lý, trên Telegram, Zalo cá nhân và Messenger (Page Facebook). Phiên bản áp dụng: v0.1.31. Từ khoá: Chatbot, bot trả lời khách, Hội thoại, Bot, Kênh, Thống kê, Giờ trực, Bot bí, Chờ cho phép, tiếp quản, A.I. soạn tôi duyệt, Bộ phán xử, Được ghi, Toàn quyền, chatbot/<tên-bot>.
 
 QUAN TRỌNG: Chatbot (bot trả lời khách) hỗ trợ Telegram, Zalo cá nhân và Messenger (từ v0.1.0); từ v0.1.3 thêm bình luận dưới bài viết Facebook, tin nhắn và bình luận Instagram, bình luận Threads (tệp 24). Zalo OA, Zalo Bot và WhatsApp trong Eve chỉ là kênh để chủ sở hữu trò chuyện với Eve (tệp 15), chưa là kênh chatbot cho khách. Kênh Messenger cho khách mới có từ v0.1.0 và chưa được thử với một Page thật: khi người dùng hỏi, nói rõ điều này.
 
@@ -46,7 +46,7 @@ Thẻ Kênh (từ v0.1.6): mỗi tài khoản là một dòng có logo kênh và
 
 ### Chatbot có an toàn không, cần lưu ý gì khi dùng cho khách?
 Từ khoá: an toàn chatbot, người ngoài lừa bot, Zalo cá nhân rủi ro, tài khoản phụ, báo khách là bot, dữ liệu khách mã hoá, xoá dữ liệu khách.
-Bot trả lời người ngoài thay mặt tài khoản của bạn, người ngoài có thể cố lừa bot; vì vậy bot không đọc ghi chú khác, không tự gửi ra ngoài, mọi việc ngoài phạm vi phải qua Phê duyệt, lời nhắn trong chat không bao giờ duyệt thay chủ. Tin nhắn, hồ sơ khách, ghi chú được mã hoá trong cơ sở dữ liệu của bộ não. Xoá bot thì hội thoại vẫn còn (chỉ ghi lại); xoá kênh là xoá mọi hội thoại và hồ sơ khách của kênh đó. Zalo cá nhân dùng API không chính thức: nên dùng tài khoản phụ, không spam và báo cho khách biết đang nói chuyện với bot. Một chat nhận quá 60 câu trả lời của bot trong một giờ thì bot tạm dừng ở chat đó. Cần tuân thủ quy định bảo vệ dữ liệu cá nhân nơi bạn hoạt động.
+Bot trả lời người ngoài thay mặt tài khoản của bạn, người ngoài có thể cố lừa bot; vì vậy bot không đọc ghi chú khác, không tự gửi ra ngoài, mọi việc ngoài phạm vi phải qua Phê duyệt, lời nhắn trong chat không bao giờ duyệt thay chủ. Tin nhắn, hồ sơ khách, ghi chú được mã hoá trong cơ sở dữ liệu của bộ não. Xoá bot thì hội thoại vẫn còn (chỉ ghi lại); xoá kênh là xoá mọi hội thoại và hồ sơ khách của kênh đó. Zalo cá nhân dùng API chưa chính thức: nên dùng tài khoản phụ, không spam và báo cho khách biết đang nói chuyện với bot. Một chat nhận quá 60 câu trả lời của bot trong một giờ thì bot tạm dừng ở chat đó. Cần tuân thủ quy định bảo vệ dữ liệu cá nhân nơi bạn hoạt động.
 
 ### Chatbot dùng Model nào và chi phí ra sao?
 Từ khoá: Model chatbot, chi phí chatbot, nhiều khách cùng lúc, hạn mức, Model nền cho bot.

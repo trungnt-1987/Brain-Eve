@@ -63,7 +63,7 @@ công cụ kiểu hàm; Codex không chạy được thì trả lời chỉ bằ
   là cấu hình khoá chặt, thư mục làm việc rỗng, môi trường tối thiểu và việc công cụ chỉ đến từ
   Hub. Codex vẫn đọc được tệp mà người dùng `eve` đọc được nếu Model tự tìm cách (không có công cụ
   shell hay đọc tệp được bật); ghi nhận ở sổ rủi ro.
-- Cách đăng nhập gói ChatGPT là không chính thức (M12); OpenAI có thể đổi giao thức. Phiên bản
+- Cách đăng nhập gói ChatGPT là chưa chính thức (M12); OpenAI có thể đổi giao thức. Phiên bản
   Codex được ghim nên đổi giao thức chỉ ảnh hưởng khi chủ dự án nâng bản ghim.
 - Khác mẫu: mẫu đưa cả refresh token cho Codex và tắt hộp cát trong Docker; Eve giữ refresh token
   và giữ hộp cát chỉ đọc cùng danh sách tắt tính năng.

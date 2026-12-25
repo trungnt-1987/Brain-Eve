@@ -118,7 +118,7 @@ cookie phiên Eve nên chỉ đổi mã lấy token và giữ trong bộ nhớ; 
 
 Cần: Meta App (loại Business) có sản phẩm **WhatsApp** và một số điện thoại WhatsApp Business
 (số thử nghiệm Meta cấp cũng được). Eve dùng API chính thức, không dùng thư viện WhatsApp Web
-không chính thức.
+chưa chính thức.
 
 1. Tạo verify token ngẫu nhiên: `openssl rand -hex 24` →
    `eve secret set channel.whatsapp.verify_token`
@@ -137,7 +137,7 @@ trong 24 giờ sau tin cuối của chủ tài khoản, nên câu trả lời qu
 
 ## 5. Zalo cá nhân (EVE-051, việc của chủ sở hữu: EVE-070)
 
-Dùng API không chính thức, tắt cho tới khi chủ bật. Từ v0.1.0 không cần cài gì (giống bản mẫu):
+Dùng API chưa chính thức, tắt cho tới khi chủ bật. Từ v0.1.0 không cần cài gì (giống bản mẫu):
 bật kênh, rồi đăng nhập bằng mã QR (hiện ngay sau khi bật) trên giao diện web với tài khoản
 Zalo phụ. Chi tiết: [zalo-ca-nhan.md](zalo-ca-nhan.md).
 

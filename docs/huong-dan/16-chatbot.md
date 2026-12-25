@@ -195,7 +195,7 @@ liệu khách, **Quên hết** và xoá bot cập nhật hai tệp này ngay.
 - Tin nhắn, hồ sơ khách, ghi chú, câu A.I. soạn và câu "Bot bí" được mã hoá trong cơ sở dữ liệu
   của bộ não. Xoá bot thì hội thoại vẫn ở Hội thoại (chỉ ghi lại), thư mục tài liệu giữ lại. Xoá
   kênh là xoá mọi hội thoại và hồ sơ khách của kênh đó.
-- Zalo cá nhân dùng API không chính thức: nên dùng tài khoản phụ, báo cho khách biết đang nói
+- Zalo cá nhân dùng API chưa chính thức: nên dùng tài khoản phụ, báo cho khách biết đang nói
   chuyện với bot.
 - Một cuộc chat nhận quá 60 câu trả lời của bot trong một giờ thì bot tạm dừng ở chat đó (chặn hai
   bot tự trả lời nhau mãi).

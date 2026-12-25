@@ -18,7 +18,8 @@ việc & học tập > **Team**.
 | Tab **Lên tiếng** | **Độ hăng hái** của từng trợ lý (Ít nói, Vừa, Hăng hái) với ngưỡng hiện tại; danh sách **Quyết định gần đây** (ai, lên tiếng hay im, vì sao, điểm/ngưỡng, emoji đã thả), lọc theo trợ lý; nút **Lẽ ra nên nói** / **Lẽ ra nên im** |
 | Tab **Mục tiêu** | **Mục tiêu phòng ban** của team (mặc định tắt): trạng thái, phiên bản, lần xem gần nhất; nút **Bật**, **Tạm dừng**, **Tắt**, **Thu hồi**; biểu mẫu mục tiêu, nguồn được giao, cách đo, phạm vi, chu kỳ, giới hạn và mức tự quyết; danh sách **Cơ hội đã thấy** và **Lần theo dõi gần đây** |
 
-Trên điện thoại, danh sách team và một team hiện lần lượt; nút mũi tên trái quay về danh sách.
+Trên điện thoại, danh sách team và một team hiện lần lượt; nút mũi tên trái quay về danh sách. Các tab chia
+thành hai trang: ba mũi tên ở mép phải báo còn tab phía sau, vuốt sang trái hoặc chạm mũi tên để xem.
 
 ## Việc hay làm
 

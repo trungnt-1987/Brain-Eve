@@ -17,7 +17,7 @@ import type { SessionInfo } from '../api';
 import { useIdleLock } from '../auth/useIdleLock';
 import '../auth/auth.css';
 import { AccountNudges } from '../features/welcome/AccountNudges';
-import { useApprovalsCount } from '../features/approvals/ApprovalsButton';
+import '../features/approvals/ApprovalsButton';
 import { pagePath, sourcePath } from '../features/notify/api';
 import { BellMenu } from '../features/notify/BellMenu';
 import { NoticeToasts, useNoticeToasts } from '../features/notify/NoticeToasts';
@@ -239,7 +239,6 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   }, [refresh, navigate, brain.id]);
 
   const screen = screenForPath(location.pathname);
-  const approvals = useApprovalsCount(liveVersion, screen?.id ?? null);
   const title = screen ? t(`nav.${screen.id}`) : t('app.name');
 
   // Where the browser's Back starts from (a phone closes the open sheet first).
@@ -335,14 +334,12 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   const ScreenIcon = screen?.icon;
 
   const help = screen && i18nHas(`sub.${screen.id}`) ? t(`sub.${screen.id}`) : undefined;
+  // "Phê duyệt" next to the bell (shared approval queue, Đợt 3 3A), on a phone too (v0.1.31).
   const bell = (
-    <BellMenu
-      unread={unread}
-      liveVersion={liveVersion}
-      onChanged={refresh}
-      current={screen?.id === 'notifications'}
-      approvals={phone ? approvals : null}
-    />
+    <>
+      <HeaderSlot name="approvals" liveVersion={liveVersion} screenId={screen?.id ?? null} />
+      <BellMenu unread={unread} liveVersion={liveVersion} onChanged={refresh} current={screen?.id === 'notifications'} />
+    </>
   );
 
   const shell = (bar: ReactNode, full: boolean) => (
@@ -395,8 +392,6 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
           <header className="topbar">
             <BrainPicker />
             <div className="topbar-actions">
-              {/* "Phê duyệt" next to the bell (shared approval queue, Đợt 3 3A). */}
-              <HeaderSlot name="approvals" liveVersion={liveVersion} screenId={screen?.id ?? null} />
               {bell}
               {/* Light/dark beside the lock as well as in the sidebar foot (owner, M12 03/12). */}
               <button

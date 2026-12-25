@@ -1,7 +1,7 @@
 # Zalo personal sidecar (EVE-051)
 
 Node.js 26 process that logs in to any number of **secondary** Zalo personal accounts with the
-unofficial `zca-js` client. One of them (the *chat* account) bridges private text messages to Eve's
+not yet official `zca-js` client. One of them (the *chat* account) bridges private text messages to Eve's
 Zalo channel; every logged-in account also serves Eve's Zalo tools (M12a). Disabled by default; the account can
 be locked by Zalo (risk R02). Operator guide (Vietnamese): `docs/channels/zalo-ca-nhan.md`.
 

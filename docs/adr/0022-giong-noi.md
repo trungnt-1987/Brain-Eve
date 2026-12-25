@@ -9,7 +9,7 @@
 ## Bối cảnh
 
 Chủ dự án muốn nói thay vì gõ trong ô chat và nghe Eve đọc câu trả lời, nhưng **giọng phải khác
-hẳn mẫu**: mẫu đọc bằng Edge TTS (dịch vụ không chính thức của Microsoft) hoặc OpenAI TTS. Bảng 2
+hẳn mẫu**: mẫu đọc bằng Edge TTS (dịch vụ chưa chính thức của Microsoft) hoặc OpenAI TTS. Bảng 2
 (V2) bỏ cả hai. Bảng 3 (V1): trước mắt ưu tiên miễn phí, chọn FPT.AI (gói miễn phí 100.000 ký tự
 mỗi tháng, gói trả trước không thời hạn) và Piper (chạy ngay trong máy chủ). Nói thành chữ (G6) dùng
 thứ tự ChatGPT đăng nhập, khoá OpenAI, khoá Groq, khoá Gemini; ghi âm tối đa 5 phút; có công tắc
@@ -18,7 +18,7 @@ thứ tự ChatGPT đăng nhập, khoá OpenAI, khoá Groq, khoá Gemini; ghi â
 ## Quyết định
 
 1. **Nói thành chữ** chỉ dùng tài khoản đã kết nối ở Models AI, theo thứ tự cố định ChatGPT
-   (đăng nhập, cùng `backend-api` như ứng dụng ChatGPT và mẫu, không chính thức) → OpenAI
+   (đăng nhập, cùng `backend-api` như ứng dụng ChatGPT và mẫu, chưa chính thức) → OpenAI
    (`gpt-4o-mini-transcribe`) → Groq (`whisper-large-v3-turbo`) → Gemini (`generateContent` kèm
    âm thanh). Chủ tắt được từng dịch vụ. Tài khoản đang nghỉ (hết lượt) bị bỏ qua. Dịch vụ đầu tiên
    trả lời được dùng; bản ghi âm chỉ gửi tới dịch vụ đó.
@@ -55,6 +55,6 @@ thứ tự ChatGPT đăng nhập, khoá OpenAI, khoá Groq, khoá Gemini; ghi â
 - Image máy chủ lớn thêm khoảng 250 MB (Piper, onnxruntime, numpy và giọng 63 MB), như nhau trên
   VM và VPS.
 - Máy chủ thử nghiệm qua `http://` (VM) không dùng được micro; đọc to vẫn chạy.
-- Nói thành chữ qua ChatGPT phụ thuộc `backend-api` không chính thức; hỏng thì Eve chuyển sang khoá
+- Nói thành chữ qua ChatGPT phụ thuộc `backend-api` chưa chính thức; hỏng thì Eve chuyển sang khoá
   OpenAI, Groq hoặc Gemini nếu có.
 - Văn bản gửi tới FPT.AI rời khỏi máy chủ; chủ chọn FPT.AI là đồng ý điều đó (ghi rõ trong Cài đặt).

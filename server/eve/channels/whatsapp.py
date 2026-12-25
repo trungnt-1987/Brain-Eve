@@ -3,8 +3,8 @@
 """WhatsApp (official WhatsApp Business Cloud API, Meta) adapter (M12 D2-19).
 
 The owner asked for WhatsApp "as ma_nguon-mau does": the reference project talks to the official
-Cloud API, and so does this adapter (no unofficial WhatsApp Web library). Written for Eve, no
-code copied.
+Cloud API, and so does this adapter (no WhatsApp Web library that is not yet official). Written
+for Eve, no code copied.
 
 * Meta POSTs every message to the webhook; nothing is polled.
 * ``GET`` verification as Messenger: ``hub.mode=subscribe``, ``hub.verify_token`` and

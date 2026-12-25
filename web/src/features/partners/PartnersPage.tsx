@@ -5,7 +5,8 @@
 // filter, unread counts, pin and mute. Middle: the chat with the one picked, which is the main
 // chat screen limited to that Trợ lý. Right: its settings and chats, or a workflow's progress
 // and run history. Which one is open lives in the address (?p=agent:<slug>), so a link from the
-// "/" menu or a notice opens it.
+// "/" menu or a notice opens it. On a phone the page without one is the list itself (v0.1.31), and a
+// chat goes back to it.
 import { confirm } from '../../ui/confirm';
 import {
   Bell,
@@ -26,7 +27,7 @@ import {
   Upload,
   Workflow as WorkflowIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
@@ -128,8 +129,11 @@ export function agentModel(persona: string, agents: AgentSummary[]): { provider:
 
 export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   const { t } = useTranslation();
+  const phone = usePhone();
   const [params, setParams] = useSearchParams();
   const raw = params.get('p') ?? 'core';
+  /** A phone shows one thing at a time: the list, until something in it is picked. */
+  const listOnly = phone && !params.has('p');
   const persona = PERSONA.test(raw) ? raw : 'core';
   const [tab, setTab] = useState<Tab>(persona.startsWith('workflow:') || params.get('tab') === 'workflows' ? 'workflows' : 'agents');
   const [data, setData] = useState<AgentsList | null>(null);
@@ -137,15 +141,21 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   const [error, setError] = useState<string | null>(null);
   /** The right column shows a form for a new assistant or workflow. */
   const [creating, setCreating] = useState<'agent' | 'workflow' | null>(null);
-  /** Counts presses of "new": the form is in the right column, closed on a phone. */
+  /** Counts presses of "new" while the form is up: it is in the right column, closed on a phone. */
   const [formRequest, setFormRequest] = useState(0);
   const undo = useUndo();
+  // Kept here, so that a phone finds the list as it was left when it comes back from a chat.
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('');
+  const scrolledRef = useRef(0);
 
   const reload = useCallback(async () => {
     try {
       const [agents, flows] = await Promise.all([listAgents(), listWorkflows()]);
       setData(agents);
       setWorkflows(flows);
+      // A tag or group that is gone filters nothing, also not once it exists again.
+      setFilter((now) => (now === '-' || agents.tags.some((x) => x.name === now) || flows.some((w) => w.group === now) ? now : ''));
       setError(null);
     } catch (err) {
       setError(t('partners.loadFailed', { message: err instanceof Error ? err.message : String(err) }));
@@ -153,12 +163,10 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
   }, [t]);
 
   // Opening a Trợ lý reads its chats: its unread count goes, in every tab (sample); then the
-  // list is read (also on the first visit).
+  // list is read (also on the first visit). The list alone opens nobody's chats.
   useEffect(() => {
-    void openedPersona(persona)
-      .catch(() => undefined)
-      .then(() => reload());
-  }, [persona, reload]);
+    void (listOnly ? Promise.resolve() : openedPersona(persona).catch(() => undefined)).then(() => reload());
+  }, [listOnly, persona, reload]);
 
   const select = useCallback(
     (key: string) => {
@@ -203,6 +211,58 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
         }
       : undefined;
 
+  const sideTitle = creating ? t(creating === 'agent' ? 'partners.newAgent' : 'partners.newWorkflow') : name;
+  const list = (
+    <PartnerList
+      page={listOnly}
+      look={{ query, setQuery, filter, setFilter, scrolledRef }}
+      tab={tab}
+      onTab={setTab}
+      data={data}
+      workflows={workflows}
+      persona={creating || listOnly ? null : persona}
+      error={error}
+      onSelect={select}
+      onCreate={(kind) => {
+        setCreating(kind);
+        setFormRequest((n) => n + 1);
+      }}
+      onChanged={reload}
+      onToast={(text) => undo.push({ text })}
+      onError={setError}
+    />
+  );
+  const side = (
+    <PartnerSide
+      persona={persona}
+      creating={creating}
+      agents={agents}
+      workflows={workflows ?? []}
+      core={data?.core ?? null}
+      onCreated={(key) => {
+        setCreating(null);
+        void reload().then(() => select(key));
+      }}
+      onCancelCreate={() => setCreating(null)}
+      onChanged={reload}
+      onToast={(text, back) => undo.push({ text, undo: back })}
+    />
+  );
+
+  if (listOnly) {
+    return (
+      <>
+        {list}
+        {creating && (
+          <Sheet title={sideTitle} tall className="cx-sheet" onClose={() => setCreating(null)}>
+            {side}
+          </Sheet>
+        )}
+        <UndoToasts undo={undo} />
+      </>
+    );
+  }
+
   return (
     <>
       <ChatPage
@@ -212,56 +272,44 @@ export function PartnersPage({ session }: { session?: SessionInfo } = {}) {
         look={look}
         welcome={<p>{welcome}</p>}
         onActivity={() => void reload()}
-        sideRequest={formRequest}
+        sideRequest={creating ? formRequest : 0}
         phone={{
           title: name,
           sub: t(persona.startsWith('workflow:') ? 'partners.phone.flow' : 'partners.title'),
           listTitle: t('partners.title'),
-          sideTitle: creating ? t(creating === 'agent' ? 'partners.newAgent' : 'partners.newWorkflow') : name,
+          back: {
+            label: t('partners.phone.back'),
+            onClick: () => {
+              setCreating(null);
+              setParams({});
+            },
+          },
+          sideTitle,
           settings: persona.startsWith('workflow:') ? undefined : t('partners.phone.settings'),
           onSideClose: () => setCreating(null),
         }}
-        list={
-          <PartnerList
-            tab={tab}
-            onTab={setTab}
-            data={data}
-            workflows={workflows}
-            persona={creating ? null : persona}
-            error={error}
-            onSelect={select}
-            onCreate={(kind) => {
-              setCreating(kind);
-              setFormRequest((n) => n + 1);
-            }}
-            onChanged={reload}
-            onToast={(text) => undo.push({ text })}
-            onError={setError}
-          />
-        }
-        side={
-          <PartnerSide
-            persona={persona}
-            creating={creating}
-            agents={agents}
-            workflows={workflows ?? []}
-            core={data?.core ?? null}
-            onCreated={(key) => {
-              setCreating(null);
-              void reload().then(() => select(key));
-            }}
-            onCancelCreate={() => setCreating(null)}
-            onChanged={reload}
-            onToast={(text, back) => undo.push({ text, undo: back })}
-          />
-        }
+        list={list}
+        side={side}
       />
       <UndoToasts undo={undo} />
     </>
   );
 }
 
+/** What the person looks for in the list, and how far down they are. */
+interface Look {
+  query: string;
+  setQuery: (query: string) => void;
+  /** '' all, '-' no tag, else a tag (assistants) or a group (workflows). */
+  filter: string;
+  setFilter: (filter: string) => void;
+  scrolledRef: RefObject<number>;
+}
+
 interface ListProps {
+  /** Phone: the list is the page, with its two buttons at the foot; otherwise it is in a sheet. */
+  page: boolean;
+  look: Look;
   tab: Tab;
   onTab: (tab: Tab) => void;
   data: AgentsList | null;
@@ -275,16 +323,23 @@ interface ListProps {
   onError: (text: string | null) => void;
 }
 
-function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, onCreate, onChanged, onToast, onError }: ListProps) {
+function PartnerList({ page, look, tab, onTab, data, workflows, persona, error, onSelect, onCreate, onChanged, onToast, onError }: ListProps) {
   const { t } = useTranslation();
   const phone = usePhone();
   const view = usePersonaView();
   /** Phone: the sheets of the tag in force and of its new name, and of the times to mute for. */
   const [tagSheet, setTagSheet] = useState<'menu' | 'rename' | null>(null);
   const [muting, setMuting] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  /** '' all, '-' no tag, else a tag (assistants) or a group (workflows). */
-  const [filter, setFilter] = useState('');
+  const { query, setQuery, setFilter, scrolledRef } = look;
+  const groups = useMemo(() => [...new Set((workflows ?? []).map((w) => w.group))].sort(), [workflows]);
+  // The tag or group may be gone meanwhile: its last assistant was changed in its chat.
+  const sorts = tab === 'agents' ? ['-', ...(data?.tags ?? []).map((x) => x.name)] : groups;
+  const filter = sorts.includes(look.filter) ? look.filter : '';
+  const rowsBox = useRef<HTMLDivElement | null>(null);
+  const filled = data !== null;
+  useLayoutEffect(() => {
+    if (page && filled) rowsBox.current?.scrollTo?.({ top: scrolledRef.current });
+  }, [page, filled, scrolledRef]);
   const [menu, setMenu] = useState<string | null>(null);
   // v0.1.22: the open row's "..." button and menu; a press outside them or Esc closes the menu.
   const menuBox = useRef<HTMLLIElement | null>(null);
@@ -317,7 +372,6 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
       })),
     );
   }, [data, filter, q, t]);
-  const groups = useMemo(() => [...new Set((workflows ?? []).map((w) => w.group))].sort(), [workflows]);
   const flowRows = useMemo(() => {
     const list = (workflows ?? []).filter(
       (w) => (!filter || w.group === filter) && (!q || fold(`${w.name} ${w.slug} ${w.description} ${w.group}`).includes(q)),
@@ -637,8 +691,11 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
       />
     );
     const filters = tab === 'agents' ? tags.map((x) => x.name) : groups;
+    const createLabel = t(tab === 'agents' ? 'partners.newAgent' : 'partners.newWorkflow');
+    const create = () => onCreate(tab === 'agents' ? 'agent' : 'workflow');
+    const importFile = () => fileInput.current?.click();
     return (
-      <nav className="pt-ph-list" aria-label={t('partners.title')}>
+      <nav className={`pt-ph-list${page ? ' page' : ''}`} aria-label={t('partners.title')}>
         <PhoneTabs<Tab>
           label={t('partners.title')}
           value={tab}
@@ -651,20 +708,18 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
             { id: 'workflows', label: t('partners.tabs.workflows'), count: workflows?.length },
           ]}
         />
-        {total > 6 && (
-          <label className="ph-find">
-            <Search aria-hidden="true" />
-            <input
-              type="search"
-              value={query}
-              maxLength={120}
-              aria-label={t('partners.search')}
-              placeholder={t('partners.search')}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-        )}
-        {filters.length > 0 && (
+        <label className="ph-find">
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            maxLength={120}
+            aria-label={t('partners.search')}
+            placeholder={t('partners.search')}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        {(filters.length > 0 || (page && tab === 'agents')) && (
           <PhoneChips
             label={tab === 'agents' ? t('partners.allTags') : t('partners.allGroups')}
             value={filter}
@@ -688,45 +743,52 @@ function PartnerList({ tab, onTab, data, workflows, persona, error, onSelect, on
             </p>
           </Said>
         )}
-        <ul className="ph-list">
-          {tab === 'agents' && line(coreRow, <Mascot spec={CORE_MASCOT} size={36} />)}
-          {rows.map((row) =>
-            'agent' in row
-              ? line(
-                  row,
-                  <AgentAvatar
-                    slug={(row.agent as AgentSummary).slug}
-                    avatar={(row.agent as AgentSummary).avatar}
-                    avatarUrl={(row.agent as AgentSummary).avatar_url}
-                    size={36}
-                  />,
-                  row.agent as AgentSummary,
-                )
-              : line(
-                  row,
-                  <span className="pt-flow-tile">
-                    <WorkflowIcon aria-hidden="true" />
-                  </span>,
-                  undefined,
-                  (row as { flow: WorkflowSummary }).flow,
-                ),
+        <div className="pt-ph-rows" ref={rowsBox} onScroll={(e) => (scrolledRef.current = e.currentTarget.scrollTop)}>
+          <ul className="ph-list">
+            {tab === 'agents' && line(coreRow, <Mascot spec={CORE_MASCOT} size={36} />)}
+            {rows.map((row) =>
+              'agent' in row
+                ? line(
+                    row,
+                    <AgentAvatar
+                      slug={(row.agent as AgentSummary).slug}
+                      avatar={(row.agent as AgentSummary).avatar}
+                      avatarUrl={(row.agent as AgentSummary).avatar_url}
+                      size={36}
+                    />,
+                    row.agent as AgentSummary,
+                  )
+                : line(
+                    row,
+                    <span className="pt-flow-tile">
+                      <WorkflowIcon aria-hidden="true" />
+                    </span>,
+                    undefined,
+                    (row as { flow: WorkflowSummary }).flow,
+                  ),
+            )}
+          </ul>
+          {loaded && rows.length === 0 && (total > 0 || tab === 'workflows') && (
+            <p className="ph-empty">{total === 0 ? t('partners.emptyWorkflows') : t('partners.noMatch')}</p>
           )}
-        </ul>
-        {loaded && rows.length === 0 && (total > 0 || tab === 'workflows') && (
-          <p className="ph-empty">{total === 0 ? t('partners.emptyWorkflows') : t('partners.noMatch')}</p>
+        </div>
+        {page ? (
+          <div className="pt-ph-foot">
+            <button type="button" onClick={create}>
+              <Plus aria-hidden="true" />
+              {createLabel}
+            </button>
+            <button type="button" className="secondary" onClick={importFile}>
+              <Upload aria-hidden="true" />
+              {t('partners.import')}
+            </button>
+          </div>
+        ) : (
+          <SheetRows
+            onClose={() => undefined}
+            items={['-', { icon: Plus, label: createLabel, onSelect: create }, { icon: Upload, label: t('partners.import'), onSelect: importFile }]}
+          />
         )}
-        <SheetRows
-          onClose={() => undefined}
-          items={[
-            '-',
-            {
-              icon: Plus,
-              label: t(tab === 'agents' ? 'partners.newAgent' : 'partners.newWorkflow'),
-              onSelect: () => onCreate(tab === 'agents' ? 'agent' : 'workflow'),
-            },
-            { icon: Upload, label: t('partners.import'), onSelect: () => fileInput.current?.click() },
-          ]}
-        />
         {importInput}
         {tagEditor && (
           <Sheet title={t('partners.tags.title', { name: tagging?.name })} className="pt-sheet" onClose={() => setTagging(null)}>

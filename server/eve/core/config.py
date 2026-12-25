@@ -398,9 +398,9 @@ class Settings(BaseSettings):
     zalo_personal_enabled: bool = Field(
         default=True,
         description=(
-            "Zalo personal channel (unofficial API). On since v0.1.0, as in ma_nguon-mau: the "
-            "owner still ticks 'I understand the risk' each time it is switched on. false = off "
-            "for the whole server."
+            "Zalo personal channel (not yet official API). On since v0.1.0, as in ma_nguon-mau: "
+            "the owner still ticks 'I understand the risk' each time it is switched on. "
+            "false = off for the whole server."
         ),
     )
     tunnel_dir: Path | None = Field(

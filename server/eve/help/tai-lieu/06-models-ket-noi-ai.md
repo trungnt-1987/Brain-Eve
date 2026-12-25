@@ -1,6 +1,6 @@
 # 06. Models AI: kết nối bộ não trả lời cho Eve
 
-Trang Cài đặt hệ thống > Models AI (menu "Models AI"; tiếng Anh: AI Models): Eve dùng Model nào để trả lời, cách kết nối từng loại (đăng nhập gói thuê bao, khoá API, Ollama chạy tại máy, cổng tương thích), thứ tự dùng và dự phòng. Phiên bản áp dụng: v0.1.30. Từ khoá: Models, Model, khoá API, API key, Claude Code, ChatGPT, Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Ollama, Thứ tự dùng, MAIN, dự phòng, Effort.
+Trang Cài đặt hệ thống > Models AI (menu "Models AI"; tiếng Anh: AI Models): Eve dùng Model nào để trả lời, cách kết nối từng loại (đăng nhập gói thuê bao, khoá API, Ollama chạy tại máy, cổng tương thích), thứ tự dùng và dự phòng. Phiên bản áp dụng: v0.1.31. Từ khoá: Models, Model, khoá API, API key, Claude Code, ChatGPT, Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Ollama, Thứ tự dùng, MAIN, dự phòng, Effort.
 
 Lưu ý quan trọng khi tư vấn: Eve không tự có "trí tuệ", Eve cần ít nhất một Model đã kết nối. Người dùng thường đã có sẵn một gói thuê bao hoặc khoá API; hãy tôn trọng Model họ đang dùng, chỉ gợi ý chứ không chỉ định.
 
@@ -42,7 +42,7 @@ Eve gọi công cụ của Eve cho Claude Code qua một MCP nội bộ, theo m�
 
 ### Kết nối ChatGPT thế nào, có lưu ý gì?
 Từ khoá: ChatGPT, đăng nhập ChatGPT, Codex, mã thiết bị, gói Free, tạo ảnh, ChatGPT Plus.
-Vào Models AI > thẻ ChatGPT và đăng nhập (bằng mã thiết bị hoặc trình duyệt). Từ v0.0.3, câu trả lời của thẻ này chạy qua chương trình Codex của OpenAI có sẵn trong Eve, nên Eve dùng được công cụ, ghi nhớ dự án, Trợ lý và Team. Codex chỉ đóng vai bộ não: không tự chạy lệnh hay sửa tệp trên máy chủ. Đây là cách đăng nhập không chính thức, tuỳ chính sách của OpenAI có thể thay đổi. Tài khoản gói Free có thể bị từ chối khi tạo ảnh; tạo ảnh và Nói thành chữ dùng tài khoản ChatGPT này.
+Vào Models AI > thẻ ChatGPT và đăng nhập (bằng mã thiết bị hoặc trình duyệt). Từ v0.0.3, câu trả lời của thẻ này chạy qua chương trình Codex của OpenAI có sẵn trong Eve, nên Eve dùng được công cụ, ghi nhớ dự án, Trợ lý và Team. Codex chỉ đóng vai bộ não: không tự chạy lệnh hay sửa tệp trên máy chủ. Đây là cách đăng nhập chưa chính thức, tuỳ chính sách của OpenAI có thể thay đổi. Tài khoản gói Free có thể bị từ chối khi tạo ảnh; tạo ảnh và Nói thành chữ dùng tài khoản ChatGPT này.
 
 ### Dùng khoá API (Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter) thì làm thế nào?
 Từ khoá: khoá API, API key, dán khoá, Lưu khoá, trả theo lượng dùng, nhà cung cấp lấy khoá.
@@ -69,7 +69,7 @@ Chatbot chỉ gợi ý, không chỉ định; người dùng đã có gói hoặ
 ### Bảng so sánh nhanh các cách kết nối Model
 Từ khoá: bảng so sánh Model, ưu nhược điểm Model, chi phí Model, so sánh Claude ChatGPT Ollama.
 Claude Code (gói Claude): chi phí cố định theo gói, hạn mức theo gói, đăng nhập 2 bước, có công cụ qua MCP; ràng buộc điều khoản thuê bao cá nhân.
-ChatGPT (gói ChatGPT): chi phí theo gói, dùng được tạo ảnh và giọng nói, công cụ qua Codex; cách đăng nhập không chính thức, gói Free hạn chế.
+ChatGPT (gói ChatGPT): chi phí theo gói, dùng được tạo ảnh và giọng nói, công cụ qua Codex; cách đăng nhập chưa chính thức, gói Free hạn chế.
 Khoá API (Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter): trả theo lượng dùng, ổn định cho dùng nhiều và nhiều người, cần quản lý hạn mức; dữ liệu qua nhà cung cấp.
 Ollama: không phí dịch vụ, riêng tư; cần GPU, chất lượng tuỳ Model nhỏ hay lớn, ít công cụ hơn.
 Compatible: linh hoạt với hạ tầng riêng; người dùng tự chịu trách nhiệm địa chỉ và độ tin cậy.
