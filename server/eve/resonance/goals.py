@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, tzinfo
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from eve.agents.persona import PersonaService
@@ -87,6 +87,8 @@ RETRY_AFTER = timedelta(minutes=15)
 REVIEW_FIRST_HOURS = 6
 REVIEW_MAX_HOURS = 7 * 24
 STUCK_AFTER = 2
+#: Calls of a method trial: two cases, the method in use and the other one.
+TRIAL_CALLS = 4
 ERRORS_MAX = 3
 PRODUCT_MAX = 20000
 SUBMIT_MAX = fr.REVIEW_INPUT_MAX
@@ -1361,6 +1363,10 @@ class GoalService:
         return True
 
     async def loop_forever(self) -> None:
+        try:
+            await asyncio.to_thread(self.recover)
+        except Exception:
+            logger.exception("goal trials not recovered", extra={"brain": self.brain_id})
         while True:
             try:
                 await self.tick()
@@ -1420,7 +1426,7 @@ class GoalService:
             if reason == "peer":
                 return self._plan_peer(session, row, out)
             if reason == "trial":
-                return self._plan_trial(session, row)
+                return self._plan_trial(session, row, out)
             team = row.team == "active"
             maker_cap = row.budget // 2 if team else row.budget
             if reason == "method" and row.held_calls > 0:
@@ -1549,7 +1555,7 @@ class GoalService:
         row.reviewer_used += 1
         return _Plan("peer", self._view(session, row), product=sub.text, reviewer=row.reviewer)
 
-    def _plan_trial(self, session: Any, row: Goal) -> _Plan:
+    def _plan_trial(self, session: Any, row: Goal, out: list[_Report]) -> _Plan:
         """The method trial's cases: the current understanding (tuning) and the latest earlier
         one with the same code checks and different words (holdout)."""
         trial = session.scalars(
@@ -1567,11 +1573,20 @@ class GoalService:
             if trial is not None:
                 trial.status, trial.reason = "skipped", ("no_holdout" if cases is None else why)
                 trial.decided_at = self._clock()
-            row.status, row.next_wake_at, row.block_reason = "waiting", None, "stuck"
-            return self._stop(session, row)
-        trial.status = "running"
-        row.calls_used += 4
-        row.explore_used += 4
+                self._event(session, row, "trial_skipped", trial.reason)
+            return self._wait(
+                session,
+                row,
+                "stuck",
+                out,
+                "stuck",
+                f"Phép thử cách làm khác cho «{row.title}» không chạy được nữa"
+                f"{' (không đủ lượt)' if not ok else ''}. Góp ý hoặc nói rõ hơn để trợ lý làm "
+                "tiếp.",
+            )
+        trial.status, trial.calls = "running", 0
+        row.calls_used += TRIAL_CALLS
+        row.explore_used += TRIAL_CALLS
         return _Plan(
             "trial",
             self._view(session, row),
@@ -2510,6 +2525,51 @@ class GoalService:
         )
 
     # ------------------------------------------------------------------ the method lane (A3)
+    def recover(self) -> int:
+        """At start-up: a trial still marked running was cut off by a restart."""
+        with self._db.session() as session:
+            rows = session.scalars(
+                select(MethodTrial).where(
+                    MethodTrial.status == "running",
+                    MethodTrial.goal_id.not_in(self._running or {0}),
+                )
+            ).all()
+            for trial in rows:
+                self._cut_off(session, trial)
+            return len(rows)
+
+    def _cut_off(self, session: Any, trial: MethodTrial) -> None:
+        """A trial that ended half way: the calls it did not make are given back, and it starts
+        again unless the goal has moved on meanwhile."""
+        row = session.get(Goal, trial.goal_id)
+        back = max(0, TRIAL_CALLS - trial.calls)
+        if row is not None and row.revision == trial.revision:
+            row.calls_used = max(0, row.calls_used - back)
+            row.explore_used = max(0, row.explore_used - back)
+            detail = f"đã gọi {trial.calls} lượt, hoàn lại {back} lượt"
+            if row.status == "open" and row.wake_reason == "trial":
+                trial.status, row.next_wake_at = "pending", self._clock()
+                self._event(session, row, "trial_interrupted", f"{detail}, sẽ thử lại")
+                return
+            self._event(session, row, "trial_interrupted", detail)
+        trial.status, trial.reason = "inconclusive", "interrupted"
+        trial.decided_at = self._clock()
+
+    def _trial_cut(self, trial_id: int) -> None:
+        with self._db.session() as session:
+            trial = session.get(MethodTrial, trial_id)
+            if trial is not None and trial.status == "running":
+                self._cut_off(session, trial)
+
+    def _trial_call(self, trial_id: int) -> None:
+        """One more call is about to be made: a restart gives back only the ones after it."""
+        with self._db.session() as session:
+            session.execute(
+                update(MethodTrial)
+                .where(MethodTrial.id == trial_id)
+                .values(calls=MethodTrial.calls + 1)
+            )
+
     async def _trial(self, goal_id: int, plan: _Plan) -> str:
         t = plan.trial
         goal = plan.goal
@@ -2528,13 +2588,20 @@ class GoalService:
                         method=method,
                     )
                     calls += 1
+                    await asyncio.to_thread(self._trial_call, t["id"])
                     try:
                         text, _ = await self._maker_call(agent, goal, prompt)
                         verdict, why = fr.grade(text, t["criteria"])
                     except EveError as exc:
                         verdict, why = "unknown", exc.message[:200]
+                    except Exception as exc:
+                        logger.warning("goal trial call failed", exc_info=True)
+                        verdict, why = "unknown", (str(exc) or type(exc).__name__)[:200]
                     row[arm], row[f"{arm}_why"] = verdict, why
                 results.append(row)
+        except asyncio.CancelledError:
+            self._trial_cut(t["id"])  # at once: a server that stops waits for nothing more
+            raise
         except EveError as exc:
             results.append(
                 {
@@ -2561,7 +2628,7 @@ class GoalService:
                     return "gone"
                 verdict, reason = fr.trial_verdict(results)
                 trial.results, trial.calls, trial.decided_at = results, calls, now
-                refund = max(0, 4 - calls)  # calls never made are given back
+                refund = max(0, TRIAL_CALLS - calls)  # calls never made are given back
                 row.calls_used -= refund
                 row.explore_used -= refund
                 stale = row.revision != plan.goal.revision or row.status != "open"

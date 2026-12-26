@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from eve.brain.notes import (
     content_hash,
     extract_tags,
@@ -49,6 +51,13 @@ def test_wikilinks_variants_and_code_ignored() -> None:
     ]
 
 
+@pytest.mark.parametrize("head", ["ngày: 2026-13-45", "a: !!int x", "a: " + "[" * 5000])
+def test_one_unreadable_frontmatter_never_stops_the_vault(head: str) -> None:
+    """An impossible date (a slip in Obsidian) raised, and with it every list of notes."""
+    text = f"---\n{head}\n---\nThân bài\n"
+    assert parse_note("a.md", text).body == text
+
+
 def test_tags_string_and_bad_types() -> None:
     assert extract_tags({"tags": "a, #b c"}, "") == ["a", "b", "c"]
     assert extract_tags({"tags": 5}, "no tags here, url#frag, #1number") == []
@@ -84,3 +93,19 @@ def test_wikilinks_stay_fast_on_many_brackets() -> None:
     answer_line("[a](" * 20_000)
     speakable("![" * 4_000)
     assert time.monotonic() - started < 2.0
+
+
+def test_the_fast_yaml_loader_keeps_the_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DEV3-03: notes are read on libyaml, and nothing changes in what they mean."""
+    heads = (
+        "title: Ghi chú 😀\ntags: [a, 'b']\ncreated: 2026-12-01\npinned: true\nn: 1.5",
+        "a: &x [1]\nb: [*x, *x]",  # an alias: refused by both
+        "steps:\n  - agent: x\n    task: |\n      một\n      hai\n",
+        "a:\t1",
+        "- a",
+        "a: 2026-13-45",
+    )
+    fast = [split_frontmatter(f"---\n{head}\n---\nbody") for head in heads]
+    assert fast[1] == ({}, f"---\n{heads[1]}\n---\nbody")
+    monkeypatch.setattr("eve.brain.notes._FAST_LOADER", None)
+    assert fast == [split_frontmatter(f"---\n{head}\n---\nbody") for head in heads]

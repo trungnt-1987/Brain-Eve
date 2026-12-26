@@ -13,6 +13,7 @@ import pytest
 from eve.brain.context import BrainContext
 from eve.brain.git import GitRepo, is_sha
 from eve.brain.graph import build_graph
+from eve.brain.notes import Note, parse_note
 from eve.brain.search import search, snippet
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.core.errors import ConfigurationError, ConflictError, EveError, NotFoundError
@@ -340,3 +341,58 @@ def test_create_only_refuses_an_existing_note(store: BrainStore) -> None:
     with pytest.raises(ConflictError):
         store.write("notes/a.md", "", {"title": "A"}, actor="trung", create_only=True)
     assert store.write("notes/b.md", "", actor="trung", create_only=True).commit
+
+
+def test_unchanged_notes_are_read_once_and_outside_edits_are_seen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV3-03: every search and every opened note used to read the whole vault again."""
+    store = BrainStore(tmp_path / "vault")
+    old = time.time_ns() - 60_000_000_000
+    monkeypatch.setattr("eve.brain.store._SETTLED_NS", -60_000_000_000)  # no wait in a test
+
+    def outside(rel: str, text: str, stamp: int = old) -> None:
+        full = store.root / rel
+        full.parent.mkdir(parents=True, exist_ok=True)
+        full.write_text(text, encoding="utf-8")
+        os.utime(full, ns=(stamp, stamp))
+
+    outside("notes/a.md", "---\ntags: [x]\n---\nmột")
+    outside("memory/b.md", "hai")
+    parsed: list[str] = []
+
+    def spy(path: str, text: str) -> Note:
+        parsed.append(path)
+        return parse_note(path, text)
+
+    monkeypatch.setattr("eve.brain.store.parse_note", spy)
+    first = store.notes()
+    assert sorted(parsed) == ["memory/b.md", "notes/a.md"]
+    parsed.clear()
+    first[1].frontmatter["tags"].append("của người gọi")  # a caller's change stays its own
+    first[1].tags.clear()
+    again = store.notes()
+    assert parsed == []
+    assert (again[1].frontmatter, again[1].tags) == ({"tags": ["x"]}, ["x"])
+
+    outside("notes/a.md", "---\ntags: [y]\n---\nbốn", old + 1)  # same length, another time
+    assert [n.tags for n in store.notes("notes")] == [["y"]]
+    assert parsed == ["notes/a.md"]
+    parsed.clear()
+    assert [n.path for n in store.notes()] == ["memory/b.md", "notes/a.md"]
+    assert parsed == []  # a look at one folder does not forget the others
+    (store.root / "memory/b.md").unlink()
+    assert [n.path for n in store.notes()] == ["notes/a.md"]
+    assert list(store._parsed) == ["notes/a.md"]
+    monkeypatch.setattr("eve.brain.store._PARSED_CHARS", 3)
+    store.notes()
+    assert store._parsed == {}  # over the limit: read each time, never kept
+
+
+def test_a_note_saved_a_moment_ago_is_read_again(tmp_path: Path) -> None:
+    """Two saves can share one time stamp, so a fresh file is not trusted."""
+    store = BrainStore(tmp_path / "vault")
+    (store.root / "notes").mkdir(parents=True)
+    (store.root / "notes/a.md").write_text("một", encoding="utf-8")
+    store.notes()
+    assert store._parsed == {}

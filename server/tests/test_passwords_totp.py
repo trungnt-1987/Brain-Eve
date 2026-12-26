@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import pytest
+from argon2 import extract_parameters
+from argon2.exceptions import VerifyMismatchError
 
 from eve.auth import passwords, totp
 
@@ -22,6 +24,15 @@ def test_hash_and_verify() -> None:
     assert not passwords.verify_password(hashed, "wrong")
     assert not passwords.verify_password("not-a-hash", "x")
     assert not passwords.needs_rehash(hashed)
+
+
+def test_an_unknown_name_costs_a_full_check() -> None:
+    """The stand-in hash is written, not computed at import (DEV1-11), with the settings of the
+    real ones: a check that stopped at its form would tell which names exist."""
+    real = extract_parameters(passwords.hash_password("correct horse battery"))
+    assert extract_parameters(passwords._DUMMY_HASH) == real
+    with pytest.raises(VerifyMismatchError):  # not InvalidHashError: argon2 ran to the end
+        passwords._hasher.verify(passwords._DUMMY_HASH, "x")
     passwords.burn_time("x")
 
 

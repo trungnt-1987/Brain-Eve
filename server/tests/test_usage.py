@@ -10,12 +10,15 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from eve.core.db import utcnow
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.routing import Step
 from eve.state import AppState
 from eve.teams.models import Team, TeamTurn
+from eve.usage.ledger import KEEP, UsageLedger
+from eve.usage.models import UsageEvent
 from eve.usage.service import UsageError, UsageService, period_range, zone
 from tests.conftest import login
 from tests.fakes import FakeProvider
@@ -82,6 +85,21 @@ def seed_team(state: AppState) -> None:
                 tokens_in=300,
                 tokens_out=40,
                 estimated=True,
+                provider="gemini",
+                model="gemini-x",
+            )
+        )
+        # From before v0.1.34: the Model was not kept.
+        session.add(
+            TeamTurn(
+                team_id="t1",
+                agent="ke-toan",
+                role="work",
+                status="done",
+                engine_at=utcnow(),
+                requests=1,
+                tokens_in=7,
+                tokens_out=1,
             )
         )
         # Nothing was spent yet: not counted.
@@ -96,14 +114,15 @@ def test_chats_and_teams_are_added_up(state: AppState, owner_id: int) -> None:
     seed_team(state)
     service = UsageService(state.db)
     out = service.report(owner_id, period="today", group="model")
-    assert out["totals"] == {"input": 320, "output": 44, "turns": 3, "estimated": True}
+    assert out["totals"] == {"input": 327, "output": 45, "turns": 4, "estimated": True}
     by_key = {row["key"]: row for row in out["rows"]}
     assert by_key["fake-1"]["input"] == 20
-    assert by_key[""]["input"] == 300  # a Team turn keeps no Model name
+    assert by_key["gemini-x"]["input"] == 300
+    assert by_key[""]["input"] == 7
     assert out["sources"]["chat"]["turns"] == 2
-    assert out["sources"]["team"]["output"] == 40
+    assert out["sources"]["team"]["output"] == 41
     assert out["sources"]["learning"]["total"] == 0
-    assert sum(point["turns"] for point in out["series"]) == 3
+    assert sum(point["turns"] for point in out["series"]) == 4
     assert out["missing"] == ["unreported"]
     teams = service.report(owner_id, period="today", group="assistant")
     assert {row["key"] for row in teams["rows"]} == {"eve", "ke-toan"}
@@ -189,3 +208,13 @@ def test_api_needs_a_session_and_checks_its_input(
     assert ok.json()["totals"]["turns"] == 0
     for bad in ({"period": "x"}, {"group": "x"}, {"tz": "Mars/Base"}):
         assert client.get("/api/usage", params=bad).status_code == 422
+
+
+def test_old_counts_go_also_where_eve_restarts_often(state: AppState) -> None:
+    """DEV1-11: they went at every 500th call of one run, which a small install never reaches."""
+    with state.db.session() as session:
+        old = UsageEvent(source="background", provider="p", model="cu", at=utcnow() - KEEP * 1.1)
+        session.add(old)
+    UsageLedger(state.db).record("background", "p", "moi")
+    with state.db.session() as session:
+        assert session.scalars(select(UsageEvent.model)).all() == ["moi"]

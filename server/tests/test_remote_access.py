@@ -289,3 +289,21 @@ def test_supervisor_starts_and_stops_cloudflared(
     status = json.loads((folder / "status.json").read_text())
     assert status == {**status, "state": "off", "rev": 8}
     assert sys.executable  # the container runs it with python -I
+
+
+def test_an_install_without_a_tunnel_is_looked_at_once_a_minute(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV1-01: twelve looks a minute for an address that cannot change."""
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr("eve.state.asyncio.sleep", sleep)
+    for available in (False, True):
+        monkeypatch.setattr(type(state.core.remote), "available", available)
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(state.core.remote_loop())
+    assert waits == [60.0, 5.0]

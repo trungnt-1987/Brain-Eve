@@ -342,16 +342,6 @@ class ApprovalService:
         with self._db.session() as session:
             return len(session.scalars(select(Approval.id).where(Approval.status.in_(OPEN))).all())
 
-    def of_ref(self, source: str, ref: str, *, limit: int = 50) -> list[ApprovalView]:
-        with self._db.session() as session:
-            rows = session.scalars(
-                select(Approval)
-                .where(Approval.source == source, Approval.ref == ref)
-                .order_by(Approval.created_at.desc())
-                .limit(limit)
-            ).all()
-            return [self._view(row) for row in rows]
-
     # ------------------------------------------------------------------ deciding
     def _set(
         self,

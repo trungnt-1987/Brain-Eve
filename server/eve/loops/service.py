@@ -330,13 +330,23 @@ class LoopService:
             return [_run_view(r) for r in list(rows)[:limit]]
 
     def recover(self) -> int:
-        """At start-up: rounds still marked running were cut off by a restart."""
+        """At start-up: rounds still marked running were cut off by a restart. The next one
+        comes at its usual time: what this one already sent out is not sent again at once."""
         with self._db.session() as session:
             rows = list(session.scalars(select(LoopRun).where(LoopRun.status == "running")))
             for row in rows:
                 row.status, row.error = "stopped", "Eve dừng khi vòng đang chạy"
                 row.finished_at = self._clock()
+                self._count(self._state(session, row.slug), row.started_at)
             return len(rows)
+
+    def _count(self, state: LoopState, when: datetime) -> None:
+        """A round ran at ``when``: the next one waits for its interval, today has one more."""
+        today = self._local(when).strftime("%Y-%m-%d")
+        state.last_run_at = when
+        if state.day != today:
+            state.day, state.runs_today = today, 0
+        state.runs_today += 1
 
     # ------------------------------------------------------------------ choosing a round
     def due(self) -> Loop | None:
@@ -458,9 +468,9 @@ class LoopService:
     async def _run(self, loop: Loop, manual: bool, record: _Round) -> RunView:
         slug = loop.slug
         run_id = await asyncio.to_thread(self._open, loop, manual)
-        record.task = asyncio.ensure_future(self._round(loop))
+        record.task = asyncio.ensure_future(self._checked(loop))
         try:
-            output, refused, untrusted = await record.task
+            output, refused, untrusted, verify, reason = await record.task
         except asyncio.CancelledError:
             # "Dừng vòng" cancelled the round: log it as stopped. Eve shutting down cancels
             # this task too: the round stays "running" and recover() marks it at start-up.
@@ -475,12 +485,6 @@ class LoopService:
             return await asyncio.to_thread(
                 self._close, loop, run_id, "error", "", None, "", error, ""
             )
-        verify: str | None = None
-        reason = ""
-        nothing = output.lstrip().startswith(NOTHING_NEW)
-        if loop.mode is not LoopMode.SUGGEST and not nothing:
-            ok, reason = await self._verify(loop, output, untrusted)
-            verify = "pass" if ok else "fail"
         return await asyncio.to_thread(
             self._close,
             loop,
@@ -493,6 +497,14 @@ class LoopService:
             ", ".join(sorted(set(refused))),
             untrusted,
         )
+
+    async def _checked(self, loop: Loop) -> tuple[str, list[str], bool, str | None, str]:
+        """The round and the check of its result: "Dừng vòng" stops either."""
+        output, refused, untrusted = await self._round(loop)
+        if loop.mode is LoopMode.SUGGEST or output.lstrip().startswith(NOTHING_NEW):
+            return output, refused, untrusted, None, ""
+        ok, reason = await self._verify(loop, output, untrusted)
+        return output, refused, untrusted, "pass" if ok else "fail", reason
 
     async def _round(self, loop: Loop) -> tuple[str, list[str], bool]:
         if self.providers is None:
@@ -558,6 +570,9 @@ class LoopService:
                 text = completion.text
         except EveError as exc:
             return False, f"Không kiểm chứng được: {exc.message}"[:300]
+        except Exception as exc:  # a check that breaks is a failed one: three pause the loop
+            logger.warning("loop check failed", exc_info=True, extra={"loop": loop.slug})
+            return False, f"Không kiểm chứng được: {type(exc).__name__}"[:300]
         ok, reason, _ = verdict(text)
         return ok, reason[:300]
 
@@ -588,7 +603,6 @@ class LoopService:
         untrusted: bool = False,
     ) -> RunView:
         now = self._clock()
-        today = self._local(now).strftime("%Y-%m-%d")
         failed = status == "error" or verify == "fail"
         with self._db.session() as session:
             run = session.get(LoopRun, run_id)
@@ -599,13 +613,12 @@ class LoopService:
             run.error, run.refused = error[:500], refused[:500]
             run.finished_at = now
             state = self._state(session, loop.slug)
+            # A stopped round says nothing about the loop, but it does not start over at once.
+            self._count(state, now)
             if status != "stopped":
-                state.last_run_at, state.last_status = now, status
+                state.last_status = status
                 state.last_summary = (error or output)[:600]
                 state.last_verify, state.last_verify_reason = verify, reason[:300]
-                if state.day != today:
-                    state.day, state.runs_today = today, 0
-                state.runs_today += 1
                 state.fail_streak = state.fail_streak + 1 if failed else 0
                 if failed and state.fail_streak >= PAUSE_AFTER and state.paused_at is None:
                     local = self._local(now)

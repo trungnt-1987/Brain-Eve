@@ -90,6 +90,17 @@ export function BrainExport({ brain, maxBrains, onClose }: BrainExportProps) {
             <p className="muted">
               {job.kind === 'full' ? t('brains.exp.keepFull') : t('brains.exp.keepKnowledge')}
             </p>
+            {!!job.left_out && (
+              <details className="muted">
+                <summary>{t('brains.exp.left', { count: job.left_out })}</summary>
+                <ul>
+                  {job.left_names?.map((name) => (
+                    <li key={name}>{name}</li>
+                  ))}
+                  {job.left_out > (job.left_names?.length ?? 0) && <li>…</li>}
+                </ul>
+              </details>
+            )}
           </>
         )}
         <div className="brains-box-actions">

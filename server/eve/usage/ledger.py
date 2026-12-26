@@ -50,7 +50,7 @@ class UsageLedger:
                     )
                 )
             self._writes += 1
-            if self._writes % PRUNE_EVERY == 0:
+            if self._writes % PRUNE_EVERY == 1:  # the first of a run too: many end before 500
                 self.prune()
         except Exception:
             logger.warning("could not count a Model call", exc_info=True)

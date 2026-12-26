@@ -56,14 +56,30 @@ class _NoAliasLoader(yaml.SafeLoader):
         return super().compose_node(parent, index)
 
 
+#: The same loader on libyaml, about ten times faster; every PyYAML wheel carries it.
+_FAST_LOADER: Any = getattr(yaml, "CSafeLoader", None)
+
+
+def _load(text: str) -> Any:
+    """An alias needs a ``*``: text without one goes to the fast loader, which cannot refuse
+    aliases. Tabs, and text the fast loader does not accept, go to the other one: the two judge
+    those differently, and a note must not change its meaning."""
+    if _FAST_LOADER is not None and "*" not in text and "\t" not in text:
+        try:
+            return yaml.load(text, Loader=_FAST_LOADER)  # noqa: S506  # nosec B506
+        except yaml.YAMLError:
+            pass
+    return yaml.load(text, Loader=_NoAliasLoader)  # noqa: S506  # nosec B506
+
+
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     """Return ``(frontmatter, body)``. Invalid or non-mapping YAML yields ``{}``."""
     match = _FRONTMATTER.match(text)
     if not match:
         return {}, text
     try:
-        data = yaml.load(match.group(1), Loader=_NoAliasLoader)  # noqa: S506  # nosec B506
-    except yaml.YAMLError:
+        data = _load(match.group(1))
+    except (yaml.YAMLError, ValueError, RecursionError):  # ValueError: a date like 2026-13-45
         return {}, text
     if not isinstance(data, dict):
         return {}, text[match.end() :]

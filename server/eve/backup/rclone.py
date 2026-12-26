@@ -152,7 +152,7 @@ class Rclone:
         keep_days: int | None = None,
         allow_plain: bool = False,
     ) -> list[PushResult]:
-        """Copy every archive to each remote, then delete remote archives older than keep_days.
+        """Copy the archives to each remote, then delete remote archives older than keep_days.
 
         ``allow_plain``: the owner switched encryption off for the one-click cloud backup
         (v0.0.3 A5, TOTP and a ticked risk box); then a plain remote is taken and checked with
@@ -160,6 +160,8 @@ class Rclone:
         """
         types = self.remote_types()
         results = []
+        # What the clean-up below would delete again is not sent (DEV5-07).
+        young = ("--max-age", f"{keep_days}d") if keep_days else ()
         for remote in remotes:
             name = remote.split(":", 1)[0]
             plain = allow_plain and types.get(name) in PROVIDERS
@@ -176,7 +178,7 @@ class Rclone:
                 "copy", str(source_dir), remote,
                 "--include", f"{PREFIX}*.tar.gz",
                 "--checksum", "--immutable", "--no-traverse",
-                "--retries", "3", "--low-level-retries", "10",
+                "--retries", "3", "--low-level-retries", "10", *young,
             )  # fmt: skip
             if copy.returncode != 0:
                 results.append(
@@ -186,7 +188,7 @@ class Rclone:
             # cryptcheck compares checksums through the crypt layer (plain check only sizes).
             check = self._cmd(
                 "check" if plain else "cryptcheck", str(source_dir), remote, "--one-way",
-                "--include", f"{PREFIX}*.tar.gz",
+                "--include", f"{PREFIX}*.tar.gz", *young,
             )  # fmt: skip
             if check.returncode != 0:
                 results.append(

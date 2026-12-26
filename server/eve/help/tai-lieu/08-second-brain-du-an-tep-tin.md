@@ -32,7 +32,7 @@ Mỗi bộ não là một không gian tách biệt: ghi chú, trò chuyện, d�
 
 ### Xuất bộ não để mang sang nơi khác thế nào?
 Từ khoá: xuất bộ não, .eve-brain, .zip, mật khẩu tệp, nhập bộ não, chuyển bộ não.
-Cài đặt > Hệ thống > Bộ não > Xuất, hai kiểu: Chỉ tri thức (.zip) hoặc Toàn bộ (.eve-brain, mã hoá). Kiểu Toàn bộ chứa khoá của bộ não (đã mã hoá bằng mật khẩu tệp), cần mật khẩu tệp và mã xác thực; tệp tự xoá khỏi máy chủ sau 30 phút. Cất tệp nơi an toàn, không gửi qua chat hoặc email. Chuyển cả hệ thống sang máy mới thì dùng Khôi phục từ bản sao lưu (tệp 16).
+Cài đặt > Hệ thống > Bộ não > Xuất, hai kiểu: Chỉ tri thức (.zip) hoặc Toàn bộ (.eve-brain, mã hoá). Kiểu Toàn bộ có thêm hội thoại, công việc và cài đặt, cần mật khẩu tệp và mã xác thực; tệp không chứa khoá, token hay mật khẩu nào nên sau khi nhập phải nhập lại các mục đó. Cả hai kiểu có ghi chú, ảnh, âm thanh, video, tài liệu và tệp của kỹ năng; mục không đi theo (tệp ẩn, chương trình, loại tệp lạ) được liệt kê ở hộp Xuất. Tệp tự xoá khỏi máy chủ sau 30 phút. Sau khi nhập, những gì tự chạy (việc lặp, nhắc hẹn, Auto, kênh, kỹ năng có kèm tệp mã) đều tắt sẵn, Eve liệt kê để bật lại. Cất tệp nơi an toàn, không gửi qua chat hoặc email. Chuyển cả hệ thống sang máy mới thì dùng Khôi phục từ bản sao lưu (tệp 16).
 
 ### Tải lên bộ não (.zip) và Mở thư mục ngoài dùng thế nào?
 Từ khoá: Tải lên bộ não, zip Obsidian, Mở thư mục ngoài, EVE_BRAIN_OPEN_ROOTS, kho Obsidian có sẵn, dùng tại chỗ.

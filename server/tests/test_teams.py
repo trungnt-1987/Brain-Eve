@@ -17,7 +17,7 @@ from eve.mcp.types import Level, Tool, ToolContext
 from eve.providers.base import ProviderEvent, ProviderRequest, ToolCall
 from eve.state import AppState
 from eve.teams.models import TeamApproval, TeamJob, TeamStep, TeamTurn
-from eve.teams.runner import directives
+from eve.teams.runner import IDLE_SECONDS, TICK_SECONDS, directives
 from eve.teams.service import InvalidTeamError, TeamConfirmError
 from tests.conftest import login
 from tests.fakes import FakeProvider
@@ -230,6 +230,10 @@ def test_job_plans_works_and_synthesizes(brain: AppState) -> None:
     assert "Đã vẽ ảnh" in provider.requests[2].messages[0].content
     assert any(m.kind == "result" for m in brain.teams.messages(tid))
     assert any("xong việc" in i.title for i in brain.jobs.inbox.items())
+    # "Mức dùng" by Model reads these (QA3-12), with tools and without.
+    with brain.db.session() as session:
+        turns = session.query(TeamTurn).filter(TeamTurn.job_id == job.id).all()
+        assert [(t.provider, t.model) for t in turns] == [("fake", "fake-1")] * 3
 
 
 def test_outside_action_is_held_and_runs_once_after_approval(brain: AppState) -> None:
@@ -616,3 +620,37 @@ def test_click_key_of_another_team_is_not_found(brain: AppState) -> None:
     decide(brain, tid, card.id, "reject", actor="t", key="k-00000009", note="không")
     with pytest.raises(NotFoundError):
         decide(brain, other.id, card.id, "reject", actor="t", key="k-00000009")
+
+
+def test_the_loop_looks_less_often_while_no_team_works(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV1-01, DEV3-06: 30 looks a minute per Brain for nothing; new work still starts at once."""
+    runner = brain.team_runner
+    waits: list[float] = []
+    real = asyncio.wait_for
+
+    async def wait_for(waiter: Any, timeout: float) -> Any:
+        waits.append(timeout)
+        return await real(waiter, timeout)
+
+    async def scenario() -> None:
+        monkeypatch.setattr("eve.teams.runner.asyncio.wait_for", wait_for)
+        loop = asyncio.create_task(runner.loop_forever())
+        while not waits:
+            await asyncio.sleep(0.01)
+        assert waits == [IDLE_SECONDS]
+        runner._tasks["job:x"] = asyncio.create_task(asyncio.sleep(60))  # something runs
+        runner.kick()  # does not wait for the 10 seconds
+        while len(waits) < 2:
+            await asyncio.sleep(0.01)
+        assert waits[1] == TICK_SECONDS
+        loop.cancel()
+        await asyncio.gather(loop, return_exceptions=True)
+
+    asyncio.run(real_timeout(scenario()))
+
+
+async def real_timeout(work: Any) -> None:
+    async with asyncio.timeout(20):
+        await work

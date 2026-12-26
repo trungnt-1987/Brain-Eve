@@ -32,6 +32,7 @@ from eve.backup import cloud as cloud_mod
 from eve.backup import cloud_routes, restore, setup_restore
 from eve.backup.cloud import CloudBackup, CloudError, normalize_code, obscure, reveal, show_code
 from eve.core.config import Settings
+from eve.security.models import AuditEvent
 from eve.state import AppState
 from tests.conftest import PASSWORD, login
 
@@ -280,6 +281,28 @@ def test_push_encrypts_checks_and_stores_a_refreshed_token(
     assert not any(Path(c[c.index("--config") + 1]).exists() for c in runner.commands)
 
 
+def test_a_push_that_breaks_keeps_the_refreshed_token(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone], tmp_path: Path
+) -> None:
+    """DEV5-07: rclone had the new token, Eve kept the spent one and the next run failed."""
+    svc, _, runner = service
+    ready_key(svc)
+    connect(svc, "google")
+    runner.refresh = True
+
+    def slow(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        done = runner(args)
+        if args[3] == "copy":
+            raise subprocess.TimeoutExpired(args, 6 * 3600)
+        return done
+
+    svc.runner = slow
+    with pytest.raises(subprocess.TimeoutExpired):
+        svc.push(tmp_path, keep_days=90, actor="t")
+    assert json.loads(svc.secrets.get("sync.cloud.google.token"))["access_token"] == "at-2"
+    assert not any(Path(c[c.index("--config") + 1]).exists() for c in runner.commands)
+
+
 def test_plain_push_after_encryption_is_switched_off(
     service: tuple[CloudBackup, FakeHttp, FakeRclone], tmp_path: Path
 ) -> None:
@@ -344,10 +367,20 @@ def test_core_starts_the_scheduled_backup(state: AppState, monkeypatch: pytest.M
     core = state.core
     started: list[str] = []
     monkeypatch.setattr(core.backup, "start", lambda kind, actor: started.append(actor))
+    looks: list[tuple[str, ...]] = []
+
+    def latest(actions: tuple[str, ...]) -> list[AuditEvent]:
+        looks.append(actions)
+        return []
+
+    monkeypatch.setattr(core.audit, "latest", latest)
+    assert asyncio.run(core.scheduled_backup()) is False
+    assert looks == []  # off: the log is not read every minute (DEV1-07)
     core.cloud.set_schedule(enabled=True, at="02:30", actor="t")
-    assert core.scheduled_backup() is True
-    assert core.scheduled_backup() is False
+    assert asyncio.run(core.scheduled_backup()) is True
+    assert asyncio.run(core.scheduled_backup()) is False
     assert started == ["lich-sao-luu"]
+    assert len(looks) == 1  # done for today: neither
 
 
 # ------------------------------------------------------------------------------- restore

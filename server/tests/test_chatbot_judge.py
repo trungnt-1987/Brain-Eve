@@ -756,9 +756,9 @@ def test_learned_copy_in_the_brain_folder(brain: AppState) -> None:
     assert f"{slug}.json" in tracked
     assert "private" not in tracked
     # Nothing changed: nothing is written again.
-    before = public.stat().st_mtime_ns
+    before = [(f.stat().st_mtime_ns, f.stat().st_ino) for f in (public, mirror.state_path)]
     assert mirror.sync_all() == {}
-    assert public.stat().st_mtime_ns == before
+    assert [(f.stat().st_mtime_ns, f.stat().st_ino) for f in (public, mirror.state_path)] == before
     # "Quên hết" here, then a copy arrives (another machine): the empty parts fill back.
     saved_pub, saved_priv = public.read_text(encoding="utf-8"), private.read_text(encoding="utf-8")
     store.forget(bot_id)

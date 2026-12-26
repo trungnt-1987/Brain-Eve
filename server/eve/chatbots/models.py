@@ -197,7 +197,10 @@ class ChatbotMessage(Base):
     """One message of a bot's chat (customer, bot or owner), text encrypted."""
 
     __tablename__ = "chatbot_messages"
-    __table_args__ = (Index("ix_chatbot_messages_chat", "bot_id", "account_id", "chat_id", "at"),)
+    __table_args__ = (
+        Index("ix_chatbot_messages_chat", "bot_id", "account_id", "chat_id", "at"),
+        Index("ix_chatbot_messages_msg", "account_id", "msg_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     bot_id: Mapped[str] = mapped_column(String(16))

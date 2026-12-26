@@ -270,10 +270,6 @@ class WorkService:
             path = Path(row.path) if row else None
         return self._folder(path) if path else None
 
-    def has_folder(self, conversation_id: str) -> bool:
-        with self._db.session() as session:
-            return session.get(WorkFolder, conversation_id) is not None
-
     # ------------------------------------------------------------------ paths inside the folder
     def _inside(self, folder: Path, raw: str, *, must_exist: bool) -> tuple[Path, str]:
         """``(real path, relative text)`` of ``raw`` inside ``folder``; raises ToolError."""
