@@ -12,6 +12,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from eve.channels.base import SeenCache
 from eve.chatbots.messenger import (
     EVE_TAG,
     MessengerApi,
@@ -398,6 +399,17 @@ def test_the_same_message_twice_is_answered_once(brain: AppState) -> None:
     make_bot(brain, account_id)
     assert deliver(brain, body(event(mid="m.same"))) == 1
     assert deliver(brain, body(event(mid="m.same"))) == 0
+    assert len(meta.sends()) == 1
+
+
+def test_a_webhook_sent_again_after_a_restart_is_answered_once(brain: AppState) -> None:
+    brain.chat.registry.override("fake", lambda: Script(["Dạ.", "Dạ lần hai."]))
+    account_id, meta = add_page(brain)
+    make_bot(brain, account_id)
+    assert deliver(brain, body(event(mid="m.same"))) == 1
+    brain.chatbots.messenger._seen = SeenCache()
+    brain.chatbots.runtime._taken.clear()
+    deliver(brain, body(event(mid="m.same")))
     assert len(meta.sends()) == 1
 
 

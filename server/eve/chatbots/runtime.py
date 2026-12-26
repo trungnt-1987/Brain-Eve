@@ -127,6 +127,8 @@ _STUCK = re.compile(
 #: The owner's order for one reply ("Eve soạn"): the owner's own words, trusted.
 ORDER_NOTE = "\nLỆNH CỦA CHỦ CHO CÂU TRẢ LỜI NÀY (làm theo, vẫn đúng giọng của bot): {order}"
 MAX_OWNER_TEXT = 8000
+#: How many customer messages this process remembers having taken on.
+TAKEN_MAX = 5000
 #: The line a channel leaves for a message with no words of its own: "[photo] https://...".
 _MEDIA_LINE = re.compile(r"^\[(?:photo|image|gif|video|voice)\](?: https://\S+)?$")
 #: Words that point back to something sent before ("trong ảnh lúc nãy").
@@ -515,6 +517,8 @@ class ChatbotRuntime:
         self._answered: dict[tuple[str, str, str], list[float]] = {}
         #: Conversations where "Nhờ A.I." is running (one at a time per chat).
         self._busy: set[int] = set()
+        #: Rows of the customer messages this process took on, the newest last.
+        self._taken: dict[int, None] = {}
         self._order: dict[tuple[str, str], asyncio.Lock] = {}
         self._order_users: dict[tuple[str, str], int] = {}
         #: Bộ phán xử nhóm (3C): "Tự đánh giá" in groups.
@@ -571,12 +575,35 @@ class ChatbotRuntime:
                 del self._order_users[key]
                 self._order.pop(key, None)
 
+    async def _repeated(self, item: Incoming) -> bool:
+        """Whether a channel hands over a message Eve already dealt with: a webhook sent again,
+        a page of Zalo messages read again after a restart. It goes by the stored message id, so
+        it holds across a restart. The one message let through is the one an earlier process
+        stored and never answered: a late answer is better for the customer than none."""
+        if not item.msg_id:
+            return False
+        known = await asyncio.to_thread(
+            self.store.known_message, item.account_id, item.chat_id, item.msg_id
+        )
+        if known is None:
+            return False
+        row_id, unanswered = known
+        return row_id in self._taken or not unanswered
+
+    def _take(self, row_id: int) -> None:
+        self._taken[row_id] = None
+        if len(self._taken) > TAKEN_MAX:
+            del self._taken[next(iter(self._taken))]
+
     async def _receive(self, item: Incoming) -> None:
         if not item.bot_id:
             async with self._in_order(item.account_id, item.chat_id):
-                await self._log_only(item)
+                if not await self._repeated(item):
+                    await self._log_only(item)
             return
         async with self._in_order(item.account_id, item.chat_id):
+            if await self._repeated(item):
+                return
             try:
                 bot = await asyncio.to_thread(self.store.bot, item.bot_id)
             except NotFoundError:
@@ -607,6 +634,7 @@ class ChatbotRuntime:
                     else (item.mentioned or level == "certain"),
                 )
             )
+            self._take(row_id)
             if not chat.blocked and item.chat_id not in bot.blocked:
                 await self._arrived(bot, item)
             pushed: WindowLine | None = None
@@ -682,7 +710,7 @@ class ChatbotRuntime:
         await asyncio.to_thread(
             self.store.seen, "", item.account_id, item.chat_id, item.chat_type, item.title
         )
-        await asyncio.to_thread(
+        row_id = await asyncio.to_thread(
             functools.partial(
                 self.store.add_message,
                 "",
@@ -697,6 +725,7 @@ class ChatbotRuntime:
                 wait=None if item.chat_type == "private" else item.mentioned,
             )
         )
+        self._take(row_id)
         await self._arrived(None, item)
         if item.text.strip() and item.chat_type == "private":
             await self._fill_profile("", item)

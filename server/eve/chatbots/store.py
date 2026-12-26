@@ -428,6 +428,8 @@ AVATAR_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
 AVATAR_KEEP = timedelta(days=7)
 AVATAR_RETRY = timedelta(hours=1)
 AVATAR_SCAN = 500
+#: A message handed over again after a restart is still answered when it is no older than this.
+LATE_ANSWER = timedelta(hours=24)
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -1418,6 +1420,50 @@ class ChatbotStore:
                 else:
                     chat.waiting = False
             return row.id
+
+    def known_message(self, account_id: str, chat_id: str, msg_id: str) -> tuple[int, bool] | None:
+        """A message the channel hands over again: ``(row id, still without an answer)``, or None
+        when it was never stored.
+
+        "Without an answer" is what an Eve that stopped halfway leaves behind: a customer message
+        of the last day, no reason noted why the bot stayed silent (yielding to the owner only
+        puts the answer off), and nobody, bot or owner, wrote in the chat after it."""
+        with self._db.session() as session:
+            row = session.execute(
+                select(
+                    ChatbotMessage.id,
+                    ChatbotMessage.bot_id,
+                    ChatbotMessage.direction,
+                    ChatbotMessage.skip_reason,
+                    ChatbotMessage.at,
+                ).where(
+                    ChatbotMessage.account_id == account_id,
+                    ChatbotMessage.chat_id == chat_id[:128],
+                    ChatbotMessage.msg_id == msg_id[:128],
+                )
+            ).first()
+            if row is None:
+                return None
+            at = _aware(row.at) or utcnow()
+            if (
+                row.direction != "in"
+                or row.skip_reason not in ("", "owner_yield")
+                or utcnow() - at > LATE_ANSWER
+            ):
+                return row.id, False
+            replied = session.scalars(
+                select(ChatbotMessage.id)
+                .where(
+                    ChatbotMessage.bot_id == row.bot_id,
+                    ChatbotMessage.account_id == account_id,
+                    ChatbotMessage.chat_id == chat_id[:128],
+                    ChatbotMessage.at >= row.at,
+                    ChatbotMessage.id > row.id,
+                    ChatbotMessage.direction != "in",
+                )
+                .limit(1)
+            ).first()
+            return row.id, replied is None
 
     def history(
         self, bot_id: str, account_id: str, chat_id: str, *, limit: int = 30

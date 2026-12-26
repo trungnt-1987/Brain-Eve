@@ -263,7 +263,7 @@ def test_bot_off_and_groups_stay_silent(brain: AppState) -> None:
     assert [c.chat_id for c in store.chats(bot_id, pending_only=True)] == ["-100"]
     # A mention in a group not allowed: Telegram tells how to get the id.
     receive(brain, incoming(bot_id, account_id, "@shop_bot ơi", chat_id="-100",
-                            chat_type="group", mentioned=True))  # fmt: skip
+                            chat_type="group", mentioned=True, msg_id="10b"))  # fmt: skip
     assert len(sender.sent) == 1
     assert "/id" in sender.sent[0][1]
     store.allow(bot_id, ["-100"], True, actor="trung")
@@ -279,6 +279,52 @@ def test_bot_off_and_groups_stay_silent(brain: AppState) -> None:
     store.set_enabled(bot_id, False, actor="trung")
     receive(brain, incoming(bot_id, account_id, "Còn hàng không?", msg_id="13"))
     assert len(sender.sent) == 2
+
+
+def test_a_message_handed_over_again_after_a_restart(brain: AppState) -> None:
+    """The stored message id decides, not the memory of the process (v0.1.34)."""
+    provider = Script(["Dạ 100k.", "Dạ còn ạ.", "Dạ mai ạ."])
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, sender = make_bot(brain)
+    store, runtime = brain.chatbots.store, brain.chatbots.runtime
+    receive(brain, incoming(bot_id, account_id, "Giá bao nhiêu?", msg_id="77"))
+    receive(brain, incoming(bot_id, account_id, "Giá bao nhiêu?", msg_id="77"))
+    runtime._taken.clear()  # what a restart leaves
+    receive(brain, incoming(bot_id, account_id, "Giá bao nhiêu?", msg_id="77"))
+    assert [s[1] for s in sender.sent] == ["Dạ 100k."]
+    assert [m.text for m in store.history(bot_id, account_id, "555")] == [
+        "Giá bao nhiêu?",
+        "Dạ 100k.",
+    ]
+    # Stored, but Eve stopped before the answer: the customer still gets it, once.
+    store.add_message(bot_id, account_id, "555", "in", "Còn hàng không?", msg_id="78")
+    for _ in range(2):
+        receive(brain, incoming(bot_id, account_id, "Còn hàng không?", msg_id="78"))
+    assert [s[1] for s in sender.sent] == ["Dạ 100k.", "Dạ còn ạ."]
+    # The owner answered it by hand meanwhile: the bot has nothing to add.
+    store.add_message(bot_id, account_id, "555", "in", "Khi nào giao?", msg_id="79")
+    store.add_message(bot_id, account_id, "555", "owner", "Mai em nhé")
+    receive(brain, incoming(bot_id, account_id, "Khi nào giao?", msg_id="79"))
+    # Too old to answer now.
+    late = store.add_message(bot_id, account_id, "555", "in", "Alo?", msg_id="80")
+    with brain.db.session() as session:
+        row = session.get(ChatbotMessage, late)
+        assert row is not None
+        row.at = utcnow() - timedelta(hours=25)
+    receive(brain, incoming(bot_id, account_id, "Alo?", msg_id="80"))
+    assert len(sender.sent) == 2
+    assert len(provider.requests) == 2
+
+
+def test_a_message_only_kept_is_kept_once(brain: AppState) -> None:
+    """An account with no bot ("Chỉ ghi lại"): a page read again adds nothing."""
+    _, account_id, sender = make_bot(brain)
+    runtime = brain.chatbots.runtime
+    for _ in range(2):
+        receive(brain, incoming("", account_id, "Chào shop", msg_id="5", chat_id="900"))
+        runtime._taken.clear()
+    assert [m.text for m in brain.chatbots.store.history("", account_id, "900")] == ["Chào shop"]
+    assert sender.sent == []
 
 
 def test_owner_by_hand_makes_the_bot_yield(brain: AppState) -> None:
