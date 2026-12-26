@@ -271,6 +271,7 @@ class CoreState:
             body,
             level=Level.WARNING if warn else Level.INFO,
             source_ref="settings:account",
+            priority="urgent" if warn else None,
         )
 
     def _token_soon(self, provider: str, account: str, ends: date) -> None:

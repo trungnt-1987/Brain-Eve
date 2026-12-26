@@ -166,6 +166,17 @@ class ReplayCache:
             self._seen[key] = now
             return True
 
+    def forget(self, key: str) -> None:
+        """Take ``key`` back: its delivery was not kept, so the sender's retry is not a replay."""
+        with self._lock:
+            self._seen.pop(key, None)
+
+
+def _clean(text: str) -> str:
+    """``text`` without half characters: JSON may carry ``"\\ud800"`` (a sender that cut an
+    emoji in two), which the database cannot store."""
+    return text.encode("utf-8", "replace").decode()
+
 
 def _summary(payload: bytes, content_type: str) -> tuple[str | None, str]:
     """Extract an optional title and a readable body from the payload."""
@@ -173,7 +184,8 @@ def _summary(payload: bytes, content_type: str) -> tuple[str | None, str]:
     if "json" in content_type or text.lstrip().startswith(("{", "[")):
         try:
             data: Any = json.loads(text)
-        except ValueError:
+            shown = json.dumps(data, ensure_ascii=False, indent=2)
+        except (ValueError, RecursionError):  # not JSON, or nested past any reading
             return None, text
         title = None
         if isinstance(data, dict):
@@ -182,7 +194,7 @@ def _summary(payload: bytes, content_type: str) -> tuple[str | None, str]:
                 if isinstance(value, str) and value.strip():
                     title = value.strip()
                     break
-        return title, json.dumps(data, ensure_ascii=False, indent=2)
+        return _clean(title) if title else None, _clean(shown)
     return None, text
 
 
@@ -332,7 +344,8 @@ class WebhookService:
             raise AuthenticationError(GENERIC_ERROR)
         if hold:
             raise BrainPausedError("Brain is paused; try again later", retry_after=PAUSE_RETRY)
-        if not self._replay.check_and_add(f"{endpoint_id}:{replay_key}"):
+        seen = f"{endpoint_id}:{replay_key}"
+        if not self._replay.check_and_add(seen):
             self._audit.record(
                 "webhook.receive",
                 "failure",
@@ -341,7 +354,11 @@ class WebhookService:
                 details={"reason": "replay"},
             )
             raise ConflictError("duplicate delivery")
-        ref = self._handle(endpoint_id, name, action, body, headers.get("content-type", ""))
+        try:
+            ref = self._handle(endpoint_id, name, action, body, headers.get("content-type", ""))
+        except Exception:
+            self._replay.forget(seen)
+            raise
         with self._db.session() as session:
             stored = session.get(WebhookEndpoint, endpoint_id)
             if stored is not None:

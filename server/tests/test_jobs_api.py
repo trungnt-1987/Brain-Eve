@@ -317,6 +317,50 @@ def test_webhook_plain_text_and_rate_limit(
     assert limited.headers["retry-after"]
 
 
+def test_webhook_events_with_other_content_all_ring(
+    client: TestClient, csrf: dict[str, str], state: AppState
+) -> None:
+    """QA3-07: only the number or the body differs; none is a repeat of the others."""
+    path, secret = _make(client, csrf)
+    anon = TestClient(client.app, base_url="http://localhost")
+    for i in range(5):
+        for body in (b'{"title": "server %d down"}' % i, b'{"order": %d}' % i):
+            assert anon.post(path, content=body, headers=_signed(secret, body)).status_code == 202
+    items = state.jobs.inbox.items()
+    assert len(items) == 10
+    assert not [i.title for i in items if i.read or i.filtered]
+
+
+def test_webhook_half_character_is_stored(
+    client: TestClient, csrf: dict[str, str], state: AppState
+) -> None:
+    """QA3-08: valid JSON whose text was cut inside an emoji."""
+    path, secret = _make(client, csrf)
+    anon = TestClient(client.app, base_url="http://localhost", raise_server_exceptions=False)
+    for body in (b'{"title": "a \\ud800 b", "x": "\\udc00"}', b'"\\ud800"', b"[" * 50_000):
+        response = anon.post(path, content=body, headers=_signed(secret, body))
+        assert response.status_code == 202, response.text
+    assert state.jobs.inbox.items()[-1].title == "[Grafana] a ? b"
+
+
+def test_webhook_retry_after_a_failure_is_not_a_replay(
+    client: TestClient, csrf: dict[str, str], state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, secret = _make(client, csrf, scheme="github")
+    anon = TestClient(client.app, base_url="http://localhost", raise_server_exceptions=False)
+    body = b'{"subject": "x"}'
+    headers = {"X-Hub-Signature-256": sign_github(secret, body), "X-GitHub-Delivery": "d-1"}
+
+    def broken(*_: object, **__: object) -> str:
+        raise RuntimeError("database is locked")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(state.jobs.webhooks, "_handle", broken)
+        assert anon.post(path, content=body, headers=headers).status_code == 500
+    assert anon.post(path, content=body, headers=headers).status_code == 202
+    assert anon.post(path, content=body, headers=headers).status_code == 409
+
+
 def test_random_ids_share_one_limit_and_are_not_audited(
     client: TestClient, csrf: dict[str, str], state: AppState
 ) -> None:

@@ -73,6 +73,7 @@ def test_groups_and_priorities() -> None:
     assert group_of("system", source_ref="incident:7") == "incident"
     assert group_of("system", source_ref="models:claude") == "connection"
     assert group_of("system", source_ref="update:eve-v0.0.3") == "update"
+    assert group_of("system", source_ref="settings:account") == "connection"
     assert group_of("system") == "other"
     assert priority_of("reminder") == "urgent"
     assert priority_of("question") == "urgent"
@@ -125,6 +126,27 @@ def test_repeat_rule_n10() -> None:
     assert policy.decide("job", "urgent", "Đồng bộ lần 10").verdict == "loud"
     clock.advance(6 * 3600 + 1)
     assert policy.decide("job", "important", "Đồng bộ lần 11").verdict == "loud"
+
+
+def test_waiting_cards_and_different_events_are_no_repeats() -> None:
+    """QA3-07: the fourth card or the fourth server down must ring like the first."""
+    policy, _, _ = _policy()
+
+    def tell(group: str, title: str, source: str, body: str = "") -> str:
+        return policy.decide(group, "important", title, source, body).why
+
+    assert [
+        tell("question", "Cần bạn duyệt: An xin chạy send_mail", f"approval:{i}") for i in range(6)
+    ] == [""] * 6
+    assert [tell("job", f"[M] Máy chủ {i} ngừng", "webhook:a") for i in range(6)] == [""] * 6
+    assert [tell("job", "Webhook: GH", "webhook:a", f"đơn {i}") for i in range(6)] == [""] * 6
+    # The very same event is still a repeat, per webhook.
+    same = [tell("job", "Webhook: GH", "webhook:a", "như nhau") for _ in range(5)]
+    assert same == [""] * REPEAT_N + ["repeat", "repeat"]
+    assert tell("job", "Webhook: GH", "webhook:b", "như nhau") == ""
+    # The owner's own rule on the kind still mutes them.
+    policy.set_rule("question", signature("Cần bạn duyệt: An xin chạy send_mail"), "mute")
+    assert tell("question", "Cần bạn duyệt: An xin chạy send_mail", "approval:9") == "muted"
 
 
 def test_a_job_that_cries_wolf_loses_urgent_n3() -> None:
@@ -524,3 +546,14 @@ def test_eve_notify_undo_gives_a_rule_back_to_its_project() -> None:
 
 def test_eve_notify_is_registered(state: AppState) -> None:
     assert state.tooling.hub.find("eve_notify") is not None
+
+
+def test_a_security_notice_is_urgent_under_connections(state: AppState) -> None:
+    """QA1-04: it rings although "Khác" is off and "Kết nối và đăng nhập" wants urgent only."""
+    state.core.notify_policy.set_mode("other", "off")
+    state.core.notify_policy.set_mode("connection", "urgent")
+    state.core._security_alert("Có người đăng nhập bằng mã khôi phục", "x", True)
+    state.core._security_alert("Bộ mã khôi phục vừa được tạo lại", "x", False)
+    told, sign_in = state.jobs.inbox.items()
+    assert (sign_in.group, sign_in.priority, sign_in.filtered) == ("connection", "urgent", None)
+    assert (told.group, told.priority, told.filtered) == ("connection", "important", "mode")

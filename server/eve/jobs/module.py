@@ -173,10 +173,12 @@ class JobsModule:
             logger.warning("notification choices unreadable; using the defaults", exc_info=True)
             return NotifyPrefs()
 
-    def _decide(self, group: str, priority: str, title: str, source: str | None) -> Decision:
+    def _decide(
+        self, group: str, priority: str, title: str, source: str | None, body: str
+    ) -> Decision:
         if self.policy is None:
             return Decision(group, priority, signature(title))
-        return self.policy.decide(group, priority, title, source)
+        return self.policy.decide(group, priority, title, source, body)
 
     def prune(self) -> int:
         """Remove old read and archived items as the owner chose (round 11, T8). Audited when
