@@ -849,3 +849,37 @@ def test_zip_names_without_the_utf8_flag_keep_their_vietnamese(tmp_path: Path) -
     report = bundle.inspect(path, sealed=False, max_bytes=10_000_000)
     names = {rel for _, rel, _ in report.vault}
     assert {*wanted, "plain.md", "Có cờ.md"} <= names
+
+
+def test_old_exports_and_uploads_go_without_another_one(
+    app_and_state: tuple[Any, AppState], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV3-04: they went only when the owner opened Xuất/Nhập again, which may be never."""
+    from eve.brains import transfer
+
+    monkeypatch.setattr(transfer, "EXPORT_KEEP_SECONDS", 0.05)
+    app, state = app_and_state
+    folder = state.core.settings.data_dir / ".brain-io"
+    (folder / "exports").mkdir(parents=True)
+    (folder / "uploads").mkdir()
+    left = folder / "uploads" / "0123.part"
+    left.write_bytes(b"x")
+    os.utime(left, (1, 1))
+    with TestClient(app):
+        for _ in range(200):
+            if not left.exists():
+                break
+            time.sleep(0.02)
+        assert not left.exists()  # found at the start
+        jobs = state.core.transfers._exports
+        job = transfer.ExportJob(id="a" * 32, brain_id="abcdefgh", kind="notes", name="x.zip")
+        job.path, job.state = folder / "exports" / "x.zip", "ready"
+        job.path.write_bytes(b"x")
+        jobs[job.id] = job
+        job.finished = time.time()
+        for _ in range(200):
+            if not job.path.exists():
+                break
+            time.sleep(0.02)
+        assert not job.path.exists()  # and later, without any request
+        assert job.id not in jobs

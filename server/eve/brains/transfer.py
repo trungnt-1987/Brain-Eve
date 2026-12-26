@@ -159,6 +159,15 @@ def _error_code(exc: BaseException) -> str:
     return exc.code if isinstance(exc, EveError) else "internal_error"
 
 
+def _dropped(path: Path) -> bool:
+    """Delete a file; False while Windows keeps it for a download that is still running."""
+    try:
+        path.unlink(missing_ok=True)
+    except PermissionError:
+        return False
+    return True
+
+
 class TransferService:
     """Export and import jobs of the server. Jobs live in memory; files in ``.brain-io/``."""
 
@@ -199,20 +208,31 @@ class TransferService:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
+    async def sweep_loop(self) -> None:
+        """Background task of the server: an export nobody comes back for goes too, and so do
+        the files a start finds (a whole Brain may be gigabytes)."""
+        while True:
+            try:
+                await asyncio.to_thread(self.sweep)
+            except Exception:  # pragma: no cover - logged, retried next round
+                logger.exception("export and import files: sweep failed")
+            await asyncio.sleep(EXPORT_KEEP_SECONDS)
+
     def sweep(self, now: float | None = None) -> None:
         """Delete exports past their 30 minutes and uploads left for a day."""
         moment = now or time.time()
         with self._lock:
             for jid, job in list(self._exports.items()):
                 if job.finished and moment - job.finished > EXPORT_KEEP_SECONDS:
-                    if job.path:
-                        job.path.unlink(missing_ok=True)
+                    if job.path and not _dropped(job.path):
+                        continue
                     del self._exports[jid]
             for uid, up in list(self._imports.items()):
-                if up.state in {"uploading", "done", "failed"} and (
-                    moment - up.created > UPLOAD_KEEP_SECONDS
+                if (
+                    up.state in {"uploading", "done", "failed"}
+                    and (moment - up.created > UPLOAD_KEEP_SECONDS)
+                    and _dropped(up.path)
                 ):
-                    up.path.unlink(missing_ok=True)
                     del self._imports[uid]
         # Files of jobs this process does not know (the server restarted): old ones go.
         for folder in ("exports", "uploads"):

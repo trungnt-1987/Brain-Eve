@@ -96,6 +96,8 @@ def create_fastapi(core: CoreState) -> FastAPI:
         await core.brains.start_all()
         # Brains whose 30 days in the trash are over are deleted for good (PR 2b-2).
         sweeper = asyncio.create_task(core.brains.purge_loop(), name="eve-brain-trash")
+        # Finished exports and uploads left half way do not stay on the disk.
+        files = asyncio.create_task(core.transfers.sweep_loop(), name="eve-brain-files")
         # Automatic background model: MAIN picks a light and a middle model (EVE-100).
         picks = asyncio.create_task(core.models.auto_loop(), name="eve-models-auto")
         # A local card (Ollama) a chat failed on is tried again until it answers (B2).
@@ -114,7 +116,8 @@ def create_fastapi(core: CoreState) -> FastAPI:
         remote = asyncio.create_task(core.remote_loop(), name="eve-remote-access")
         # Meetings (v0.1.30): converts recordings, removes sound older than 30 days.
         meetings = asyncio.create_task(core.meetings.loop(), name="eve-meetings")
-        tasks = [sweeper, announcer, picks, local, tokens, digest, github, daily, remote, meetings]
+        tasks = [sweeper, files, announcer, picks, local, tokens, digest, github, daily, remote]
+        tasks.append(meetings)
         if core.helpers is not None:  # Eve for Windows: no containers to do this
             tasks.append(asyncio.create_task(core.helpers.run(), name="eve-helpers"))
         if core.desktop is not None and core.desktop.claude is not None:
