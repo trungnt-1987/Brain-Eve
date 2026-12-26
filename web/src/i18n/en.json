@@ -137,6 +137,11 @@
       "open": "Connected",
       "closed": "Disconnected"
     },
+    "lost": {
+      "cut": "The connection was lost while Eve was answering, so the answer stops here.",
+      "waiting": "The connection was lost while Eve was answering and no answer is stored yet. If Eve finishes it, it will appear here.",
+      "missing": "The connection was lost before the question reached Eve. It was not sent and is back in the box."
+    },
     "error": {
       "offline": "Not connected to the server yet. Please wait a moment.",
       "provider_unavailable": "This model is not connected yet: it has no API key or address.",
@@ -799,6 +804,11 @@
     "showing": "Showing {{from}}–{{to}} of {{total}}",
     "prev": "Previous",
     "next": "Next"
+  },
+  "channels": {
+    "name": {
+      "zalo_personal": "Personal Zalo"
+    }
   },
   "overview": {
     "phone": {

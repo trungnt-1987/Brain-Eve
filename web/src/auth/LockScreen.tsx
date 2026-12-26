@@ -80,7 +80,6 @@ export function LockScreen({ session, onUnlocked, onEnded, onSignOut }: Props) {
     } catch (err) {
       setPin('');
       explain(err);
-      pinRef.current?.focus();
     } finally {
       setBusy(false);
     }
@@ -130,7 +129,9 @@ export function LockScreen({ session, onUnlocked, onEnded, onSignOut }: Props) {
               autoComplete="off"
               maxLength={PIN_LENGTH}
               value={pin}
-              disabled={busy}
+              // Not disabled: that takes the cursor out of the box, and a PIN typed again after a
+              // wrong one would go nowhere (RQA1-05).
+              readOnly={busy}
               onChange={(e) => changePin(e.target.value)}
               aria-describedby={error ? 'lock-error' : undefined}
             />

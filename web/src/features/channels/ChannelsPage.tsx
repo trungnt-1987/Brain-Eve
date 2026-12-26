@@ -36,6 +36,7 @@ import {
   type ChannelInfo,
   checkChannel,
   listChannels,
+  namedChannels,
   OAUTH_CHANNELS,
   type PairingCode,
   registerWebhook,
@@ -179,13 +180,8 @@ export function ChannelsPage() {
   const { t } = useTranslation();
   const phone = usePhone();
   const [loaded, setChannels] = useState<ChannelInfo[] | null>(null);
-  // The name of a channel in the page's language (the server sends the Vietnamese one).
   const channels = useMemo(
-    () =>
-      loaded?.map((c) => ({
-        ...c,
-        label: t(`channels.name.${c.id}`, { defaultValue: c.label }),
-      })) ?? null,
+    () => (loaded ? namedChannels(loaded, t) : null),
     [loaded, t],
   );
   const [secrets, setSecretsState] = useState<Record<string, SecretInfo>>({});

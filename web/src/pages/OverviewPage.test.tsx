@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -286,6 +286,19 @@ describe('OverviewPage', () => {
       .getAllByRole('listitem')
       .filter((li) => li.classList.contains('ov-chip'));
     expect(chips.map((li) => li.textContent)).toEqual(['Messenger']);
+  });
+
+  it('names every channel in the language of the page (RQA1-03)', async () => {
+    const rows = [
+      channel('zalo_personal', 'Zalo cá nhân', { poll_failures: 5 }),
+      channel('zalo_personal', 'Zalo cá nhân', { enabled: false }),
+    ];
+    fetchMock.queue('GET /api/channels', jsonResponse(200, rows));
+    renderPage();
+    expect(await within(card('Kết nối chatbot')).findAllByText(/^Zalo cá nhân/)).toHaveLength(2);
+    await act(async () => void (await i18n.changeLanguage('en')));
+    expect(within(card('Chatbot connections')).getAllByText(/^Personal Zalo/)).toHaveLength(2);
+    expect(screen.queryByText(/Zalo cá nhân/)).toBeNull();
   });
 
   it('shows only a summary and chips when no channel is on', async () => {

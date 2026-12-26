@@ -277,9 +277,6 @@ const en = {
     whoHelp: 'Only the account paired with a /pair code gets answers from Eve.',
     pairedWith: 'Paired: {{owner}}',
     pairedNoName: 'Owner account paired',
-    name: {
-      zalo_personal: 'Personal Zalo',
-    },
     notPairedYet: 'Not paired',
     notPairedHelp: 'The channel is running. Eve only answers the paired account: press Get pairing code, then send the /pair code from your own account to this channel.',
     savedBadge: 'saved',

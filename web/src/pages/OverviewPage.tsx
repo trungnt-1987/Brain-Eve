@@ -79,6 +79,7 @@ import {
   type TodoItem,
   todoItems,
 } from '../overview/data';
+import { namedChannels } from '../features/channels/api';
 import { KpiRow } from '../overview/KpiRow';
 import { PhoneHead } from '../shell/phone/PhoneBar';
 import { ActionSheet, type SheetEntry } from '../ui/Sheet';
@@ -162,7 +163,10 @@ export function OverviewPage({
   const phone = usePhone();
   const [now, setNow] = useState(() => new Date());
   const [read, setData] = useState<OverviewData>({});
-  const data = useMemo<OverviewData>(() => ({ ...read, unread }), [read, unread]);
+  const data = useMemo<OverviewData>(
+    () => ({ ...read, channels: read.channels && namedChannels(read.channels, t), unread }),
+    [read, t, unread],
+  );
   const [failed, setFailed] = useState<ReadonlySet<Source>>(new Set());
   const [loaded, setLoaded] = useState<ReadonlySet<Source>>(new Set());
   const [layout, setLayout] = useState<CardLayout[]>(() => normalize(null));

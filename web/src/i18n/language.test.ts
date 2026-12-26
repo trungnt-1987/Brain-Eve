@@ -50,7 +50,10 @@ describe('the words of a language', () => {
   it('stay as they are when the others cannot be fetched, and the start says when there are none', async () => {
     const first = await fresh(null, ['en']);
     await first.startLanguage();
+    const said = vi.fn();
+    window.addEventListener(first.LANGUAGE_NOT_LOADED, said, { once: true });
     await first.switchLanguage('en');
+    expect(said).toHaveBeenCalledTimes(1); // the page says why nothing changed (RQA1-02)
     expect(first.default.t('hello')).toBe('Xin chào');
     const second = await fresh('en', ['en']);
     expect(await second.startLanguage()).toBe(true);

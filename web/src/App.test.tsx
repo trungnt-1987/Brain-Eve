@@ -214,11 +214,20 @@ describe('App lock', () => {
     expect(screen.queryByRole('navigation', { name: 'Điều hướng chính' })).toBeNull();
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText('PIN 6 số'), '111111');
+    // The box stays one that can hold the cursor while Eve answers (RQA1-05).
+    let wasDisabled = false;
+    const box = screen.getByLabelText('PIN 6 số');
+    new MutationObserver(() => (wasDisabled ||= box.hasAttribute('disabled'))).observe(box, { attributes: true });
+    await user.type(box, '111111');
     expect(await screen.findByRole('alert')).toHaveTextContent('Sai PIN. Còn 4 lần thử.');
+    expect(box).toHaveFocus();
+    expect(wasDisabled).toBe(false);
+    await user.keyboard('222222');
+    await waitFor(() => expect(calls.filter((c) => c === 'POST /api/auth/unlock')).toHaveLength(2));
+    await waitFor(() => expect(box).toHaveValue(''));
     for (const digit of '482916') await user.click(screen.getByRole('button', { name: digit }));
     // Unlocked: the app is back (its bell poll is locked in this test, so it locks again).
-    await waitFor(() => expect(calls.filter((c) => c === 'POST /api/auth/unlock')).toHaveLength(2));
+    await waitFor(() => expect(calls.filter((c) => c === 'POST /api/auth/unlock')).toHaveLength(3));
   });
 
   it('locks from the top bar and tells the server', async () => {

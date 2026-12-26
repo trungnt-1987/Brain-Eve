@@ -4,7 +4,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import i18n from '../i18n';
+import i18n, { LANGUAGE_NOT_LOADED } from '../i18n';
 import { App } from '../App';
 import { request, setBrain } from '../api';
 import { jsonResponse } from '../test-utils';
@@ -188,6 +188,33 @@ describe('new version', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(await screen.findByRole('status')).toHaveTextContent('Eve có bản cập nhật mới.');
+  });
+
+  it('says why a language did not come: an updated Eve reloads the page, else it waits (RQA1-02)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const reload = vi.fn();
+    const real = window.location;
+    window.sessionStorage.clear();
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...real, pathname: '/overview', reload } });
+    const ask = () => act(async () => void window.dispatchEvent(new Event(LANGUAGE_NOT_LOADED)));
+    try {
+      stamp('aaaa1111bbbb2222');
+      fetchMock.mockResolvedValue(jsonResponse(200, { build: 'aaaa1111bbbb2222' }));
+      render(<PwaBands />);
+      await ask();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Chưa tải được ngôn ngữ vừa chọn');
+      await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Để sau' }));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(reload).not.toHaveBeenCalled();
+
+      fetchMock.mockResolvedValue(jsonResponse(200, { build: 'cccc3333dddd4444' }));
+      await ask();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Eve vừa được cập nhật. Trang đang tải lại');
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1600)));
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: real });
+    }
   });
 
   it('counts the time to the next 3h on this device', () => {

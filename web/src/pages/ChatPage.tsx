@@ -82,6 +82,7 @@ import { latestContext, latestHelp, notePathFor, toolsUsed } from '../chat/group
 import { type LiveTool, type MessageLook, MessageView } from '../chat/MessageView';
 import type { PlanItem } from '../chat/PlanCard';
 import type { RowAction } from '../chat/RowMenu';
+import { type Asked, useAsked } from '../chat/lost';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
 import { useColumns } from '../chat/useColumns';
 import { useSuggest, useSuggestSwitch } from '../chat/useSuggest';
@@ -141,6 +142,14 @@ interface Pending {
   plan?: PlanItem[];
   /** Guide files used for this answer (v0.1.0). */
   help?: { file: string; title: string; headings: string[] }[];
+  /** The connection it came over is gone; the server is asked what became of it. */
+  lost?: boolean;
+}
+
+/** A question on its way, with what goes back in the box if it never reached Eve. */
+interface Sent extends Asked {
+  draft: string;
+  files: StagedFile[];
 }
 
 /** A workflow run as it goes, in a workflow chat of the Trợ lý page (v0.0.3 A8). */
@@ -474,6 +483,8 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   /** The answer of a "/" command: on this screen only, never sent nor saved (as in ma_nguon-mau). */
   const [notice, setNotice] = useState<{ command: string; lines: string[] } | null>(null);
   const activityRef = useRef(onActivity);
+  /** The question whose answer is awaited (RQA1-04). */
+  const asked = useAsked<Sent>();
   /** Words added mid-answer that the answer could not take (5C): sent next. */
   const steerLeft = useRef<string[]>([]);
   const autoReadId = useRef<number | null>(null);
@@ -706,6 +717,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
           // a new chat may have joined a project: its count in the project menu changes
           if (!activeRef.current) void refreshProjects();
           setActiveId(event.conversation_id);
+          asked.started(event.conversation_id, event.user_message_id);
           // The question sent a moment ago gets its real id, so it can be edited at once.
           setMessages((rows) =>
             rows.map((m) => (m.id < 0 && m.role === 'user' ? { ...m, id: event.user_message_id } : m)),
@@ -822,6 +834,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
           );
           break;
         case 'done':
+          asked.ended();
           // "Tự đọc câu trả lời mới" (5E): read once the stored answer is back.
           if (event.status === 'complete') autoReadId.current = event.message_id;
           if (goalRef.current) {
@@ -856,6 +869,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
           }
           break;
         case 'error':
+          asked.ended();
           goalRef.current = null;
           setGoalBar(null);
           setPending(null);
@@ -882,8 +896,76 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
           break;
       }
     },
-    [refreshChats, refreshProjects, refreshProviders, reload, seen, t],
+    [asked, refreshChats, refreshProjects, refreshProviders, reload, seen, t],
   );
+
+  /** The connection dropped mid-answer: nothing more comes over it (RQA1-04). */
+  const lose = useCallback(() => {
+    if (!asked.drop()) return;
+    goalRef.current = null;
+    setGoalBar(null);
+    setConfirming(null);
+    setPending((p) => (p ? { ...p, lost: true, steerable: false, notice: null } : p));
+    if (steerLeft.current.length) {
+      const left = steerLeft.current.join('\n\n');
+      steerLeft.current = [];
+      setDraft((d) => (d ? `${left}\n\n${d}` : left));
+    }
+  }, [asked]);
+
+  /** Nothing is being answered here any more. */
+  const release = useCallback(() => {
+    setPending(null);
+    setConfirming(null);
+    setRun((r) => (r ? { ...r, finished: true } : r));
+  }, []);
+
+  /** Connected again after a drop mid-answer: show what the server has of it. */
+  const recover = useCallback(
+    () =>
+      asked.follow((sent) => {
+        const fresh = sent.conversationId === null;
+        const waiting = t('chat.lost.waiting');
+        const shown = () => activeRef.current === sent.conversationId;
+        return {
+          listChats: () => listConversations(scopeRef.current, false, personaRef.current, personaFilterRef.current),
+          background: personaRef.current?.startsWith('workflow:'),
+          onRows: (id, rows) => {
+            if (fresh && activeRef.current === null) {
+              activeRef.current = id;
+              setActiveId(id);
+            }
+            if (!shown()) return;
+            setMessages((old) => (JSON.stringify(old) === JSON.stringify(rows) ? old : rows));
+          },
+          onFree: (lost) => {
+            release();
+            if (sent.conversationId && lost.state === 'answered') seen(sent.conversationId);
+            else void refreshChats();
+            activityRef.current?.();
+            if (lost.state === 'missing') {
+              if (shown()) setMessages((rows) => rows.filter((m) => m.id > 0));
+              if (sent.draft) setDraft((d) => (d ? `${sent.draft}\n\n${d}` : sent.draft));
+              setFiles((rows) => [...sent.files, ...rows]);
+              setError(t('chat.lost.missing'));
+            } else if (!shown()) return;
+            else if (lost.state !== 'answered') setError(waiting);
+            else if (lost.answer.status === 'cancelled') setError(t('chat.lost.cut'));
+            else {
+              if (lost.answer.status === 'complete') autoReadId.current = lost.answer.id;
+              setError((e) => (e === waiting ? null : e));
+            }
+          },
+        };
+      }),
+    [asked, refreshChats, release, seen, t],
+  );
+
+  /** "Dừng": an answer whose connection is gone has nobody to tell, the box is freed at once. */
+  function stopAnswer() {
+    if (pending?.lost) release();
+    else socket.current?.cancel();
+  }
 
   // The same chat may go on in another tab or on the phone: read again when this page is looked
   // at again, unless an answer is being written here (QA2-07).
@@ -921,16 +1003,21 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
       .catch(() => undefined);
     void refreshChats();
     void refreshArchived();
-    const client = new ChatSocket(currentCsrfToken, handleEvent, (state) => {
-      if (active) setConnection(state);
+    const client = new ChatSocket(currentCsrfToken, handleEvent, (state, code) => {
+      if (!active) return;
+      setConnection(state);
+      if (state === 'closed') lose();
+      // 1008: this page is not let in again by itself, but it can still read the chat.
+      if (state === 'open' || code === 1008) recover();
     });
     socket.current = client;
     client.connect();
     return () => {
       active = false;
       client.close();
+      lose(); // the same page may connect anew (another language)
     };
-  }, [handleEvent, refreshArchived, refreshChats]);
+  }, [handleEvent, lose, recover, refreshArchived, refreshChats]);
 
   // Another Trợ lý picked on the same page: its chats, and a new chat with it.
   useEffect(() => {
@@ -1314,6 +1401,23 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
           : null,
       },
     ]);
+    asked.sent({
+      text,
+      conversationId: activeId,
+      replaceFrom,
+      before: new Map(messages.map((m) => [m.id, m.created_at])),
+      chats: new Set([...chats, ...archivedChats].map((c) => c.id)),
+      // Asked again as it was: the question is still in the chat.
+      draft:
+        replaceFrom !== undefined && messages.find((m) => m.id === replaceFrom)?.content === text
+          ? ''
+          : mode?.goal
+            ? `/goal ${mode.goal.text}`
+            : mode?.plan
+              ? `/plan ${text}`
+              : text,
+      files: withFiles.filter((f) => f.att),
+    });
     setPending(newPending());
     return true;
   }
@@ -1466,7 +1570,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
         void openChat(null);
         return;
       case 'stop':
-        socket.current?.cancel();
+        stopAnswer();
         goalRef.current = null;
         setGoalBar(null);
         setNotice(null);
@@ -2658,7 +2762,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
                 <button
                   type="button"
                   className="cx-send cx-send-stop"
-                  onClick={() => socket.current?.cancel()}
+                  onClick={stopAnswer}
                   aria-label={t('chat.stop')}
                   title={t('chat.stop')}
                 >
