@@ -227,6 +227,8 @@ export interface AgentJob {
   /** team, goal or workflow. */
   source: 'team' | 'goal' | 'workflow';
   bucket: 'needs_you' | 'running' | 'waiting' | 'done';
+  /** How a "done" job ended without its result. */
+  outcome?: '' | 'cancelled' | 'stopped';
   title: string;
   detail: string;
   updated_at: string | null;

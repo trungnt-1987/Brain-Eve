@@ -870,6 +870,8 @@ class GoalService:
         except fr.FrameError as exc:
             raise InvalidInputError(exc.message) from exc
         deadline = frame_deadline
+        if user_text is None and deadline is not None and deadline <= self._clock():
+            raise InvalidInputError("the deadline has already passed")
         reviewer = self.reviewer_of(agent)
         if reviewer:
             try:
@@ -1255,6 +1257,8 @@ class GoalService:
                 raise InvalidInputError(exc.message) from exc
             row.frame, row.guards, row.guard_seq = frame, guards, seq
             if "horizon" in proposal:
+                if deadline is not None and deadline <= now and deadline != _aware(row.deadline):
+                    raise InvalidInputError("the deadline has already passed")
                 row.deadline, row.deadline_told = deadline, False
         if target_path is not None:
             new_target = self._check_target(target_path)

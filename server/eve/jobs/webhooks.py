@@ -79,6 +79,7 @@ class InvalidWebhookError(EveError):
     code = "invalid_webhook"
 
 
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _DIGITS = re.compile(r"[0-9]{1,16}")
 
 
@@ -239,7 +240,7 @@ class WebhookService:
         actor: str | None = None,
     ) -> WebhookCreated:
         """New endpoint with a fresh 256-bit secret."""
-        name = " ".join(name.split())[:100]
+        name = " ".join(_CONTROL.sub(" ", name).split())[:100]
         if not name:
             raise InvalidWebhookError("name is required")
         endpoint_id = secrets.token_hex(16)

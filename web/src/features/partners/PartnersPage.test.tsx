@@ -51,6 +51,7 @@ const LESSON = {
 const JOBS = [
   { id: 'team:3', source: 'team', bucket: 'needs_you', title: 'Soạn bảng giá', detail: 'Đang chờ: approval', updated_at: '2026-12-05T09:30:00Z', href: '/teams?team=t1' },
   { id: 'goal:5', source: 'goal', bucket: 'running', title: 'Trả lời trong 5 phút', detail: '', updated_at: '2026-12-05T09:00:00Z', href: '' },
+  { id: 'team:4', source: 'team', bucket: 'done', outcome: 'cancelled', title: 'Việc bỏ', detail: 'Trưởng nhóm đã huỷ.', updated_at: '2026-12-05T08:00:00Z', href: '' },
 ];
 const FLOW = {
   slug: 'blog',
@@ -395,6 +396,9 @@ describe('PartnersPage', () => {
     await user.click(work);
     expect(await screen.findByText('Soạn bảng giá')).toBeInTheDocument();
     expect(screen.getByText('Trả lời trong 5 phút')).toBeInTheDocument();
+    // A cancelled job never reads "Đã xong" (QA3-17).
+    expect(screen.getByText('Việc bỏ').closest('li')).toHaveTextContent('Đã huỷ');
+    expect(screen.getByText('Việc bỏ').closest('li')).not.toHaveTextContent('Đã xong');
     await user.selectOptions(screen.getByLabelText('Trạng thái'), 'running');
     expect(screen.queryByText('Soạn bảng giá')).not.toBeInTheDocument();
     expect(screen.getByText('Trả lời trong 5 phút')).toBeInTheDocument();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -272,6 +272,13 @@ describe('Auto and Cộng hưởng', () => {
     await user.type(screen.getByRole('textbox', { name: /Phải có các cụm từ/ }), 'http, Nguồn');
     const allow = screen.getByRole('checkbox', { name: /Cho phép ghi vào/ });
     expect(allow).toBeDisabled();
+    // A deadline that has passed is said at once and nothing is sent (QA3-17).
+    const due = screen.getByLabelText('Hạn (không bắt buộc)');
+    fireEvent.change(due, { target: { value: '2020-01-01T08:00' } });
+    await user.click(screen.getByRole('button', { name: 'Giao' }));
+    expect(await screen.findByText(/Hạn đã qua/)).toBeInTheDocument();
+    expect(bodyOf('POST', '/api/goals')).toEqual([]);
+    fireEvent.change(due, { target: { value: '' } });
     await user.click(screen.getByRole('button', { name: 'Giao' }));
     await waitFor(() =>
       expect(bodyOf('POST', '/api/goals')).toEqual([

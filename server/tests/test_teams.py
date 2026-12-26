@@ -354,6 +354,13 @@ def test_questions_while_planning_do_not_pile_up_whole_job_parts(brain: AppState
     assert work == ["cancelled", "cancelled", "cancelled", "done"]
 
 
+def test_a_pinned_decision_needs_visible_text(brain: AppState) -> None:
+    tid, _ = team_with(brain, FakeProvider(), "Bán hàng")
+    with pytest.raises(InvalidTeamError, match="empty decision"):
+        brain.teams.pin(tid, actor="t", text="\x00\x01")
+    assert brain.teams.pin(tid, actor="t", text="\x00Dòng 1\nDòng 2")["text"] == "Dòng 1\nDòng 2"
+
+
 def test_limits_block_and_extend(brain: AppState) -> None:
     provider = Play(["kế hoạch", "làm", "tổng kết"])
     tid, _ = team_with(brain, provider, "Bán hàng")

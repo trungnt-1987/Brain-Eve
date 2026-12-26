@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from eve.jobs.webhooks import ReplayCache, sign_eve, sign_github
+from eve.jobs.webhooks import InvalidWebhookError, ReplayCache, sign_eve, sign_github
 from eve.state import AppState
 from tests.conftest import login
 
@@ -329,6 +329,12 @@ def test_webhook_events_with_other_content_all_ring(
     items = state.jobs.inbox.items()
     assert len(items) == 10
     assert not [i.title for i in items if i.read or i.filtered]
+
+
+def test_webhook_name_of_control_characters_is_empty(state: AppState) -> None:
+    with pytest.raises(InvalidWebhookError, match="name is required"):
+        state.jobs.webhooks.create("\x00\x1f")
+    assert state.jobs.webhooks.create("\x00Gra\x07fana").endpoint.name == "Gra fana"
 
 
 def test_webhook_half_character_is_stored(

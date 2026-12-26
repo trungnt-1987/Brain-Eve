@@ -262,6 +262,10 @@ class PostResult:
     created: bool
 
 
+#: Control characters that show as nothing (line breaks and tabs stay).
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
 def rows_of(result: Any) -> int:
     """Rows an UPDATE changed (compare-and-set checks)."""
     return int(getattr(result, "rowcount", 0) or 0)
@@ -1202,7 +1206,7 @@ class TeamService:
                 if msg is None or msg.team_id != team_id:
                     raise NotFoundError("message not found")
                 text = text or msg.text
-            text = _clip(text, 500)
+            text = _clip(_CONTROL.sub(" ", text), 500)
             if not text:
                 raise InvalidTeamError("empty decision")
             n = session.scalar(

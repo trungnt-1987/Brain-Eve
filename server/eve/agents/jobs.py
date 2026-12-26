@@ -7,6 +7,7 @@ gives it work: a Team job it has a step in, one of its goals (Mục tiêu, the A
 run of a Quy trình it takes part in. Nothing is stored here; each source keeps its own rows and
 this only reads them. A job is in one of four buckets, the ones ma_nguon-mau's list uses:
 ``needs_you`` (waits for the owner), ``running``, ``waiting`` (queued or paused) and ``done``.
+A job that ended without its result is ``done`` too; its ``outcome`` says how (QA3-17).
 """
 
 from __future__ import annotations
@@ -44,12 +45,20 @@ _RUN = {"running": "running", "error": "needs_you", "done": "done", "stopped": "
 
 
 def _item(
-    ident: str, source: str, bucket: str, title: str, detail: str, when: datetime | None, href: str
+    ident: str,
+    source: str,
+    bucket: str,
+    title: str,
+    detail: str,
+    when: datetime | None,
+    href: str,
+    status: str,
 ) -> dict[str, Any]:
     return {
         "id": ident,
         "source": source,
         "bucket": bucket,
+        "outcome": status if status in ("cancelled", "stopped") else "",
         "title": title[:200] or "-",
         "detail": detail[:300],
         "updated_at": when.isoformat() if when else None,
@@ -78,6 +87,7 @@ def agent_jobs(db: Database, slug: str) -> list[dict[str, Any]]:
                     note,
                     job.updated_at,
                     f"/teams?team={job.team_id}",
+                    job.status,
                 )
             )
         for goal in session.scalars(
@@ -95,6 +105,7 @@ def agent_jobs(db: Database, slug: str) -> list[dict[str, Any]]:
                     goal.last_reason,
                     goal.updated_at,
                     "",
+                    goal.status,
                 )
             )
         runs = session.scalars(
@@ -115,6 +126,7 @@ def agent_jobs(db: Database, slug: str) -> list[dict[str, Any]]:
                     run.error or "",
                     run.finished_at or run.started_at,
                     f"/partners?p=workflow:{run.slug}",
+                    run.status,
                 )
             )
     order = {b: i for i, b in enumerate(BUCKETS)}
