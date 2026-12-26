@@ -362,6 +362,8 @@ def test_review_card_accept_is_bound_and_idempotent(brain: AppState) -> None:
     assert view is not None
     assert view["waiting"]
     assert not view["editable"]
+    assert brain.teams.get(tid).approvals == 1  # counted on the tab that shows it (QA3-11)
+    assert brain.teams.approvals(tid) == []
     card = [m for m in brain.teams.messages(tid) if m.meta.get("acceptance")][-1]
     assert card.meta["acceptance"] == {
         "job": job_id,
@@ -394,6 +396,7 @@ def test_review_card_accept_is_bound_and_idempotent(brain: AppState) -> None:
         tid, job_id, "accept", revision=1, round_=1, decision_key="k-000003", actor="trung"
     )
     assert again == got
+    assert brain.teams.get(tid).approvals == 0
     other = svc.decide(tid, job_id, "reject", note="x", decision_key="k-000003", actor="trung")
     assert other == {"ok": False, "error": "decision_key_conflict"}
     view = svc.view(tid, job_id)

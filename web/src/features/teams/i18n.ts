@@ -367,7 +367,7 @@ const vi = {
     approval: {
       empty: 'Không có gì chờ duyệt.',
       acceptance: 'Việc chờ Trưởng nhóm nghiệm thu',
-      shared: 'Các thẻ này cũng hiện ở nút "Phê duyệt" cạnh chuông. Duyệt ở đâu cũng được, mỗi thẻ chỉ được quyết một lần.',
+      shared: 'Các thẻ này cũng hiện ở nút "Phê duyệt" cạnh chuông, riêng thẻ nghiệm thu sản phẩm chỉ có ở team. Duyệt ở đâu cũng được, mỗi thẻ chỉ được quyết một lần.',
       kind: { plan: 'Kế hoạch', step: 'Kết quả một bước', action: 'Hành động ra ngoài', question: 'Xin ý kiến' },
       job: 'Việc #{{id}}',
       calls: 'Lời gọi sẽ chạy đúng một lần khi được duyệt:',
@@ -842,7 +842,7 @@ const en = {
     approval: {
       empty: 'Nothing waits for approval.',
       acceptance: 'Jobs waiting for the lead to accept',
-      shared: 'These cards also appear under the "Approvals" button next to the bell. Decide them in either place; each card is decided only once.',
+      shared: 'These cards also appear under the "Approvals" button next to the bell, except product acceptance, which stays in the team. Decide them in either place; each card is decided only once.',
       kind: { plan: 'Plan', step: 'Result of a step', action: 'Outside action', question: 'Question' },
       job: 'Job #{{id}}',
       calls: 'These calls run exactly once when approved:',

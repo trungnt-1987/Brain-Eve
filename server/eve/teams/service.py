@@ -498,6 +498,16 @@ class TeamService:
             .select_from(TeamApproval)
             .where(TeamApproval.team_id == row.id, TeamApproval.status == "pending")
         )
+        # A product waiting for "Đạt" is a card of the same tab (QA3-11).
+        reviews = session.scalar(
+            select(func.count())
+            .select_from(TeamJob)
+            .where(
+                TeamJob.team_id == row.id,
+                TeamJob.status == "blocked",
+                TeamJob.blocked == ACCEPT_REVIEW,
+            )
+        )
         last = session.scalar(select(func.max(TeamMessage.id)).where(TeamMessage.team_id == row.id))
         return TeamView(
             id=row.id,
@@ -511,7 +521,7 @@ class TeamService:
             rev=row.rev,
             members=members,
             jobs_open=int(jobs_open or 0),
-            approvals=int(approvals or 0),
+            approvals=int(approvals or 0) + int(reviews or 0),
             last_message_id=int(last or 0),
             created_at=row.created_at,
             updated_at=row.updated_at,

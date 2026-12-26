@@ -23,6 +23,11 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** A card that stays open (Team) carries a date decades away: that is no deadline to show (QA3-11). */
+function expires(at: string): boolean {
+  return Date.parse(at) - Date.now() < 366 * 24 * 3600_000;
+}
+
 function Item({ item, onDone }: { item: Approval; onDone: () => void }) {
   const { t } = useTranslation();
   const [asking, setAsking] = useKept<'request_changes' | 'reject' | null>(`approval.${item.id}.asking`, null);
@@ -61,7 +66,7 @@ function Item({ item, onDone }: { item: Approval; onDone: () => void }) {
         <span className={`ap-chip st-${item.status}`}>{t(`approvals.status.${item.status}`, item.status)}</span>
         <span className="ap-meta">
           {t('approvals.from', { source: item.source_label })} · {formatDateTime(item.created_at)}
-          {open && item.expires_at ? ` · ${t('approvals.expires', { when: formatDateTime(item.expires_at) })}` : ''}
+          {open && item.expires_at && expires(item.expires_at) ? ` · ${t('approvals.expires', { when: formatDateTime(item.expires_at) })}` : ''}
         </span>
       </div>
       {item.untrusted && open && <p className="ap-warn">{t('approvals.untrusted')}</p>}
