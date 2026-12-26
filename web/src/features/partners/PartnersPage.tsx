@@ -52,6 +52,7 @@ import {
   type AgentsList,
   type AgentSummary,
   deleteAgent,
+  getAgent,
   deleteTag,
   type ImportPlan,
   importShare,
@@ -420,17 +421,23 @@ function PartnerList({ page, look, tab, onTab, data, workflows, persona, error, 
     }
   }
 
-  function askDelete(row: { key: string; name: string }, flow: boolean) {
+  async function askDelete(row: { key: string; name: string }, flow: boolean) {
     const slug = row.key.split(':')[1] ?? '';
-    const ask = flow ? 'partners.confirmDeleteWorkflow' : 'partners.confirmDeleteAgent';
-    void confirm({ body: t(ask, { name: row.name }), confirmLabel: t('partners.menu.delete'), tone: 'danger' }).then((ok) => {
-      if (!ok) return;
-      void act(async () => {
-        await (flow ? deleteWorkflow(slug) : deleteAgent(slug));
-        onToast(t('partners.deleted', { name: row.name }));
-        if (persona === row.key) onSelect('core');
-      }, row.name);
-    });
+    let body = t(flow ? 'partners.confirmDeleteWorkflow' : 'partners.confirmDeleteAgent', { name: row.name });
+    if (!flow) {
+      // The workflows that stop working without it are named (QA3-04).
+      const used = await getAgent(slug).then(
+        (agent) => agent.workflows,
+        () => [],
+      );
+      if (used.length) body += ` ${t('partners.usedBy', { count: used.length, names: used.map((name) => `"${name}"`).join(', ') })}`;
+    }
+    if (!(await confirm({ body, confirmLabel: t('partners.menu.delete'), tone: 'danger' }))) return;
+    await act(async () => {
+      await (flow ? deleteWorkflow(slug) : deleteAgent(slug));
+      onToast(t('partners.deleted', { name: row.name }));
+      if (persona === row.key) onSelect('core');
+    }, row.name);
   }
 
   /** The new name of the tag that filters the list. */
