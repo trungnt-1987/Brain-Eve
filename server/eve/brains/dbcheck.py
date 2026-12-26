@@ -20,10 +20,12 @@ from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
+from alembic.script import ScriptDirectory
+
 from eve.brain.store import InvalidPathError, normalize_path
 from eve.core import migrate
 
-from .bundle import BadBundleError
+from .bundle import BadBundleError, NewerBundleError
 
 _SPACE = re.compile(r"\s+")
 _FOLDER = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
@@ -123,7 +125,16 @@ def _revision(con: sqlite3.Connection) -> str:
     return str(rows[0][0])
 
 
+def _is_newer(revision: str) -> bool:
+    """Whether ``revision`` is a step after the last one of this Eve ("0046_..." after 0045)."""
+    steps = ScriptDirectory.from_config(migrate.alembic_config("sqlite://"))
+    last = steps.get_current_head() or ""
+    return revision[:4].isdecimal() and revision[:4] > last[:4]
+
+
 def _reference(work: Path, revision: str) -> dict[tuple[str, str], object]:
+    if _is_newer(revision):
+        raise NewerBundleError("the Brain database is from a newer Eve")
     ref = work / f"reference-{revision}.db"
     ref.unlink(missing_ok=True)
     try:

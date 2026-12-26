@@ -12,6 +12,8 @@ from typing import Any
 
 import yaml
 
+from eve.core.errors import EveError
+
 _FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
 # [[target]], [[target|alias]], [[target#heading]], ![[embed]]; target may not hold ] | # ^
 # "[" is not allowed inside the target or the heading part: a note full of "[[" would otherwise
@@ -21,6 +23,12 @@ _FENCE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.DOTALL | re.MULTILINE)
 _INLINE_CODE = re.compile(r"`[^`\n]*`")
 _INLINE_TAG = re.compile(r"(?<![\w/#&])#([^\W\d][\w/-]*)", re.UNICODE)
 _WORD = re.compile(r"\w+", re.UNICODE)
+#: How deep lists and mappings of a frontmatter may stand in each other; people use two or
+#: three. libyaml reads about a thousand levels, but copying, writing or answering with such a
+#: value fails past a few hundred, and one note then broke every list (RSEC-01).
+MAX_NESTING = 50
+#: Python writes no number of more than 4,300 digits.
+_MAX_INT_BITS = 10_000
 
 
 @dataclass(frozen=True)
@@ -60,6 +68,42 @@ class _NoAliasLoader(yaml.SafeLoader):
 _FAST_LOADER: Any = getattr(yaml, "CSafeLoader", None)
 
 
+def unusable(value: Any) -> str:
+    """Why a frontmatter cannot be copied, written and sent to a page, or an empty string."""
+    level = [value]
+    depth = 0
+    while level:
+        inner: list[Any] = []
+        for item in level:
+            if depth > MAX_NESTING and isinstance(item, dict | list | tuple):
+                return "lists or mappings are nested too deeply"
+            if isinstance(item, dict):
+                inner += [*item, *item.values()]
+            elif isinstance(item, list | tuple | set):  # tuples: the pairs of ``!!omap``
+                inner += item
+            elif isinstance(item, int) and item.bit_length() > _MAX_INT_BITS:
+                return "a number is too long"
+            elif isinstance(item, str | bytes):
+                try:
+                    item.encode() if isinstance(item, str) else item.decode()
+                except UnicodeError:
+                    return "a value is not text"
+        level = inner
+        depth += 1
+    return ""
+
+
+def load_yaml(text: str) -> Any:
+    """The YAML of a frontmatter. Everything Eve cannot use raises ``yaml.YAMLError``."""
+    try:
+        data = _load(text)
+    except (ValueError, RecursionError) as exc:  # ValueError: a date like 2026-13-45
+        raise yaml.YAMLError(f"unreadable frontmatter: {type(exc).__name__}") from exc
+    if problem := unusable(data):
+        raise yaml.YAMLError(f"unusable frontmatter: {problem}")
+    return data
+
+
 def _load(text: str) -> Any:
     """An alias needs a ``*``: text without one goes to the fast loader, which cannot refuse
     aliases. Tabs, and text the fast loader does not accept, go to the other one: the two judge
@@ -78,8 +122,8 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     if not match:
         return {}, text
     try:
-        data = _load(match.group(1))
-    except (yaml.YAMLError, ValueError, RecursionError):  # ValueError: a date like 2026-13-45
+        data = load_yaml(match.group(1))
+    except yaml.YAMLError:
         return {}, text
     if not isinstance(data, dict):
         return {}, text[match.end() :]
@@ -164,6 +208,8 @@ def render_note(frontmatter: dict[str, Any], body: str) -> str:
         body += "\n"
     if not frontmatter:
         return body
+    if problem := unusable(frontmatter):  # it would not be read back
+        raise EveError(f"unusable frontmatter: {problem}")
     header = yaml.safe_dump(frontmatter, allow_unicode=True, sort_keys=False).strip()
     return f"---\n{header}\n---\n{body}"
 

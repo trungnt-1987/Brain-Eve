@@ -9,6 +9,7 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
+import pyotp
 import pytest
 from fastapi.testclient import TestClient
 
@@ -91,11 +92,19 @@ def owner_secret(state: AppState) -> str:
     return secret
 
 
+def current_code(secret: str, now: float | None = None) -> str:
+    """The six digits an authenticator app shows at ``now``.
+
+    The clock is the one ``eve.auth.totp`` uses: tests put their own in its place."""
+    app = pyotp.TOTP(secret, digits=totp.DIGITS, interval=totp.PERIOD)
+    return app.at(totp.time.time() if now is None else now)  # type: ignore[attr-defined]
+
+
 def login(client: TestClient, secret: str, *, now: float | None = None) -> str:
     """Sign in and return the CSRF token."""
     response = client.post(
         "/api/auth/login",
-        json={"username": "trung", "password": PASSWORD, "totp": totp.current_code(secret, now)},
+        json={"username": "trung", "password": PASSWORD, "totp": current_code(secret, now)},
     )
     assert response.status_code == 200, response.text
     token: str = response.json()["csrf_token"]

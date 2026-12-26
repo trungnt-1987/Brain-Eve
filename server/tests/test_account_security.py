@@ -24,7 +24,7 @@ from eve.security import audit_view
 from eve.security.models import AuditEvent
 from eve.state import AppState
 from eve.system import about
-from tests.conftest import ORIGIN, PASSWORD, login
+from tests.conftest import ORIGIN, PASSWORD, current_code, login
 
 NEW_PASSWORD = "mây trắng bay qua đồi chè 7"
 CHROME_WIN = (
@@ -38,7 +38,7 @@ SAFARI_IPHONE = (
 
 
 def _code(secret: str, steps: int = 1) -> str:
-    return totp.current_code(secret, time.time() + 30 * steps)
+    return current_code(secret, time.time() + 30 * steps)
 
 
 def _again(state: AppState, secret: str) -> str:
@@ -46,7 +46,7 @@ def _again(state: AppState, secret: str) -> str:
     and the window is one step each side, so a test cannot wait for new ones)."""
     with state.core.db.session() as session:
         session.query(User).update({User.totp_last_step: None})
-    return totp.current_code(secret)
+    return current_code(secret)
 
 
 def _audit(state: AppState, action: str) -> list[AuditEvent]:

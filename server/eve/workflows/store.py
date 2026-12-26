@@ -74,7 +74,7 @@ def _off(value: Any) -> bool:
 def _retries(value: Any) -> int:
     try:
         return max(0, min(RETRIES_MAX, int(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # OverflowError: ``.inf``
         return 1
 
 

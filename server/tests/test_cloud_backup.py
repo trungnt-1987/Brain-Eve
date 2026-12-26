@@ -25,7 +25,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from eve.auth import totp
 from eve.auth.models import User
 from eve.auth.setup_code import OwnerSetup
 from eve.backup import cloud as cloud_mod
@@ -34,7 +33,7 @@ from eve.backup.cloud import CloudBackup, CloudError, normalize_code, obscure, r
 from eve.core.config import Settings
 from eve.security.models import AuditEvent
 from eve.state import AppState
-from tests.conftest import PASSWORD, login
+from tests.conftest import PASSWORD, current_code, login
 
 
 # ------------------------------------------------------------------------------- fakes
@@ -610,7 +609,7 @@ def fresh(state: AppState, secret: str) -> str:
     with state.core.db.session() as session:
         for user in session.query(User):
             user.totp_last_step = None
-    return totp.current_code(secret)
+    return current_code(secret)
 
 
 def test_routes_ask_for_totp_and_password(

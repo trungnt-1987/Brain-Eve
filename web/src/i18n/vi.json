@@ -231,7 +231,7 @@
       "modeHelp": {
         "off": "Eve chỉ trả lời, không chạy công cụ nào.",
         "readonly": "Chỉ cho công cụ đọc dữ liệu, không thay đổi gì.",
-        "safe": "Eve đọc và tạo mới, không sửa, xoá hay gửi đi: công cụ mức Toàn quyền không dùng được ở đây.",
+        "safe": "Eve đọc, tạo mới và sửa được: tệp trong thư mục đã ghim, trang wiki, ghi nhớ, trợ lý, kỹ năng, quy trình, Lịch và tệp Google đã kết nối. Không sửa hay xoá ghi chú, không gửi tin, gửi thư hay đăng bài: các việc đó cần Toàn quyền.",
         "full": "Mọi công cụ đang bật chạy ngay, không hỏi lại, kể cả sửa, xoá và gửi ra ngoài."
       },
       "usedHere": "Đã dùng trong cuộc trò chuyện này",
@@ -1723,6 +1723,7 @@
       "wrong_password": "Sai mật khẩu tệp, hoặc tệp đã hỏng.",
       "password_required": "Tệp này đã mã hoá: nhập mật khẩu tệp.",
       "bad_file": "Tệp không đọc được hoặc vi phạm quy tắc an toàn (đường dẫn lạ, liên kết, nén bất thường, không có ghi chú Markdown).",
+      "newer_eve": "Tệp này của bản Eve mới hơn. Cập nhật Eve rồi nhập lại.",
       "file_too_large": "Tệp lớn hơn giới hạn của máy chủ (EVE_BRAIN_IMPORT_MAX_MB).",
       "upload_offset": "Tệp chưa tải lên đủ. Bấm Tải tiếp.",
       "backup_busy": "Đang sao lưu, bộ não này nằm trong bản sao lưu. Đợi sao lưu xong (vài phút) rồi xoá lại.",

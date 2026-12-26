@@ -14,7 +14,6 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from eve.auth import totp
 from eve.brains.manager import BrainManager
 from eve.brains.models import BrainRecord
 from eve.channels.base import ChannelError
@@ -23,7 +22,7 @@ from eve.jobs.webhooks import sign_eve
 from eve.mcp.external import _PendingAuth
 from eve.security.vault import VaultError
 from eve.state import AppState
-from tests.conftest import login
+from tests.conftest import current_code, login
 
 TOKEN_A = "111111:AAH-telegram-token-brain-a"  # fake
 TOKEN_B = "222222:AAH-telegram-token-brain-b"  # fake
@@ -37,7 +36,7 @@ def api(client: TestClient, owner_secret: str) -> TestClient:
 
 def code(secret: str, step: int = 1) -> str:
     # The login used the current step; each confirm needs a later one.
-    return totp.current_code(secret, time.time() + 30 * step)
+    return current_code(secret, time.time() + 30 * step)
 
 
 def err(response: Any) -> str:  # httpx or httpx2, as the TestClient gives it

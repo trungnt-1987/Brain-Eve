@@ -24,7 +24,6 @@ import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
-from eve.auth import totp
 from eve.auth.models import User
 from eve.backup.archive import verify_backup
 from eve.brains import bundle, sealed
@@ -40,12 +39,13 @@ from eve.mcp.external import ServerConfig, ServerInput
 from eve.mcp.models import McpServer, PluginState, ToolSetting
 from eve.meetings.models import Meeting, MeetingChunk, MeetingDelivery, MeetingMailing
 from eve.projects.models import Project
+from eve.providers.models import ModelsSettingRecord
 from eve.resonance.models import AgentPulse, Goal
 from eve.security.models import AuditEvent
 from eve.state import AppState
 from eve.teams.acceptance import CHECKING as ACCEPT_CHECKING
 from eve.teams.models import Team, TeamJob, TeamMandate, TeamTurn
-from tests.conftest import login
+from tests.conftest import current_code, login
 from tests.test_brains import err, new_brain
 
 PASSWORD = "mat-khau-xuat-rat-dai"  # test only
@@ -59,7 +59,7 @@ def code(state: AppState, owner_secret: str) -> Any:
         with state.core.db.session() as session:
             for user in session.query(User):
                 user.totp_last_step = None
-        return totp.current_code(owner_secret)
+        return current_code(owner_secret)
 
     return make
 
@@ -178,8 +178,14 @@ def test_trash_restore_and_purge(api: TestClient, state: AppState, code: Any) ->
     archive = verify_backup(state.core.backup.service.create()[0].path)
     assert archive.ok
     assert set(archive.manifest["brains"]) == {main, work, other}
+    with state.core.db.session() as session:  # where its bot was reading Telegram
+        for brain_id in (other, work):
+            session.add(ModelsSettingRecord(name=f"poll:{brain_id}:telegram", data="{}"))
     done = api.post(f"/api/brains/trash/{other}/purge", json={"code": code()})
     assert done.status_code == 204
+    with state.core.db.session() as session:
+        assert session.get(ModelsSettingRecord, f"poll:{other}:telegram") is None
+        assert session.get(ModelsSettingRecord, f"poll:{work}:telegram") is not None
     assert not other_paths.root.exists()
     assert not other_paths.key_file.exists()
     assert api.get("/api/brains/trash").json()["brains"] == []
@@ -588,6 +594,23 @@ def test_loops_of_a_plain_zip_arrive_switched_off(api: TestClient, state: AppSta
     assert copy.loops.due() is None
 
 
+def test_a_deeply_nested_frontmatter_does_not_break_an_import(
+    api: TestClient, state: AppState
+) -> None:
+    """RSEC-01: a loop or a skill with code like this failed the whole import, a note or an
+    assistant left a Brain whose lists could not be opened."""
+    head = "---\nname: X\nenabled: true\na: " + "[" * 500 + "]" * 500 + "\n---\nlàm\n"
+    names = ("loops/x.md", "skills/s/SKILL.md", "notes/x.md", "agents/x.md")
+    data = zip_of({"a.md": "# A", "skills/s/x.py": "1", **dict.fromkeys(names, head)})
+    done = finish(api, upload(api, data, name="vault.zip"))
+    assert done["state"] == "done", done
+    copy = state.core.brains.get(done["brain_id"])
+    assert [v.loop.enabled for v in copy.loops.all()] == [False]
+    assert copy.skills.get("s").enabled is False
+    assert "notes/x.md" in {n.path for n in copy.brain.notes()}
+    assert [a.slug for a in copy.agents.all()] == ["x"]
+
+
 def test_import_rules(api: TestClient, state: AppState) -> None:
     def refused(data: bytes) -> str:
         result = finish(api, upload(api, data))
@@ -850,7 +873,7 @@ HOSTILE = {
     "table": "CREATE TABLE extra (x TEXT)",
     "column": "ALTER TABLE projects ADD COLUMN extra TEXT",
     "index": "CREATE INDEX ix_extra ON projects (name)",
-    "revision": "UPDATE alembic_version SET version_num = '9999_khong_co'",
+    "revision": "UPDATE alembic_version SET version_num = 'khong_co'",
     "stored_name": "UPDATE project_documents SET stored_name = '../../../../victim.txt'",
     "folder": "UPDATE projects SET folder = '../ngoai'",
     "learned": "UPDATE learned_memories SET path = '../../ngoai.md'",
@@ -926,6 +949,26 @@ def test_hostile_database_is_refused(
     done = finish(api, upload(api, _resealed(base, tmp_path), name="a.eve-brain"),
                   password=PASSWORD)  # fmt: skip
     assert done["state"] == "done", done
+
+
+def test_a_file_of_a_newer_eve_says_so(
+    api: TestClient, state: AppState, code: Any, tmp_path: Path
+) -> None:
+    """RDEV-05: it was called a file that cannot be read, not a reason to update Eve."""
+    src = new_brain(api, "Nguồn")
+    before = open_ids(api)
+    unpacked = _unpacked(api, src, code, tmp_path / "x")
+    con = sqlite3.connect(unpacked / bundle.DATABASE)
+    con.execute("CREATE TABLE sau_nay (id INTEGER PRIMARY KEY)")
+    con.execute("UPDATE alembic_version SET version_num = '9999_sau_nay'")
+    con.commit()
+    con.close()
+    result = finish(api, upload(api, _resealed(unpacked, tmp_path), name="a.eve-brain"),
+                    password=PASSWORD)  # fmt: skip
+    assert (result["state"], result["error"]) == ("failed", "newer_eve")
+    later = {bundle.MANIFEST: '{"format":"eve-brain","version":99,"kind":"knowledge"}', "a.md": "x"}
+    assert finish(api, upload(api, zip_of(later)))["error"] == "newer_eve"
+    assert open_ids(api) == before
 
 
 def test_mcp_servers_in_a_file(api: TestClient, state: AppState, code: Any, tmp_path: Path) -> None:

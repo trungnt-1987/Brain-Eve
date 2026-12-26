@@ -82,7 +82,7 @@ def _bool(value: Any, default: bool) -> bool:
 def _int(value: Any, default: int, low: int, high: int) -> int:
     try:
         return max(low, min(high, int(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # OverflowError: ``.inf``
         return default
 
 

@@ -388,6 +388,25 @@ def test_a_program_that_was_killed_says_nothing_of_the_file(monkeypatch: Any) ->
     assert failed.value.code == "interrupted"
 
 
+def test_a_program_that_took_too_long_says_nothing_of_the_file(monkeypatch: Any) -> None:
+    """RDEV-02: on Windows a program Eve ends leaves with code 1, and the upload was deleted."""
+    slow = ["python3", "-c", "import time; time.sleep(60)"]
+    monkeypatch.setattr(audio.Converter, "_command", lambda *_: slow)
+    monkeypatch.setattr(audio, "WALL_SECONDS", 0.3)
+    wait = subprocess.Popen.wait
+    monkeypatch.setattr(subprocess.Popen, "wait", lambda *a, **k: abs(wait(*a, **k)) and 1)
+    monkeypatch.setattr(hostos, "ended_by_limit", lambda code: code == 1816)
+    with pytest.raises(audio.SoundError) as failed:
+        audio.Converter().convert("mp3", [b""], 0, lambda _: None, max_seconds=5)
+    assert failed.value.code == "interrupted"
+    broken = ["python3", "-c", "raise SystemExit(1)"]  # by itself: the file cannot be read
+    monkeypatch.setattr(audio.Converter, "_command", lambda *_: broken)
+    monkeypatch.setattr(audio, "WALL_SECONDS", 60)
+    with pytest.raises(audio.SoundError) as failed:
+        audio.Converter().convert("mp3", [b""], 0, lambda _: None, max_seconds=5)
+    assert failed.value.code == "unreadable"
+
+
 def test_a_video_without_sound(api: TestClient, tmp_path: Path) -> None:
     path = tmp_path / "v.mp4"
     source = ["-f", "lavfi", "-i", "color=size=32x32:duration=1"]

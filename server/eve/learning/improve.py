@@ -48,7 +48,7 @@ from urllib.parse import quote
 import yaml
 
 from eve.brain.logs import is_log
-from eve.brain.notes import parse_note, render_note, split_frontmatter
+from eve.brain.notes import load_yaml, parse_note, render_note, split_frontmatter
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.core import hostos
 from eve.core.errors import EveError
@@ -208,7 +208,7 @@ def validate(kind: str, rel: str, text: str) -> str:
         if end < 0:
             return "the frontmatter is not closed with ---"
         try:
-            data = yaml.safe_load(text[3:end])
+            data = load_yaml(text[3:end])
         except yaml.YAMLError:
             return "the frontmatter is not valid YAML"
         if data is not None and not isinstance(data, dict):

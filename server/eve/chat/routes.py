@@ -18,7 +18,7 @@ WebSocket protocol (JSON text frames, see docs/spec/chat-websocket.md):
   plan (``/plan``); ``"goal"?: {"text", "round"}`` is one round of ``/goal`` and the ``done``
   event then carries ``goal`` (state, note, next, reason) (v0.1.0, B4);
 * client -> ``{"type": "confirm", "id": "...", "approve": bool, "minutes"?: int}`` answers a
-  ``tool_confirm`` prompt for a ``full`` tool (MCP-03);
+  ``tool_confirm`` prompt for a tool that waits for the owner (MCP-03);
 * client -> ``{"type": "cancel"}`` stops the running answer; ``{"type": "ping"}`` -> pong;
 * server -> ``ready``, ``start``, ``compacting``, ``delta``, ``tool_call``, ``tool_confirm``,
   ``tool_result``, ``sources`` (project documents used), ``context`` (Second Brain notes
@@ -856,7 +856,7 @@ class _Socket:
             return True
         try:
             frame = json.loads(raw)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):  # not JSON, or nested past any reading
             await self.error("bad_frame", "frames must be JSON objects")
             return True
         if not isinstance(frame, dict):
@@ -1033,7 +1033,7 @@ async def chat_socket(ws: WebSocket) -> None:
         hello = json.loads(await asyncio.wait_for(ws.receive_text(), HELLO_TIMEOUT))
     except WebSocketDisconnect:
         return  # the tab closed right after it opened: nobody to close it for (SEC1-01)
-    except (TimeoutError, json.JSONDecodeError, KeyError):
+    except (TimeoutError, ValueError, KeyError, RecursionError):
         with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await ws.close(code=WS_POLICY_VIOLATION)
         return

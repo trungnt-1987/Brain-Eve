@@ -51,7 +51,7 @@ Mức ưu tiên: **P** phải có ở v0.0.0, **S** nên có, **L** để sau v0
 |---|---|---|---|
 | MCP-01 | Mọi tool đi qua **một cổng duy nhất** (MCP Hub); Model không gọi tool trực tiếp | P | BC |
 | MCP-02 | Mỗi tool có mức quyền `readonly`, `safe` hoặc `full`; kiểm tra trong mã của Hub, không dựa vào prompt | P | BC |
-| MCP-03 | Mức mặc định của phiên là `safe`; tool `full` phải được người dùng xác nhận từng lần (hoặc theo phạm vi thời gian ngắn) | P | KH |
+| MCP-03 | Mức mặc định của phiên là `full` (từ v0.1.13; trước đó `safe`). Tool `full` chỉ được đưa cho Model ở phiên `full`; trong trò chuyện web của chủ tool chạy ngay, không hỏi; riêng gửi, đăng, sửa, xoá qua Google và Meta sau khi đọc nội dung bên ngoài luôn hỏi chủ | P | KH |
 | MCP-04 | Ghi audit log mọi lần gọi tool: thời điểm, phiên, tool, mức quyền, kết quả (không ghi bí mật) | P | KH |
 | MCP-05 | Kết nối MCP ngoài qua stdio và HTTP; cấu hình kết nối lưu mã hoá; hỗ trợ OAuth 2.1 cho MCP HTTP | P | BC |
 | MCP-06 | Kết quả tool lớn được thu gọn trước khi đưa vào ngữ cảnh; bản đầy đủ lưu mã hoá 24 giờ và truy vấn lại được bằng một tool riêng | S | BC |

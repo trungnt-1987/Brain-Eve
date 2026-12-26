@@ -13,7 +13,7 @@ from eve.auth import totp
 from eve.core.db import utcnow
 from eve.core.errors import ConflictError, NotFoundError
 from eve.state import AppState
-from tests.conftest import PASSWORD, login
+from tests.conftest import PASSWORD, current_code, login
 
 
 class Clock:
@@ -32,7 +32,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
 
 
 def _bad_login(client: TestClient, secret: str, **override: str) -> int:
-    body = {"username": "trung", "password": PASSWORD, "totp": totp.current_code(secret)}
+    body = {"username": "trung", "password": PASSWORD, "totp": current_code(secret)}
     body.update(override)
     return int(client.post("/api/auth/login", json=body).status_code)
 
@@ -72,7 +72,7 @@ def test_login_session_logout(client: TestClient, owner_secret: str, clock: Cloc
 def test_cookie_flags(client: TestClient, owner_secret: str, clock: Clock) -> None:
     response = client.post(
         "/api/auth/login",
-        json={"username": "TRUNG", "password": PASSWORD, "totp": totp.current_code(owner_secret)},
+        json={"username": "TRUNG", "password": PASSWORD, "totp": current_code(owner_secret)},
     )
     header = response.headers["set-cookie"].lower()
     assert "httponly" in header
@@ -113,7 +113,7 @@ def test_lockout_and_unlock(
         assert _bad_login(client, owner_secret, password="wrong-password!") == 401
     response = client.post(
         "/api/auth/login",
-        json={"username": "trung", "password": PASSWORD, "totp": totp.current_code(owner_secret)},
+        json={"username": "trung", "password": PASSWORD, "totp": current_code(owner_secret)},
     )
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "account_locked"
@@ -160,7 +160,7 @@ def test_owner_management(state: AppState, owner_secret: str, clock: Clock) -> N
     assert enrollment.totp_secret != owner_secret
     state.auth.reset_password("trung", "a brand new passphrase")
     result = state.auth.login(
-        "trung", "a brand new passphrase", totp.current_code(enrollment.totp_secret or "")
+        "trung", "a brand new passphrase", current_code(enrollment.totp_secret or "")
     )
     assert state.auth.validate(result.token).username == "trung"
 
@@ -176,14 +176,14 @@ def test_cookie_follows_the_page_scheme(
 ) -> None:
     """v0.1.0: no EVE_COOKIE_SECURE and not prod, so the cookie is Secure exactly when the
     browser says the page is on HTTPS. A Secure cookie on plain http would never come back."""
-    body = {"username": "trung", "password": PASSWORD, "totp": totp.current_code(owner_secret)}
+    body = {"username": "trung", "password": PASSWORD, "totp": current_code(owner_secret)}
     plain = client.post("/api/auth/login", json=body)
     assert plain.status_code == 200
     assert plain.headers["set-cookie"].startswith("eve_session=")
     assert "secure" not in plain.headers["set-cookie"].lower().split(";")[1:]
     client.cookies.clear()
     clock.now += 60  # a fresh code: the first one was used
-    body["totp"] = totp.current_code(owner_secret, clock.now)
+    body["totp"] = current_code(owner_secret, clock.now)
     # The page is https://localhost (no port: 443, the same as its Host): same-origin, accepted.
     secure = client.post("/api/auth/login", json=body, headers={"Origin": "https://localhost"})
     assert secure.status_code == 200, secure.text

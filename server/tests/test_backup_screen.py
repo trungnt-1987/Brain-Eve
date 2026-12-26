@@ -13,7 +13,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve.__main__ import main
-from eve.auth import totp
 from eve.backup import screen as screen_module
 from eve.backup.archive import verify_backup
 from eve.backup.rclone import Rclone, provider_of, remote_providers
@@ -22,7 +21,7 @@ from eve.core.config import Settings
 from eve.core.errors import NotFoundError
 from eve.security.audit import AuditLog
 from eve.state import AppState
-from tests.conftest import login
+from tests.conftest import current_code, login
 from tests.test_backup import FakeRunner
 
 CONF = """\
@@ -76,7 +75,7 @@ class CryptRunner(FakeRunner):
 
 
 def code(secret: str, step: int = 1) -> str:
-    return totp.current_code(secret, time.time() + 30 * step)
+    return current_code(secret, time.time() + 30 * step)
 
 
 @pytest.fixture

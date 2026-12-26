@@ -913,7 +913,9 @@ def _plan(state: AppState, data: bytes) -> dict[str, Any]:
         fm, body = parse_share_note(slug, text)
         raw_assets = fm.get("assets")
         assets: dict[str, Any] = raw_assets if isinstance(raw_assets, dict) else {}
-        files = [str(f.get("path") or "") for f in assets.get("files") or [] if isinstance(f, dict)]
+        listed = assets.get("files")
+        listed = listed if isinstance(listed, list) else []
+        files = [str(f.get("path") or "") for f in listed if isinstance(f, dict)]
         agents.append(
             {
                 "slug": slug,
@@ -984,7 +986,8 @@ def _import(state: AppState, request: Request, info: SessionInfo, data: bytes) -
             assets = frontmatter.get("assets")
             if isinstance(assets, dict):
                 for key in ("files", "links"):
-                    for item in assets.get(key) or []:
+                    listed = assets.get(key)
+                    for item in listed if isinstance(listed, list) else []:
                         if isinstance(item, dict):
                             item["pinned"] = False
             files[f"agents/{slug}.md"] = render_note(frontmatter, body)

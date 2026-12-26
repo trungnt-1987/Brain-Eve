@@ -26,8 +26,9 @@ class Mode(StrEnum):
 
     * ``off``: no tools at all;
     * ``readonly``: only readonly tools are offered to the model;
-    * ``safe`` (default): readonly and safe tools, which run without asking;
-    * ``full``: every tool; each ``full`` tool call waits for the owner's confirmation.
+    * ``safe``: readonly and safe tools, which run without asking;
+    * ``full`` (default of the owner's web chats): every tool. The Hub asks for each ``full``
+      call; in a web chat nobody is asked (``chat.service._confirmer``).
     """
 
     OFF = "off"
