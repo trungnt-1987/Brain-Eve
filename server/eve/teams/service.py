@@ -11,9 +11,10 @@ Settings ("Cài đặt Team", owner 05/12 R2-R4, V1):
 * ``approval``: what waits for the owner. ``outside`` (default) only actions outside the
   team's scope; ``plan`` also the plan of each job; ``step`` also every step; ``auto`` nothing
   ("Team tự làm, không hỏi", switching it on needs a confirmation).
-* ``level``: how far the coordinator decides alone. 1 "Hỏi tôi trước" (proposes jobs, the
-  owner clicks), 2 "Tự làm, báo tôi" (opens and orders jobs, adds members, within moderate
-  limits), 3 "Tự quản cả team" (also removes members, stops work, lifts any limit).
+* ``level``: how far the coordinator decides alone. 1 "Chỉ mở việc bạn nhờ" (opens what the
+  owner asks for in the chat, up to ``auto_jobs`` a day, else proposes and the owner clicks),
+  2 "Tự làm, báo tôi" (opens and orders jobs, adds members, within moderate limits), 3 "Tự
+  quản cả team" (also removes members, stops work, lifts any limit).
 * ``caps``: limits, none by default; each can be set on the page.
 """
 
@@ -2142,7 +2143,11 @@ _SETTING_LABEL: dict[str, dict[Any, str]] = {
         "step": "duyệt mọi bước",
         "auto": "team tự làm, không hỏi",
     },
-    "level": {1: "Điều phối hỏi trước", 2: "Điều phối tự làm, báo lại", 3: "Điều phối tự quản"},
+    "level": {
+        1: "Điều phối chỉ mở việc được nhờ",
+        2: "Điều phối tự làm, báo lại",
+        3: "Điều phối tự quản",
+    },
 }
 
 

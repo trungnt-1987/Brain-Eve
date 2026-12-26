@@ -1884,7 +1884,7 @@ class TeamRunner:
         actor = f"agent:{agent.slug}"
         try:
             if name == "open_job" and level < 2:
-                name = "propose_job"  # "Hỏi tôi trước": the owner clicks to open it.
+                name = "propose_job"  # Level 1: the owner clicks to open it.
             if name == "propose_job":
                 title = _s(op.get("title"), 120)
                 brief = _s(op.get("brief"), 4000)

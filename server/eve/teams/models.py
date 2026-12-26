@@ -52,7 +52,7 @@ class Team(Base):
     status: Mapped[str] = mapped_column(String(16), default="active")
     #: outside (default), plan, step or auto ("Team tự làm, không hỏi").
     approval: Mapped[str] = mapped_column(String(16), default="outside")
-    #: 1 Hỏi tôi trước, 2 Tự làm, báo tôi, 3 Tự quản cả team.
+    #: 1 Chỉ mở việc bạn nhờ, 2 Tự làm, báo tôi, 3 Tự quản cả team.
     level: Mapped[int] = mapped_column(Integer, default=1)
     #: Limits by name; a missing name or None is "Không giới hạn".
     caps: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
