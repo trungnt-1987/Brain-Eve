@@ -575,9 +575,9 @@ def test_a_server_that_names_a_bad_sign_in_address_gets_nothing_sent(state: AppS
 
         def do_GET(self) -> None:
             here = f"http://{self.headers['host']}"
-            body = json.dumps(
-                {"resource": f"{here}/mcp", "authorization_servers": ["http://169.254.169.254/"]}
-            ).encode()
+            # refused for the password in it; without the check nothing leaves this machine
+            bad = "http://u:p@127.0.0.1:1/"
+            body = json.dumps({"resource": f"{here}/mcp", "authorization_servers": [bad]}).encode()
             self.send_response(200)
             self.send_header("content-type", "application/json")
             self.send_header("content-length", str(len(body)))
