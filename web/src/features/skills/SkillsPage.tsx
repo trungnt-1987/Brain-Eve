@@ -25,9 +25,11 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
+import { ApiError } from '../../api';
 import { fold } from '../../notes/search';
 import { PageNote, PhoneHead, BarButton } from '../../shell/phone/PhoneBar';
 import { type Column, DataTable } from '../../ui/DataTable';
@@ -72,6 +74,13 @@ type Editing = { mode: 'new' } | { mode: 'edit'; skill: SkillDetail };
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/** Why a file could not be imported, in the UI language (QA2-16). */
+function importError(err: unknown, t: TFunction): string {
+  const reason = err instanceof ApiError ? (err.status === 413 ? 'too_large' : err.details.reason) : undefined;
+  const failed = t('skills.import.failed', { message: message(err) });
+  return typeof reason === 'string' ? t(`skills.import.reason.${reason}`, { defaultValue: failed }) : failed;
 }
 
 /** ``owner``: the security-audit row gets its code panel (the server allows only the owner). */
@@ -179,7 +188,7 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
     try {
       setPreview(await previewImport(file));
     } catch (err) {
-      setNotice(t('skills.import.failed', { message: message(err) }));
+      setNotice(importError(err, t));
     }
   }
 

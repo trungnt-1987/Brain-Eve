@@ -29,6 +29,7 @@ import re
 import threading
 import time
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -580,7 +581,8 @@ def read_import(data: bytes, filename: str) -> dict[str, Any]:
     """Unpack a ``.zip``/``.skill`` archive or a single ``SKILL.md`` for the preview.
 
     Only text files are taken (:data:`IMPORT_SUFFIXES`: references and the scripts the sandbox
-    runs); anything else is listed as skipped, never written.
+    runs); anything else is listed as skipped, never written. A refusal names its reason in the
+    details, for a line in the language of the page (QA2-16).
     """
     files: dict[str, str] = {}
     skipped: list[str] = []
@@ -590,7 +592,9 @@ def read_import(data: bytes, filename: str) -> dict[str, Any]:
         try:
             archive = zipfile.ZipFile(io.BytesIO(data))
         except zipfile.BadZipFile as exc:
-            raise InvalidSkillError("not a skill archive (.zip, .skill or SKILL.md)") from exc
+            raise InvalidSkillError(
+                "not a skill archive (.zip, .skill or SKILL.md)", reason="not_archive"
+            ) from exc
         total = 0
         infos = [i for i in archive.infolist() if not i.is_dir()]
         roots = {PurePosixPath(i.filename).parts[0] for i in infos if "/" in i.filename}
@@ -614,10 +618,15 @@ def read_import(data: bytes, filename: str) -> dict[str, Any]:
                 continue
             total += info.file_size
             if total > IMPORT_MAX_BYTES:
-                raise InvalidSkillError("the archive is too large")
-            files[name] = archive.read(info).decode("utf-8", errors="replace")
+                raise InvalidSkillError("the archive is too large", reason="too_large")
+            try:
+                text = archive.read(info)
+            except (RuntimeError, zipfile.BadZipFile, zlib.error) as exc:
+                # RuntimeError: a password, or a way of packing Python does not know.
+                raise InvalidSkillError("the archive cannot be read", reason="locked") from exc
+            files[name] = text.decode("utf-8", errors="replace")
     if "SKILL.md" not in files:
-        raise InvalidSkillError("the archive has no SKILL.md")
+        raise InvalidSkillError("the archive has no SKILL.md", reason="no_skill")
     frontmatter, body = split_frontmatter(files["SKILL.md"])
     name = str(frontmatter.get("name") or "").strip()
     return {

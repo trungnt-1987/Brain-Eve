@@ -195,6 +195,20 @@ describe('SkillsPage', () => {
     });
   });
 
+  it('says in the UI language why a file is not a skill (QA2-16)', async () => {
+    const refused = (details: object) => jsonResponse(400, { error: { code: 'invalid_skill', message: 'the archive has no SKILL.md', details } });
+    api.queue('POST /api/skills/import/preview', refused({ reason: 'no_skill' }));
+    api.queue('POST /api/skills/import/preview', refused({ reason: 'some_day' }));
+    show();
+    const user = userEvent.setup();
+    await screen.findByRole('row', { name: /Báo cáo tuần/ });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(['x'], 'anh.zip'));
+    expect(await screen.findByText('Gói này không có tệp SKILL.md nên không phải kỹ năng.')).toBeInTheDocument();
+    await user.upload(input, new File(['x'], 'anh.zip'));
+    expect(await screen.findByText('Không đọc được tệp: the archive has no SKILL.md')).toBeInTheDocument();
+  });
+
   it('previews an import before adding it, and lists what was left out', async () => {
     api.queue(
       'POST /api/skills/import/preview',
