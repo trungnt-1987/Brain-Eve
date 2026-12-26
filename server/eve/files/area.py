@@ -154,7 +154,12 @@ def sanitize_name(name: str) -> str:
     name = unicodedata.normalize("NFC", name)
     clean = _UNSAFE_NAME.sub(safe, name.replace("/", "_").replace("\\", "_")).strip()
     clean = clean.strip(".").strip()
-    if not clean or clean in {".", ".."} or not _SEGMENT.match(clean):
+    if (
+        not clean
+        or clean in {".", ".."}
+        or not _SEGMENT.match(clean)
+        or not hostos.name_fits(clean)
+    ):
         raise FilePathError("invalid name", reason="invalid_name")
     return clean[:120]
 
@@ -192,6 +197,7 @@ class FileArea:
                 or part.startswith(".")
                 or not _SEGMENT.match(part)
                 or not hostos.plain_name(part)
+                or not hostos.name_fits(part)
             ):
                 raise FilePathError("path has a forbidden segment", reason="invalid_name")
         return "/".join(parts)

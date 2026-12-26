@@ -2,6 +2,8 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 from __future__ import annotations
 
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -61,6 +63,30 @@ def test_values_no_type_check_stops_are_refused_without_a_traceback(
         assert error["code"] == "validation_error"
         assert error["details"]["reason"] in {"number_too_large", "null_character"}
     assert "Traceback" not in caplog.text
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows counts characters, not bytes")
+def test_names_the_disk_cannot_hold_are_refused(
+    client: TestClient, owner_secret: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """RQA2-01: 120 letters pass the check of a name, 86 Japanese ones are over 255 bytes."""
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+    name = "日" * 100
+    for method, path, body in (
+        ("POST", f"/api/files/upload?name={name}.txt&folder=", {"content": b"x"}),
+        ("GET", f"/api/files/list?path={name}", {}),
+        ("GET", f"/api/files/raw?path={name}.txt", {}),
+        ("POST", "/api/files/create", {"json": {"folder": "", "name": name, "kind": "dir"}}),
+        ("PUT", f"/api/brain/notes/notes/{name}.md", {"json": {"body": "x"}}),
+        ("GET", f"/api/brain/notes/notes/{name}.md", {}),
+        ("GET", f"/api/brain/mdindex?path={'a' * 300}", {}),
+    ):
+        response = client.request(method, path, headers=headers, **body)
+        assert 400 <= response.status_code < 500, (method, path, response.text)
+    assert "Traceback" not in caplog.text
+    fits = "日" * 80
+    url = f"/api/brain/notes/notes/{fits}.md"
+    assert client.put(url, json={"body": "x"}, headers=headers).status_code == 200
 
 
 def test_other_errors_of_the_same_kind_still_say_what_broke(state: AppState) -> None:
