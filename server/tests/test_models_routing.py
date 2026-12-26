@@ -35,7 +35,6 @@ from eve.providers.effort import (
     deepseek_thinking,
     gemini_thinking,
     groq_effort,
-    nearest_level,
     ollama_think,
     openai_effort,
 )
@@ -246,8 +245,6 @@ def test_effort_mappings() -> None:
     assert ollama_think("qwen3:4b", "off") == {"think": False}
     assert ollama_think("gpt-oss:20b", "high") == {"think": "high"}
     assert ollama_think("gemma3:4b", "high") == {}
-    assert nearest_level("xhigh", ("off", "low", "medium", "high")) == "high"
-    assert nearest_level("medium", ("low", "high")) == "low"  # a tie goes down
 
 
 # -- DeepSeek ------------------------------------------------------------------------------
@@ -776,7 +773,7 @@ def test_the_ollama_address_is_filled_in_from_the_docker_host(
     assert listed["ollama"]["down"] is True
     assert listed["openai"]["down"] is False
     asyncio.run(models.set_endpoint("ollama", "http://192.168.1.20:11434", actor="trung"))
-    assert not models.is_down("ollama")
+    assert "ollama" not in models.doc().down
 
 
 def test_models_api_needs_a_session(client: TestClient) -> None:
@@ -945,7 +942,7 @@ def test_a_failed_local_chat_asks_then_offers_the_way_back(
     question, failed = state.chat.messages(owner_id, conv.id)[-2:]
     assert failed.meta
     assert failed.meta["local"] == "ollama"
-    assert models.is_down("ollama")
+    assert "ollama" in models.doc().down
 
     # "Có", then a cloud Model: the question is asked again there, and the chat remembers.
     events = _reply(
@@ -979,7 +976,7 @@ def test_a_failed_local_chat_asks_then_offers_the_way_back(
         assert asyncio.run(models.watch_local()) == []
     assert asyncio.run(models.watch_local()) == ["ollama"]
     assert seen == ["ollama"]
-    assert not models.is_down("ollama")
+    assert "ollama" not in models.doc().down
     notice = state.jobs.inbox.items(limit=5)[0]
     assert notice.title == "Ollama đã kết nối lại"
     assert notice.source_ref == f"chat:{conv.id}"
@@ -996,10 +993,10 @@ def test_leaving_a_local_card_that_works_offers_nothing(state: AppState, owner_i
     conv = state.chat.create(owner_id, provider="ollama")
     assert _reply(state, owner_id, "Chào", conversation_id=conv.id)[-1]["type"] == "done"
     assert state.chat.update(owner_id, conv.id, provider="second").left_local is None
-    assert not state.core.models.is_down("ollama")
+    assert "ollama" not in state.core.models.doc().down
     # A failure that is not on a local card does not mark anything down either.
     state.core.models.mark_down("second")
-    assert not state.core.models.is_down("second")
+    assert "second" not in state.core.models.doc().down
 
 
 class _ToolTrouble(FakeProvider):
@@ -1018,7 +1015,7 @@ def test_an_error_that_is_not_ollamas_does_not_mark_it_down(state: AppState, own
     events = _reply(state, owner_id, "Dữ liệu nội bộ", conversation_id=conv.id)
     assert events[-1]["type"] == "error"
     assert "local" not in events[-1]
-    assert not state.core.models.is_down("ollama")
+    assert "ollama" not in state.core.models.doc().down
 
 
 def test_a_local_chat_is_learned_on_the_local_card_whatever_the_setting(

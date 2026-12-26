@@ -1839,10 +1839,6 @@ class ModelsService:
         self._change(apply, None)
         logger.info("local model down, watching it", extra={"provider": provider})
 
-    def is_down(self, provider: str, doc: RoutingDoc | None = None) -> bool:
-        """Whether a local card failed and has not answered again yet."""
-        return provider in (doc if doc is not None else self.doc()).down
-
     def _back(self, providers: Sequence[str]) -> None:
         """These local cards answer again: forget that they failed and tell the Brains."""
 

@@ -121,11 +121,9 @@ def test_grant_for_minutes(hub: McpHub) -> None:
     run(hub, "full_x", Mode.FULL, yes)
     run(hub, "full_x", Mode.FULL, yes)
     assert asked == 1
-    hub.revoke_grants("c1")
+    hub.revoke_tool_grants("full_")
     run(hub, "full_x", Mode.FULL, yes)
     assert asked == 2
-    hub.revoke_grants()
-    assert not hub._granted(CTX, "full_x")
 
 
 def test_confirm_each_is_never_granted(hub: McpHub) -> None:

@@ -255,14 +255,6 @@ class McpHub:
         if minutes > 0 and ctx.conversation_id:
             self._grants[(ctx.conversation_id, tool)] = time.monotonic() + minutes * 60
 
-    def revoke_grants(self, conversation_id: str | None = None) -> None:
-        """Drop grants (of one chat, or all)."""
-        if conversation_id is None:
-            self._grants.clear()
-        else:
-            for key in [k for k in self._grants if k[0] == conversation_id]:
-                del self._grants[key]
-
     def revoke_tool_grants(self, prefix: str) -> None:
         """Drop every chat's grants for tools whose name starts with ``prefix`` (a source)."""
         for key in [k for k in self._grants if k[1].startswith(prefix)]:
