@@ -265,8 +265,9 @@ class HelpDocs:
         strict: bool = False,
         skip: frozenset[str] = frozenset(),
     ) -> list[Passage]:
-        """The best passages for ``question`` (see :meth:`_search`); "Eve là gì?" and "giới thiệu
-        về Eve One" get the introduction when nothing else matched. ``skip``: files left out."""
+        """The best passages for ``question`` (see :meth:`_search`); "Eve là gì?", "giới thiệu
+        về Eve One" and "Eve làm được gì?" get their own answer when nothing else matched.
+        ``skip``: files left out."""
         found = self._search(question, k=k, budget=budget, floor=floor, strict=strict, skip=skip)
         return found or _intro_search(self, question)
 
@@ -349,25 +350,72 @@ class HelpDocs:
 
 
 #: "Giới thiệu về Eve One", "Eve là gì?": the question names the product and asks what it is,
-#: with no other word that the passages' keywords could match (v0.1.13).
-_PRODUCT = re.compile(r"\b(eve|evebrain|eve brain|eve one|eveone)\b")
+#: with no other word that the passages' keywords could match (v0.1.13). The product stands where
+#: the thing asked about stands: "Hi Eve, what is the capital of France?" is not one (RQA2-04).
+_NAME = r"(?:eve one|eve brain|eveone|evebrain|eve)\b"
+_INTRO = re.compile(
+    rf"\b{_NAME}(?: này)? là (?:gì|ai|cái gì)"
+    rf"|(?:giới thiệu|tìm hiểu|introduce|tell me about|what is|what's|who is|who's)\b.*\b{_NAME}"
+    r"|giới thiệu (?:về )?(?:bản thân|chính)"
+)
 #: Words such a question has beside those; with more, it asks about something else.
 _INTRO_REST = 2
 _INTRO_WORDS = frozenset(
     ["giới", "thiệu", "tìm", "hiểu", "one", "eveone", "introduce", "what", "tell", "about"]
 )
-_INTRO = re.compile(r"giới thiệu|là gì|là ai|tìm hiểu|introduce|what is|tell me about")
+#: "Eve làm được những gì?", often the first question of all (RQA2-04): a sentence to Eve made of
+#: these words only, one of them from each group of ``_CAN_NEED``. Any other word ("làm được gì
+#: với tệp Excel") makes it a question about that. Read without accents.
+_CAN_WORDS = frozenset(
+    re.findall(
+        r"\w+",
+        "eve one brain evebrain eveone ban em co the duoc dc lam giup ho tro nhung cac viec cai "
+        "dieu gi nao cho toi minh anh chi chung ta vay nhi a biet kha nang va hien nay",
+    )
+)
+_CAN_NEED = (
+    {"eve", "evebrain", "eveone", "ban"},
+    {"gi", "nao"},
+    {"lam", "giup", "nang"},
+    {"duoc", "dc", "the", "biet", "kha"},
+)
+_CAN_ENGLISH = re.compile(
+    r"what (?:can|could) (?:you|eve) (?:do|help)(?: me)?(?: with)?(?: for me| for us)?"
+    r"|what does eve do|how can (?:you|eve) help(?: me| us)?"
+    r"|what (?:is|are) (?:you|eve) (?:able to do|capable of)"
+    r"|what (?:features|functions) does eve have"
+    r"|what are (?:your|eve's) (?:main )?(?:features|functions|capabilities|abilities)"
+)
+_GREETING = re.compile(
+    r"^(?:(?:xin )?(?:chào|chao|hello|hi|hey|good (?:morning|afternoon|evening))(?:\s+eve)?"
+    r"(?:\s*[,!:]|\s+(?=what|how))|eve(?:\s+(?:ơi|oi)\b\s*[,!:]?|\s*[,!:]))\s*"
+)
+
+
+def asks_abilities(question: str) -> bool:
+    """Whether a sentence of ``question`` asks what Eve can do, and nothing else."""
+    for part in re.split(r"[.?!;\n]+", question.lower().replace("\u2019", "'")):
+        sentence = _GREETING.sub("", part.strip())
+        if _CAN_ENGLISH.fullmatch(sentence):
+            return True
+        said = {strip_accents(w) for w in re.findall(r"\w+", sentence)}
+        if said <= _CAN_WORDS and all(said & group for group in _CAN_NEED):
+            return True
+    return False
 
 
 def _intro_search(docs: HelpDocs, question: str) -> list[Passage]:
-    lowered = question.lower()
-    if not (_PRODUCT.search(lowered) and _INTRO.search(lowered)):
-        return []
-    rest = [w for w in words(question) if w not in GENERIC | _INTRO_WORDS]
-    if len(rest) > _INTRO_REST:
+    if asks_abilities(question):
+        heading = "eve có những chức năng"
+    elif (
+        _INTRO.search(question.lower())
+        and len([w for w in words(question) if w not in GENERIC | _INTRO_WORDS]) <= _INTRO_REST
+    ):
+        heading = "eve là gì"
+    else:
         return []
     for p in docs._load()[0]:
-        if p.heading.lower().startswith("eve là gì"):
+        if p.heading.lower().startswith(heading):
             return [p]
     return []
 

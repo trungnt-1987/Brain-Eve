@@ -345,6 +345,47 @@ def test_asking_what_eve_is_gets_the_introduction(question: str) -> None:
     assert "Eve là gì và dùng để làm gì?" in {p.heading for p in found}
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Eve làm được những gì?",
+        "Eve làm được gì?",
+        "Eve có thể làm gì cho tôi?",
+        "Chào Eve, Eve làm được những việc gì?",
+        "Eve ơi, Eve giúp được gì cho mình?",
+        "bạn làm được những gì",
+        "eve lam duoc gi",
+        "Hi Eve, what can you do?",
+        "What can Eve do for me?",
+        "What are Eve\u2019s main features?",
+    ],
+)
+def test_asking_what_eve_can_do_gets_the_list_of_functions(question: str) -> None:
+    """RQA2-04: often the very first question; it got nothing since the guide became strict."""
+    for recent in ((), ("Eve là gì?",)):  # also right after another question
+        used = before_turn(HelpDocs(), question, recent)
+        assert used is not None
+        assert "Eve có những chức năng chính nào?" in used.text
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Hi Eve, what is the capital of France?",
+        "Eve ơi, HTML là gì?",
+        "Eve ơi, làm gì khi bị sốt?",
+        "Eve làm được gì với bó hoa héo?",
+        "Tôi có thể làm gì cho mẹ?",
+        "Eve ơi, tôi có thể làm gì?",
+        "Eve giới thiệu sách hay",
+        "What can I do for my mother?",
+        "Eve có khoẻ không?",
+    ],
+)
+def test_a_general_question_to_eve_brings_no_guide_block(question: str) -> None:
+    assert before_turn(HelpDocs(), question) is None
+
+
 def test_exactly_the_26_guide_files_ship_with_the_package() -> None:
     """The files are package data (the Docker image installs the package, not the source tree)."""
     import tomllib
