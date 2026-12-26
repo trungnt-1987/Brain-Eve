@@ -6,6 +6,7 @@ sandbox's socket volume mounted, as in deploy/docker-compose.yml. See smoke.sh."
 from __future__ import annotations
 
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from eve.sandbox.client import SandboxClient, SandboxJob
@@ -60,6 +61,28 @@ print("ended", seen["Z"])
 """
 
 
+# SEC2-01: jobs that take every process they may have, at the same time in every slot. The agent
+# must still have places of its own to stop them and to clean up.
+HOG = b"""
+import os, time
+made = 0
+while made < 2000:
+    try:
+        if os.fork() == 0:
+            os.setsid()
+            while True:  # takes every place that gets free
+                try:
+                    os.fork()
+                except OSError:
+                    time.sleep(0.005)
+        made += 1
+    except OSError:
+        break
+time.sleep(3)
+print("made", made, flush=True)
+"""
+
+
 def check(ok: bool, what: str) -> None:
     print(("PASS " if ok else "FAIL ") + what)
     if not ok:
@@ -110,6 +133,15 @@ def main() -> None:
     seen = client.run(SandboxJob(["python3", "c.py"], inputs={"c.py": COUNT}, timeout=30))
     check(seen.passed and "ended 0" in seen.output, "no ended process is left uncollected")
     check(client.status().slots == status.slots, "no slot was lost")
+
+    hog = SandboxJob(["python3", "h.py"], inputs={"h.py": HOG}, timeout=30)
+    with ThreadPoolExecutor(status.slots) as pool:
+        for done in pool.map(client.run, [hog] * status.slots):
+            check(done.passed and "made" in done.output, "a job at its process limit ends well")
+    for turn in range(status.slots * 2):
+        after = client.run(SandboxJob(["sh", "-c", "echo ok | cat"], timeout=30))
+        check(after.passed and "ok" in after.output, f"the next job runs ({turn + 1})")
+    check(client.status().slots == status.slots, "every slot was cleaned")
     print("sandbox smoke test passed")
 
 

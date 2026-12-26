@@ -115,7 +115,9 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: ${EVE_SANDBOX_MEMORY:-1g}
     cpus: ${EVE_SANDBOX_CPUS:-1.0}
-    pids_limit: 256
+    # 8 slots (the most EVE_SANDBOX_SLOTS takes) of 128 processes each, and 128 places for the
+    # agent, which must always be able to stop and clean up a job.
+    pids_limit: 1152
     # Shared memory and message queues outlive a job: keep them small (64 MB of shared memory
     # in all); the agent removes a job's objects when it ends.
     sysctls:
