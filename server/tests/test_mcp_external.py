@@ -5,12 +5,15 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 import textwrap
+import threading
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -516,6 +519,88 @@ def test_token_storage(state: AppState) -> None:
     assert storage.connected()
     storage.clear()
     assert not storage.connected()
+
+
+@pytest.mark.parametrize(
+    ("server", "target", "ok"),
+    [
+        ("https://mcp.example.com/mcp", "https://mcp.example.com/.well-known/x", True),
+        ("https://mcp.example.com/mcp", "https://login.example.org/token", True),
+        ("https://mcp.example.com/mcp", "http://login.example.org/token", False),  # plain http
+        ("https://mcp.example.com/mcp", "https://nas.home/token", False),
+        ("https://mcp.example.com/mcp", "https://127.0.0.1:8000/token", False),
+        ("https://mcp.example.com/mcp", "http://192.168.1.5/token", False),
+        ("https://mcp.example.com/mcp", "https://u:p@login.example.org/token", False),
+        ("https://mcp.example.com/mcp", "https://not-known.example/token", True),
+        ("http://n8n.lan:5678/mcp", "https://nas.home/token", True),
+        ("http://n8n.lan:5678/mcp", "https://login.example.org/token", True),
+        ("http://n8n.lan:5678/mcp", "http://169.254.169.254/latest", False),
+        ("http://n8n.lan:5678/mcp", "http://[::ffff:169.254.169.254]/latest", False),
+    ],
+)
+def test_an_announced_sign_in_address_is_checked_first(server: str, target: str, ok: bool) -> None:
+    """SEC3-03: the token endpoint comes from the server's own metadata."""
+    table = {
+        "mcp.example.com": ["93.184.215.14"],
+        "login.example.org": ["93.184.215.15"],
+        "nas.home": ["192.168.1.5"],
+        "n8n.lan": ["192.168.1.20"],
+    }
+
+    async def resolve(host: str, _: int) -> list[str]:
+        if host not in table:
+            raise OSError("nx")
+        return table[host]
+
+    check = external.sign_in_guard(server, resolve)
+    request = SimpleNamespace(url=target)
+    if ok:
+        asyncio.run(check(request))
+    else:
+        with pytest.raises(external.AddressRefusedError):
+            asyncio.run(check(request))
+
+
+def test_a_server_that_names_a_bad_sign_in_address_gets_nothing_sent(state: AppState) -> None:
+    """The whole way through the SDK's own flow, against a small local server."""
+
+    class Bad(BaseHTTPRequestHandler):
+        def log_message(self, *_: Any) -> None: ...
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers.get("content-length") or 0))
+            self.send_response(401)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            here = f"http://{self.headers['host']}"
+            body = json.dumps(
+                {"resource": f"{here}/mcp", "authorization_servers": ["http://169.254.169.254/"]}
+            ).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Bad)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    ext = state.tooling.servers
+    ext.oauth_redirect_url = "https://eve.example.com/api/mcp/oauth/callback"
+    url = f"http://127.0.0.1:{server.server_address[1]}/mcp"
+    ext.create(
+        ServerInput(
+            id="bad", name="Bad", transport="http", config=ServerConfig(url=url, oauth=True)
+        )
+    )
+    try:
+        with pytest.raises(McpServerError) as caught:
+            asyncio.run(ext.start_oauth("bad"))
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert caught.value.details == {"reason": "address_refused"}
 
 
 def test_oauth_needs_redirect_url(servers: ExternalServers) -> None:

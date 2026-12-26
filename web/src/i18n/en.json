@@ -1384,6 +1384,7 @@
       "command_not_found": "The command that starts this server was not found on the machine Eve runs on. Check the path of the command.",
       "command_not_allowed": "Eve is not allowed to run this server's command. Check that the file may be executed.",
       "unreachable": "The server's address cannot be reached. Check the address, the network and that the server is running.",
+      "address_refused": "The server names an unsafe sign-in address (a private network, or plain http on the internet), so Eve sent nothing there.",
       "http_status": "The server refused the request. Check the address and the token, or sign in again.",
       "closed": "The server closed the connection right after it opened. The command may have exited early, or this is not an MCP server.",
       "no_authorization": "The server did not ask for a sign-in. Press Connect again to retry.",

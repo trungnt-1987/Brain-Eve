@@ -28,7 +28,7 @@ import json
 import logging
 import os
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -47,6 +47,7 @@ from eve.mcp.types import Level, Tool, ToolContext, ToolError, safe_name
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
+from eve.tools.web import Resolver, ip_allowed, system_resolver
 
 logger = logging.getLogger("eve.mcp.external")
 
@@ -68,7 +69,7 @@ OPEN_AT_ONCE = 4
 RETRY_PAUSES = (30.0, 120.0, 600.0, 1800.0)
 RETRY_TICK = 10.0
 #: Reasons that do not pass by themselves (``problem_of``).
-NO_RETRY = {"command_not_found", "command_not_allowed"}
+NO_RETRY = {"command_not_found", "command_not_allowed", "address_refused"}
 #: What a stdio server writes to its error output is kept up to this size; the end stays.
 LOG_MAX_BYTES = 5 * 1024 * 1024
 LOG_KEEP_BYTES = 1024 * 1024
@@ -180,6 +181,61 @@ def check_url(url: str) -> None:
             local = host == "localhost" or host.endswith((".local", ".lan", ".internal"))
         if not local:
             raise McpServerError("plain http is only allowed for LAN or localhost servers")
+
+
+class AddressRefusedError(McpServerError):
+    """The server named a sign-in address Eve does not contact."""
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parts = urlsplit(url)
+    port = parts.port or {"https": 443, "http": 80}.get(parts.scheme)
+    return parts.scheme, (parts.hostname or "").lower(), port
+
+
+def _link_local(address: str) -> bool:
+    ip = ipaddress.ip_address(address)
+    return (getattr(ip, "ipv4_mapped", None) or ip).is_link_local
+
+
+def sign_in_guard(
+    server_url: str, resolver: Resolver = system_resolver
+) -> Callable[[Any], Coroutine[Any, Any, None]]:
+    """Checks each request of the MCP client before it goes out (SEC3-03). The addresses for the
+    OAuth sign-in come from the server itself: one on the internet must not point Eve, and the
+    codes and tokens it sends there, at the owner's own network. The owner's own server at home
+    may use another one there, never a link-local address (cloud metadata)."""
+    home = _origin(server_url)
+
+    async def addresses(host: str, port: int | None) -> list[str]:
+        try:
+            return [str(ipaddress.ip_address(host))]
+        except ValueError:
+            pass
+        try:
+            return await resolver(host, port or 443)
+        except OSError:
+            return []  # nothing answers there, or only the proxy knows the name
+
+    async def check(request: Any) -> None:
+        url = str(request.url)
+        target = _origin(url)
+        if target == home:
+            return
+        try:
+            check_url(url)
+        except McpServerError as exc:
+            raise AddressRefusedError(exc.message) from exc
+        found = await addresses(target[1], target[2])
+        if all(ip_allowed(a) for a in found):
+            return
+        near = await addresses(home[1], home[2])
+        on_lan = bool(near) and not any(ip_allowed(a) for a in near)
+        if not on_lan or any(_link_local(a) for a in found):
+            logger.warning("MCP sign-in address refused: %s", target[1])
+            raise AddressRefusedError("the server named a sign-in address on a private network")
+
+    return check
 
 
 def level_for(remote: RemoteTool, default: Level, trust: bool) -> Level:
@@ -631,6 +687,7 @@ class ExternalServers:
         async def redirect(url: str) -> None:
             if not interactive:
                 raise McpAuthRequiredError(f"MCP server {server_id!r} needs authorization")
+            check_url(url)  # the owner's browser opens it
             state = parse_qs(urlsplit(url).query).get("state", [""])[0]
             holder["state"] = state
             pending = self._pending.get(f"start:{server_id}")
@@ -976,13 +1033,16 @@ def problem_of(exc: BaseException) -> str:
 
     The exception text itself is internal and English ("unhandled errors in a TaskGroup",
     "[Errno 2] ...") and is never shown: ``timeout``, ``command_not_found``,
-    ``command_not_allowed``, ``unreachable``, ``http_status``, ``closed`` or ``failed``."""
+    ``command_not_allowed``, ``unreachable``, ``address_refused``, ``http_status``, ``closed`` or
+    ``failed``."""
     leaf = exc
     for _ in range(8):  # the MCP client wraps the cause in task groups
         if isinstance(leaf, BaseExceptionGroup) and leaf.exceptions:
             leaf = leaf.exceptions[0]
         else:
             break
+    if isinstance(leaf, AddressRefusedError):
+        return "address_refused"
     names = {cls.__name__ for cls in type(leaf).__mro__}
     if isinstance(leaf, TimeoutError) or "TimeoutException" in names:
         return "timeout"
@@ -1069,8 +1129,11 @@ def default_connector(log_dir: Path) -> Connector:
             return
         if not cfg.url:
             raise McpServerError(f"MCP server {server_id!r} has no URL")
+        hooks = {"request": [sign_in_guard(cfg.url)]} if auth is not None else None
         async with (
-            httpx2.AsyncClient(headers=cfg.headers, auth=auth, timeout=60.0) as http,
+            httpx2.AsyncClient(
+                headers=cfg.headers, auth=auth, timeout=60.0, event_hooks=hooks
+            ) as http,
             Client(streamable_http_client(cfg.url, http_client=http)) as client,
         ):
             yield client
