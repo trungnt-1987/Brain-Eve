@@ -1058,6 +1058,48 @@ describe("Hộp thư: ảnh và tệp (v0.1.25)", () => {
     expect(within(chat).queryByText(/^\[/)).toBeNull();
   });
 
+  it("sends an answer of the bot that did not go out again, and says why when it fails again (QA4-06)", async () => {
+    const user = userEvent.setup();
+    const failed = { error: "Messenger: cannot reach Meta (ConnectError)" };
+    const rows = [
+      { ...MESSAGE, id: 30 },
+      { ...MESSAGE, id: 31, direction: "out" as const, text: "Còn ạ", ...failed },
+      { ...MESSAGE, id: 32, direction: "owner" as const, text: "Tin của chủ", ...failed },
+    ];
+    api.queue("GET /api/chatbot-inbox/7/messages", jsonResponse(200, rows));
+    const path = "POST /api/chatbot-inbox/7/messages/31/resend";
+    api.queue(
+      path,
+      jsonResponse(409, {
+        error: {
+          code: "inbox_action",
+          message: "the message was not sent",
+          details: { reason: "send_failed" },
+        },
+      }),
+    );
+    api.queue(
+      path,
+      jsonResponse(404, { error: { code: "not_found", message: "no failed message of the bot here" } }),
+    );
+    api.queue(path, new Response(null, { status: 204 }));
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    // Only on the bot's own message: what the owner typed is theirs to send.
+    const again = await within(chat).findByRole("button", { name: "Gửi lại" });
+    await user.click(again);
+    expect(await screen.findByText(/Tin chưa gửi được tới khách/)).toBeInTheDocument();
+    await user.click(again);
+    expect(await screen.findByText(/Tin này đã gửi tới khách rồi/)).toBeInTheDocument();
+    await user.click(again);
+    expect(await screen.findByText("Đã gửi lại cho khách.")).toBeInTheDocument();
+    // Read again: the message went out, nothing more to press.
+    await waitFor(() =>
+      expect(within(chat).queryByRole("button", { name: "Gửi lại" })).toBeNull(),
+    );
+  });
+
   it("plays a video and a voice message, shows an album, and says when a file is gone", async () => {
     const user = userEvent.setup();
     const src = "/api/chatbot-inbox/7/media";

@@ -55,6 +55,7 @@ import {
   type Mode,
   ownerReply,
   pinMessage,
+  resendMessage,
   sendAttachment,
   setAi,
   setChatTag,
@@ -474,6 +475,14 @@ function ChatPane({
     }
   }
 
+  /** An answer of the bot that did not go out is sent again (QA4-06). */
+  async function resend(messageId: number) {
+    const sent = await act(() => resendMessage(id, messageId), t("chatbots.inbox.resent"));
+    // The older pages are not read again by themselves.
+    if (sent)
+      setOlder((prev) => prev.map((m) => (m.id === messageId ? { ...m, error: "" } : m)));
+  }
+
   /** Pictures and files the owner picked or pasted: at most 10 at a time, 25 MB each. */
   function addFiles(picked: File[]) {
     const room = FILES_MAX - files.length;
@@ -621,6 +630,18 @@ function ChatPane({
             {m.error && (
               <span className="cb-error">
                 {t("chatbots.inbox.failed", { error: plainMessage(m.error) })}
+              </span>
+            )}
+            {m.error && m.direction === "out" && (
+              <span className="ib-msg-ask">
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  onClick={() => void resend(m.id)}
+                >
+                  {t("chatbots.inbox.resend")}
+                </button>
               </span>
             )}
             {(runEnd || m.pinned) && (

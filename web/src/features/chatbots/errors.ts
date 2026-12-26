@@ -67,6 +67,7 @@ export function plainMessage(text: string): string {
     return t("chatbots.err.tokenRefused");
   if (/^the message was not sent$/i.test(text))
     return t("chatbots.err.reason.send_failed");
+  if (/^no failed message of the bot here$/i.test(text)) return t("chatbots.err.wentOut");
   for (const [pattern, key] of FIELDS) if (pattern.test(text)) return t(key);
   if (platform === "Messenger") {
     for (const [pattern, key] of MESSENGER) if (pattern.test(text)) return t(key);

@@ -93,6 +93,8 @@ const vi = {
       yesterday: "Hôm qua",
       silent: "Bot im: {{reason}}",
       failed: "Không gửi được: {{error}}",
+      resend: "Gửi lại",
+      resent: "Đã gửi lại cho khách.",
       askAi: "Nhờ A.I. trả lời tin này",
       composer: "Nhập tin gửi khách",
       attach: "Đính kèm ảnh hoặc tệp",
@@ -325,6 +327,7 @@ const vi = {
       tokenRefused: "Nền tảng từ chối mã vừa nhập. Kiểm tra lại mã rồi thử lại.",
       needBotToken: "Dán mã bot lấy từ @BotFather.",
       needPageToken: "Dán mã truy cập Trang (Page access token).",
+      wentOut: "Tin này đã gửi tới khách rồi hoặc không còn nữa.",
       needAppSecret: "Dán App secret của ứng dụng Meta.",
       meta: {
         noPicture: "Meta không trả về ảnh của khách. Ứng dụng Meta có thể chưa được duyệt quyền xem hồ sơ khách.",
@@ -689,6 +692,8 @@ const en = {
       yesterday: "Yesterday",
       silent: "Bot quiet: {{reason}}",
       failed: "Not sent: {{error}}",
+      resend: "Send again",
+      resent: "Sent to the customer again.",
       askAi: "Ask the A.I. to answer this",
       composer: "Write to the customer",
       attach: "Attach a picture or file",
@@ -923,6 +928,7 @@ const en = {
       tokenRefused: "The platform refused the token. Check it and try again.",
       needBotToken: "Paste the bot token from @BotFather.",
       needPageToken: "Paste the Page access token.",
+      wentOut: "This message already reached the customer or is gone.",
       needAppSecret: "Paste the App secret of the Meta app.",
       meta: {
         noPicture: "Meta gave no picture of the customer. The Meta app may not be approved to see customer profiles yet.",
