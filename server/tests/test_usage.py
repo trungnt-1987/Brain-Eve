@@ -10,12 +10,15 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from eve.core.db import utcnow
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.providers.routing import Step
 from eve.state import AppState
 from eve.teams.models import Team, TeamTurn
+from eve.usage.ledger import KEEP, UsageLedger
+from eve.usage.models import UsageEvent
 from eve.usage.service import UsageError, UsageService, period_range, zone
 from tests.conftest import login
 from tests.fakes import FakeProvider
@@ -205,3 +208,13 @@ def test_api_needs_a_session_and_checks_its_input(
     assert ok.json()["totals"]["turns"] == 0
     for bad in ({"period": "x"}, {"group": "x"}, {"tz": "Mars/Base"}):
         assert client.get("/api/usage", params=bad).status_code == 422
+
+
+def test_old_counts_go_also_where_eve_restarts_often(state: AppState) -> None:
+    """DEV1-11: they went at every 500th call of one run, which a small install never reaches."""
+    with state.db.session() as session:
+        old = UsageEvent(source="background", provider="p", model="cu", at=utcnow() - KEEP * 1.1)
+        session.add(old)
+    UsageLedger(state.db).record("background", "p", "moi")
+    with state.db.session() as session:
+        assert session.scalars(select(UsageEvent.model)).all() == ["moi"]

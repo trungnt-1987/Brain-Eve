@@ -22,7 +22,12 @@ MIN_LENGTH = 12
 MAX_LENGTH = 256
 
 _hasher = PasswordHasher()  # argon2id, RFC 9106 low-memory profile
-_DUMMY_HASH = _hasher.hash("eve-timing-equaliser-not-a-real-password")
+#: A hash no password has: the settings of the real ones, zeros for the salt and the result. To
+#: check it takes as long as a real check, and starting the server computes nothing (DEV1-11).
+_DUMMY_HASH = (
+    f"$argon2id$v=19$m={_hasher.memory_cost},t={_hasher.time_cost},p={_hasher.parallelism}"
+    f"${'A' * 22}${'A' * 43}"
+)
 
 
 #: Words that make up most weak passwords. A password made only of these words (any number,

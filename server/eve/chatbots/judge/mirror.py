@@ -106,6 +106,8 @@ class JudgeMirror:
     def _save_state(self, files: dict[str, dict[str, str]]) -> None:
         text = json.dumps({"version": VERSION, "files": files}, sort_keys=True, indent=1) + "\n"
         try:
+            if self.state_path.is_file() and self.state_path.read_bytes() == text.encode():
+                return  # the look every 10 minutes mostly finds nothing new
             _atomic(self.state_path, text)
         except OSError:
             logger.warning("judge mirror state not saved", exc_info=True)
