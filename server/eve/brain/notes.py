@@ -63,7 +63,7 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
         return {}, text
     try:
         data = yaml.load(match.group(1), Loader=_NoAliasLoader)  # noqa: S506  # nosec B506
-    except yaml.YAMLError:
+    except (yaml.YAMLError, ValueError, RecursionError):  # ValueError: a date like 2026-13-45
         return {}, text
     if not isinstance(data, dict):
         return {}, text[match.end() :]

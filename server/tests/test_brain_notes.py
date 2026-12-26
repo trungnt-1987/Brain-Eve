@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from eve.brain.notes import (
     content_hash,
     extract_tags,
@@ -47,6 +49,13 @@ def test_wikilinks_variants_and_code_ignored() -> None:
         "Ghi chú khác",
         "so-do.png",
     ]
+
+
+@pytest.mark.parametrize("head", ["ngày: 2026-13-45", "a: !!int x", "a: " + "[" * 5000])
+def test_one_unreadable_frontmatter_never_stops_the_vault(head: str) -> None:
+    """An impossible date (a slip in Obsidian) raised, and with it every list of notes."""
+    text = f"---\n{head}\n---\nThân bài\n"
+    assert parse_note("a.md", text).body == text
 
 
 def test_tags_string_and_bad_types() -> None:
