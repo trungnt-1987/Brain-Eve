@@ -186,6 +186,34 @@ def test_undo_says_why_it_is_not_possible(client: TestClient, owner_secret: str)
     assert undo(last).status_code == 409
 
 
+@pytest.mark.parametrize("outside", ["new", "changed", "many"])
+def test_undo_twice_with_files_changed_outside_eve(
+    client: TestClient, owner_secret: str, state: AppState, outside: str
+) -> None:
+    """RQA2-05: git words "nothing to undo" in another way then, after a list of the files."""
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+
+    def write(name: str, text: str) -> str:
+        url = f"/api/brain/notes/notes/{name}.md"
+        return str(client.put(url, json={"body": text}, headers=headers).json()["commit"])
+
+    write("khac", "một")
+    write("undo", "một")
+    last = write("undo", "hai")
+    notes = state.brain.root / "notes"
+    if outside == "changed":
+        (notes / "khac.md").write_text("sửa bằng Obsidian", encoding="utf-8")
+    for number in range({"new": 1, "changed": 0, "many": 40}[outside]):
+        (notes / f"ghi chú viết bằng ứng dụng khác {number}.md").write_text("x", encoding="utf-8")
+    answers = [
+        client.post("/api/brain/revert", json={"sha": last}, headers=headers) for _ in range(2)
+    ]
+    assert [a.status_code for a in answers] == [200, 409]
+    assert client.get("/api/brain/notes/notes/undo.md").json()["body"].strip() == "một"
+    if outside == "changed":
+        assert (notes / "khac.md").read_text(encoding="utf-8") == "sửa bằng Obsidian"
+
+
 def test_chat_context_hook_uses_vault(state: AppState) -> None:
     hook = state.chat.context_hook
     assert hook is not None

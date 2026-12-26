@@ -49,6 +49,9 @@ class GitError(EveError):
 _CANNOT_UNDO = (
     "could not revert",
     "nothing to commit",
+    # The same, with files that were added or changed outside Eve (RQA2-05).
+    "nothing added to commit",
+    "no changes added to commit",
     "would be overwritten",
     "is a merge",
 )
@@ -128,7 +131,8 @@ class GitRepo:
             check=False,
         )
         if check and result.returncode != 0:
-            said = (result.stderr.strip() or result.stdout.strip())[:500]
+            # On stdout the sentence that counts comes last, after a list of files.
+            said = result.stderr.strip()[:500] or result.stdout.strip()[-500:]
             raise GitError(f"git {args[0]} failed", stderr=said)
         return result.stdout
 
