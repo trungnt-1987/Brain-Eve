@@ -30,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
 import { ApiError } from '../../api';
+import { revertCommit } from '../../brainApi';
 import { fold } from '../../notes/search';
 import { PageNote, PhoneHead, BarButton } from '../../shell/phone/PhoneBar';
 import { type Column, DataTable } from '../../ui/DataTable';
@@ -55,7 +56,6 @@ import {
   type ImportPreview,
   listSkills,
   previewImport,
-  revertCommit,
   setSkillEnabled,
   type SkillDetail,
   type SkillSummary,
