@@ -6,12 +6,12 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../i18n';
-import { setCsrfToken } from '../../api';
+import { ApiError, setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { asPhone, asTurningPhone } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { ModelsAccount, ModelsCard, ModelsPageData } from './api';
-import { accountStates, expiryLine, moved } from './common';
+import { accountStates, expiryLine, modelsError, moved } from './common';
 import { bridgeHost } from './OllamaTab';
 import { ModelsPage } from './ModelsPage';
 
@@ -549,6 +549,14 @@ describe('ModelsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Kiểm tra và lưu' }));
     expect(screen.getByText(/Đường dẫn chưa đúng dạng/)).toBeInTheDocument();
     expect(calls('PUT /api/models/ollama/endpoint')).toHaveLength(0);
+  });
+
+  it('says in the UI language why an address or a key was refused (QA1-08)', () => {
+    const refused = (reason: string) => new ApiError(400, 'invalid_models_setting', 'this address is not allowed', null, { reason });
+    expect(modelsError(refused('address_blocked'), i18n.t.bind(i18n))).toMatch(/^Địa chỉ này bị chặn/);
+    expect(modelsError(refused('key_chars'), i18n.t.bind(i18n))).toMatch(/^Key có dấu cách/);
+    // A reason this version has no words for keeps the server's own.
+    expect(modelsError(refused('new_one'), i18n.t.bind(i18n))).toBe('Không lưu được: this address is not allowed');
   });
 
   it('fills in the Ollama address it found, so the owner only presses the button', async () => {

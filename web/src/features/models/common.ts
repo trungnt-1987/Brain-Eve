@@ -22,6 +22,9 @@ export function modelsError(err: unknown, t: TFunction): string {
   }
   if (err.code === 'notice_required') return t('models.error.notice');
   if (err.code === 'rate_limited') return t('models.error.rateLimited', { seconds: err.retryAfter ?? 60 });
+  // What the owner can put right in the form (QA1-08); a reason without words shows below.
+  const said = typeof err.details.reason === 'string' ? t(`models.error.reason.${err.details.reason}`, { defaultValue: '' }) : '';
+  if (err.code === 'invalid_models_setting' && said) return said;
   if (err.code === 'invalid_models_setting') {
     if (err.details.reason === 'key_again') return t('models.error.keyAgain');
     return t('models.error.setting', { message: err.message });

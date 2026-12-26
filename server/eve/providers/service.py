@@ -158,7 +158,8 @@ def nearest_models(default: str, listed: Sequence[str]) -> list[str]:
 
 
 class ModelsSettingError(EveError):
-    """A Models page setting was refused (bad card, account, model or level)."""
+    """A Models page setting was refused (bad card, account, model or level). ``details.reason``
+    names what the owner can put right, for a line in their language (QA1-08)."""
 
     code = "invalid_models_setting"
 
@@ -219,10 +220,12 @@ class RoutingView:
 def _clean_key(value: str) -> str:
     value = value.strip()
     if not value or len(value) > MAX_KEY_LENGTH:
-        raise ModelsSettingError("the key is empty or too long")
+        raise ModelsSettingError("the key is empty or too long", reason="key_length")
     # Keys and tokens are printable ASCII; anything else would end up in an HTTP header.
     if not _PRINTABLE.fullmatch(value):
-        raise ModelsSettingError("the key may only contain printable ASCII without spaces")
+        raise ModelsSettingError(
+            "the key may only contain printable ASCII without spaces", reason="key_chars"
+        )
     return value
 
 
@@ -250,17 +253,25 @@ def check_endpoint(url: str) -> str:
     try:
         clean = check_base_url(url.strip(), allow_http=True)
     except ConfigurationError as exc:
-        raise ModelsSettingError(exc.message) from exc
+        login = "@" in urlsplit(url.strip()).netloc
+        reason = "address_login" if login else "address_form"
+        raise ModelsSettingError(exc.message, reason=reason) from exc
+    except ValueError:  # "http://[abc"
+        raise ModelsSettingError("this address is not valid", reason="address_form") from None
     parts = urlsplit(clean)
     host = (parts.hostname or "").lower().rstrip(".")
     if parts.query or parts.fragment:
-        raise ModelsSettingError("the address must not have a query or fragment")
+        raise ModelsSettingError(
+            "the address must not have a query or fragment", reason="address_query"
+        )
     try:
         port = parts.port
     except ValueError:
-        raise ModelsSettingError("the port of this address is not valid") from None
+        raise ModelsSettingError(
+            "the port of this address is not valid", reason="address_port"
+        ) from None
     if host in _BLOCKED_HOSTS or host.endswith(".internal"):
-        raise ModelsSettingError("this address is not allowed")
+        raise ModelsSettingError("this address is not allowed", reason="address_blocked")
     try:
         infos = socket.getaddrinfo(host, port or 443, proto=socket.IPPROTO_TCP)
         addresses = {info[4][0] for info in infos}
@@ -279,7 +290,7 @@ def check_endpoint(url: str) -> str:
             or ip.is_reserved
             or ip in _BLOCKED_IPS
         ):
-            raise ModelsSettingError("this address is not allowed")
+            raise ModelsSettingError("this address is not allowed", reason="address_blocked")
     return clean
 
 
@@ -1618,7 +1629,7 @@ class ModelsService:
         address = await asyncio.to_thread(check_endpoint, url)
         typed = list(dict.fromkeys(m.strip() for m in models if m.strip()))
         if len(typed) > MAX_CUSTOM_MODELS or any(not _MODEL_ID.fullmatch(m) for m in typed):
-            raise ModelsSettingError("invalid model names")
+            raise ModelsSettingError("invalid model names", reason="model_names")
         clean_key = _clean_key(key) if key else None
         current = await asyncio.to_thread(self.endpoint, provider)
         if clean_key is None and spec.id != "ollama" and _origin(current) != _origin(address):
@@ -1632,7 +1643,7 @@ class ModelsService:
         if clean_key is None and spec.id != "ollama" and not spec.key_optional:
             names = await asyncio.to_thread(self._names)
             if spec.secret_main not in names:
-                raise ModelsSettingError("this card needs a key")
+                raise ModelsSettingError("this card needs a key", reason="key_needed")
             clean_key = await asyncio.to_thread(self._secrets.get, spec.secret_main)
         elif clean_key is None and spec.key_optional:
             names = await asyncio.to_thread(self._names)
