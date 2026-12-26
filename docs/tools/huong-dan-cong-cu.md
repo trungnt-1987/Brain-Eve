@@ -99,7 +99,7 @@ Mở **Công cụ → Thêm máy chủ MCP**.
   qua HTTP. [Khuyến nghị] dùng HTTP cho máy chủ MCP có sẵn trong LAN (ví dụ n8n).
 - **HTTP**: URL dạng `https://…/mcp`. Header dạng `Authorization: Bearer …`. HTTP thường chỉ
   được dùng cho địa chỉ LAN hoặc localhost.
-- **Mức quyền mặc định**: để `Toàn quyền` (hỏi trước khi chạy, trừ cuộc trò chuyện đặt quyền Toàn quyền). Sau khi xem danh sách
+- **Mức quyền mặc định**: để `Toàn quyền` (chỉ dùng được ở cuộc trò chuyện đặt quyền Toàn quyền, chạy ngay không hỏi). Sau khi xem danh sách
   công cụ, hạ mức từng công cụ chỉ đọc xuống `Chỉ đọc` trong bảng Công cụ.
 - **Tin khai báo readOnly/destructive**: chỉ bật cho máy chủ anh tin cậy.
 
