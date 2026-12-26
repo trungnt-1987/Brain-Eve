@@ -40,6 +40,8 @@ logger = logging.getLogger(__name__)
 Resolver = Callable[[str, int], Awaitable[list[str]]]
 
 MAX_REDIRECTS = 5
+#: Seconds a whole page may take, redirects included.
+TOTAL_SECONDS = 120.0
 USER_AGENT = "Eve-One/0.0 (+self-hosted assistant)"
 TEXT_TYPES = ("text/", "application/json", "application/xml", "application/xhtml+xml")
 NAT64 = ipaddress.ip_network("64:ff9b::/96")
@@ -72,7 +74,10 @@ async def system_resolver(host: str, port: int) -> list[str]:
 
 
 class _TextExtractor(HTMLParser):
-    SKIP = frozenset({"script", "style", "noscript", "template", "svg", "head"})
+    SKIP = frozenset({"script", "style", "noscript", "template", "svg"})
+    #: What may stand in ``<head>``. HTML lets a page leave out ``</head>`` and ``<body>``: the
+    #: first other element, or text, starts the body (DEV5-05).
+    HEAD = frozenset({"html", "head", "title", "meta", "link", "base", *SKIP})
     BLOCK = frozenset(
         {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article"}
     )
@@ -82,9 +87,14 @@ class _TextExtractor(HTMLParser):
         self.parts: list[str] = []
         self.title = ""
         self._skip = 0
+        self._in_head = False
         self._in_title = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "head":
+            self._in_head = True
+        elif tag not in self.HEAD and not self._skip:
+            self._in_head = False
         if tag == "title":
             self._in_title = True
         elif tag in self.SKIP:
@@ -93,7 +103,9 @@ class _TextExtractor(HTMLParser):
             self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "title":
+        if tag == "head":
+            self._in_head = False
+        elif tag == "title":
             self._in_title = False
         elif tag in self.SKIP and self._skip:
             self._skip -= 1
@@ -104,7 +116,10 @@ class _TextExtractor(HTMLParser):
         if self._in_title:
             self.title += data
         elif not self._skip:
-            self.parts.append(data)
+            if self._in_head and data.strip():
+                self._in_head = False
+            if not self._in_head:
+                self.parts.append(data)
 
 
 def html_to_text(html: str) -> tuple[str, str]:
@@ -127,6 +142,7 @@ class WebFetcher:
         max_bytes: int,
         ports: Sequence[int],
         timeout: float = 20.0,
+        total: float = TOTAL_SECONDS,
         resolver: Resolver = system_resolver,
         transport: httpx.AsyncBaseTransport | None = None,
         host_check: Callable[[str], None] | None = None,
@@ -136,7 +152,9 @@ class WebFetcher:
         #: True: a redirect to plain http is refused too (Eve Store, v0.1.24).
         self.https_only = https_only
         self.ports = set(ports)
+        #: Seconds for one step (connect, the next piece); ``total``: for the whole page.
         self.timeout = timeout
+        self.total = total
         self._resolver = resolver
         self._transport = transport
         #: Raises for a host that must not be asked; run on every hop, IP addresses too.
@@ -186,7 +204,15 @@ class WebFetcher:
         return final, ctype, body
 
     async def fetch_full(self, url: str) -> tuple[str, str, bytes, httpx.Headers]:
-        """Like :meth:`fetch`, with the headers of the last answer."""
+        """Like :meth:`fetch`, with the headers of the last answer. A server that sends a few
+        bytes at a time is given up after ``total`` seconds."""
+        try:
+            async with asyncio.timeout(self.total):
+                return await self._fetch(url)
+        except TimeoutError as exc:
+            raise ToolError("the page took too long") from exc
+
+    async def _fetch(self, url: str) -> tuple[str, str, bytes, httpx.Headers]:
         async with httpx.AsyncClient(
             transport=self._transport,
             timeout=self.timeout,
@@ -241,7 +267,7 @@ class WebFetcher:
             raw = body.decode("utf-8", errors="replace")
         title = ""
         if "html" in ctype:
-            title, text = html_to_text(raw)
+            title, text = await asyncio.to_thread(html_to_text, raw)
         else:
             text = raw
         if len(text) > max_chars:
