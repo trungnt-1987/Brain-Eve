@@ -115,7 +115,8 @@ export class MessageHistory {
    * one thread, one sender, some kinds, one message id, a time range on the message's own time
    * (``from``/``until`` in ms) and a text fragment (accents ignored). At most ``limit`` (cap
    * ``max``), newest last; ``has_more`` says older matches remain (page back with ``before`` =
-   * the first seq returned). */
+   * the first seq returned). With ``oldestFirst`` the limit keeps the oldest matches instead, and
+   * ``has_more`` says newer ones remain (page on with ``since`` = the last seq returned). */
   async query({
     threadId = null,
     since = 0,
@@ -129,6 +130,7 @@ export class MessageHistory {
     text = null,
     msgId = null,
     noNoise = false,
+    oldestFirst = false,
   } = {}) {
     const cap = Math.max(1, Math.min(Number(limit) || 50, max));
     const after = Number(since) || 0;
@@ -152,11 +154,19 @@ export class MessageHistory {
     let more = false;
     // Newest day first. A seq grows with write time, so a day whose last message is at or before
     // ``since`` ends the scan. Lines are streamed, keeping only the newest ``cap + 1`` matches.
-    for (const day of await this.files()) {
+    // Oldest first: from the day of ``since`` on (with an hour for a clock set back a little),
+    // and no further than one match over the limit.
+    let days = await this.files();
+    if (oldestFirst) {
+      const start = new Date(Math.min(after / 1000, this.now()) - 3_600_000).toISOString().slice(0, 10);
+      days = days.filter((day) => day >= start).reverse();
+    }
+    for (const day of days) {
       const found = [];
       let newest = 0;
+      const input = createReadStream(join(this.dir, `${day}.log`));
       try {
-        const lines = createInterface({ input: createReadStream(join(this.dir, `${day}.log`)), crlfDelay: Infinity });
+        const lines = createInterface({ input, crlfDelay: Infinity });
         for await (const line of lines) {
           if (!line) continue;
           const m = this.open(line, day);
@@ -164,20 +174,24 @@ export class MessageHistory {
           newest = Math.max(newest, m.seq);
           if (!match(m)) continue;
           found.push(m);
+          if (oldestFirst && picked.length + found.length > cap) break;
           if (found.length > cap + 1) found.shift();
         }
-      } catch {
+      } catch (error) {
+        log('warning', 'history day not read', { day, error: error?.code });
         continue;
+      } finally {
+        input.destroy();
       }
-      picked.unshift(...found);
+      if (oldestFirst) picked.push(...found);
+      else picked.unshift(...found);
       if (picked.length > cap) {
         more = true;
         break;
       }
-      if (newest && newest <= after) break;
+      if (!oldestFirst && newest && newest <= after) break;
     }
-    if (picked.length > cap) more = true;
-    return { messages: picked.slice(-cap), has_more: more };
+    return { messages: oldestFirst ? picked.slice(0, cap) : picked.slice(-cap), has_more: more };
   }
 
   /** The newest entry of a message id in a thread, or null. */

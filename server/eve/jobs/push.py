@@ -39,6 +39,7 @@ from sqlalchemy import select
 
 from eve.core.db import Database, utcnow
 from eve.core.errors import EveError, NotFoundError
+from eve.core.tls import shared_tls
 from eve.jobs.models import PushSubscription
 from eve.security.secrets import SecretStore
 
@@ -198,7 +199,7 @@ class PushService:
         #: Also shows each notice on this computer (Eve for Windows, ADR 0029).
         self.on_this_computer: Callable[[PushMessage], None] | None = None
         self.client_factory: Callable[[], httpx.AsyncClient] = lambda: httpx.AsyncClient(
-            timeout=self.timeout, follow_redirects=False
+            timeout=self.timeout, follow_redirects=False, verify=shared_tls()
         )
 
     # -- keys ---------------------------------------------------------------------------------

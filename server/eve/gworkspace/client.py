@@ -21,6 +21,7 @@ from typing import Any
 
 import httpx
 
+from eve.core.tls import shared_tls
 from eve.mcp.types import ToolError
 
 logger = logging.getLogger("eve.gworkspace")
@@ -179,7 +180,10 @@ class GoogleMcp:
         try:
             async with (
                 httpx.AsyncClient(
-                    transport=self._transport, timeout=self._timeout, follow_redirects=False
+                    transport=self._transport,
+                    timeout=self._timeout,
+                    follow_redirects=False,
+                    verify=shared_tls(),
                 ) as client,
                 client.stream("POST", url, headers=headers, json=body) as response,
             ):

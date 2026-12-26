@@ -68,6 +68,7 @@ from eve.brains.layout import valid_brain_id
 from eve.brains.registry import free_label
 from eve.core import hostos
 from eve.core.errors import ConflictError, EveError
+from eve.core.tls import shared_tls
 
 if TYPE_CHECKING:
     from eve.state import CoreState
@@ -327,6 +328,7 @@ def github_private(repo_url: str, token: str, *, timeout: float = 15.0) -> bool 
                 "X-GitHub-Api-Version": "2022-11-28",
             },
             timeout=timeout,
+            verify=shared_tls(),
         )
     except httpx.HTTPError:
         return None

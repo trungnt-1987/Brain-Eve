@@ -43,8 +43,9 @@ import secrets
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Any
-from urllib.parse import parse_qsl, urljoin, urlsplit
+from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
 import httpx
 
@@ -52,8 +53,10 @@ from eve.channels.base import USER_AGENT, SeenCache, split_text
 from eve.chatbots.look import MediaFetchError
 from eve.chatbots.media import FILE_MAX_BYTES, MAX_FILES, SHAPES, Attachment
 from eve.chatbots.runtime import ChatbotRuntime, Incoming
-from eve.chatbots.store import AccountView, ChatbotStore
+from eve.chatbots.store import AccountView, ChatbotStore, file_title, map_link, moment
+from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
+from eve.core.tls import never_sent, shared_tls
 from eve.meta.pages import MetaPage, MetaPages
 from eve.security.secrets import SecretStore
 
@@ -217,11 +220,12 @@ class MessengerApi:
                     headers={"User-Agent": USER_AGENT, "Authorization": f"Bearer {self._token}"},
                     transport=self._transport,
                     follow_redirects=False,
+                    verify=shared_tls(),
                 ) as client:
                     response = await client.request(method, url, params=params, json=body)
             except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
                 raise MessengerError(
-                    f"Messenger: cannot reach Meta ({type(exc).__name__})"
+                    f"Messenger: cannot reach Meta ({type(exc).__name__})", unsent=never_sent(exc)
                 ) from None
             try:
                 payload = response.json()
@@ -422,6 +426,7 @@ class MessengerApi:
                         headers={"User-Agent": USER_AGENT},
                         transport=self._transport,
                         follow_redirects=False,
+                        verify=shared_tls(),
                     ) as client,
                     client.stream("GET", url) as response,
                 ):
@@ -498,6 +503,8 @@ class Event:
     post_id: str = ""
     name: str = ""
     files: tuple[Attachment, ...] = ()
+    #: When it was written, as Meta says.
+    at: datetime | None = None
 
     @property
     def chat_id(self) -> str:
@@ -523,6 +530,23 @@ def _attachments(message: dict[str, Any]) -> tuple[Attachment, ...]:
         if shape and isinstance(url, str) and len(url) <= 4000 and picture_url_ok(url):
             out.append(Attachment(shape, url))
     return tuple(out[:MAX_FILES])
+
+
+def _millis(value: object) -> datetime | None:
+    whole = isinstance(value, int) and not isinstance(value, bool)
+    return moment(value / 1000) if whole else None  # type: ignore[operator]
+
+
+def _file_text(kind: str, attachment: dict[str, Any]) -> str:
+    """What a file or a place says in words (QA4-09): the file's name, a link to the map."""
+    payload = attachment.get("payload")
+    payload = payload if isinstance(payload, dict) else {}
+    if kind == "location":
+        place = payload.get("coordinates")
+        return map_link(place.get("lat"), place.get("long")) if isinstance(place, dict) else ""
+    if kind == "file" and isinstance(url := payload.get("url"), str):
+        return file_title(unquote(urlsplit(url[:4000]).path.rsplit("/", 1)[-1]))
+    return ""
 
 
 def _event_text(message: dict[str, Any], postback: dict[str, Any] | None) -> tuple[str, str]:
@@ -551,6 +575,7 @@ def _event_text(message: dict[str, Any], postback: dict[str, Any] | None) -> tup
         found = KINDS.get(str(attachment.get("type") or ""))
         if found:
             kind = found
+            out = out or _file_text(kind, attachment)
             break
     return out[:2000], kind
 
@@ -577,6 +602,7 @@ def _page_comment(page_id: str, value: dict[str, Any]) -> Event | None:
         thread=comment if not parent or parent == post else parent,
         post_id=post,
         name=str(who.get("name") or "")[:100],
+        at=moment(value.get("created_time")),
     )
 
 
@@ -667,6 +693,7 @@ def parse(body: bytes) -> list[Event]:
                     tagged=echo and message.get("metadata") == EVE_TAG,
                     instagram=instagram,
                     files=() if echo else _attachments(message),
+                    at=_millis(event.get("timestamp")),
                 )
             )
     return found
@@ -829,6 +856,7 @@ class MessengerChatbots:
                 files=event.files,
                 log_only=bool(event.thread) and mode != "reply",
                 may_write_privately=bool(event.thread) and page is not None and page.private_reply,
+                at=event.at or utcnow(),
             )
             self.runtime.spawn(
                 self._comment(account, item, event) if event.thread else self._answer(account, item)
@@ -887,6 +915,7 @@ class MessengerChatbots:
                 event.text,
                 "private",
                 msg_id=event.mid,
+                sent=event.at,
             )
         )
 
@@ -1059,8 +1088,13 @@ class MessengerChatbots:
     ) -> str:
         api = self.api(account)
         last = ""
-        for chunk in split_for(chat_id, plain(text)):
-            last = await api.send_text(chat_id, chunk)
+        for index, chunk in enumerate(split_for(chat_id, plain(text))):
+            try:
+                last = await api.send_text(chat_id, chunk)
+            except MessengerError as exc:
+                if index:  # the customer has the start already
+                    exc.details["unsent"] = False
+                raise
         return last
 
     async def fetch(

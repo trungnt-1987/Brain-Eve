@@ -68,6 +68,7 @@ from eve.channels.base import (
 from eve.core import hostos
 from eve.core.db import utcnow
 from eve.core.errors import EveError
+from eve.core.tls import never_sent
 
 logger = logging.getLogger(__name__)
 
@@ -319,7 +320,6 @@ class ZaloPersonalAdapter(ChannelAdapter):
         self._replay = SeenCache(ttl=2 * TOLERANCE_SECONDS)
         self._session: dict[str, Any] = {"state": "unknown", "updated_at": None}
         self._feed_listeners: list[Callable[[dict[str, Any]], None]] = []
-        self._feeds: dict[str, dict[str, Any]] = {}
         self._removed_listeners: list[Callable[[str], None]] = []
 
     def missing_secrets(self) -> list[str]:
@@ -343,10 +343,6 @@ class ZaloPersonalAdapter(ChannelAdapter):
         """Call ``listener`` with ``{account, kinds, cursor, connected, at}`` when an account has
         new entries (the chatbot inbox, 3A/3B). Listeners must not block."""
         self._feed_listeners.append(listener)
-
-    def feed_state(self) -> dict[str, dict[str, Any]]:
-        """The latest wake-up per account."""
-        return {key: dict(value) for key, value in self._feeds.items()}
 
     def _feeds_in(self, data: Mapping[str, Any]) -> None:
         """One wake-up event lists the accounts with new entries (at most every 5 seconds)."""
@@ -372,7 +368,6 @@ class ZaloPersonalAdapter(ChannelAdapter):
             "connected": data.get("connected") is True,
             "at": utcnow().isoformat(),
         }
-        self._feeds[account] = wake
         for listener in list(self._feed_listeners):
             try:
                 listener(dict(wake))
@@ -477,8 +472,10 @@ class ZaloPersonalAdapter(ChannelAdapter):
         try:
             async with self.client(timeout) as client:
                 response = await client.post(url, content=body, headers=headers)
-        except (httpx.HTTPError, httpx.InvalidURL, UnicodeError):
-            raise ChannelSendError("Zalo cá nhân: cannot reach the sidecar") from None
+        except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
+            raise ChannelSendError(
+                "Zalo cá nhân: cannot reach the sidecar", unsent=never_sent(exc)
+            ) from None
         try:
             data = response.json()
         except ValueError:
@@ -487,7 +484,8 @@ class ZaloPersonalAdapter(ChannelAdapter):
             reason = data.get("error") if isinstance(data, dict) else None
             if not isinstance(reason, str) or not _REASON.match(reason):
                 reason = "sidecar_error"
-            raise ZaloAccountError(reason, response.status_code)
+            # The sidecar looks at the login before it hands anything to Zalo.
+            raise ZaloAccountError(reason, response.status_code, unsent=reason == "not_logged_in")
         if not isinstance(data, dict):
             raise ChannelSendError("Zalo cá nhân: the sidecar gave no answer")
         return data
@@ -576,19 +574,31 @@ class ZaloPersonalAdapter(ChannelAdapter):
         return [view for view in views if view is not None]
 
     async def account_messages(
-        self, account_id: str, thread_id: str | None, since: int | None, limit: int
+        self,
+        account_id: str,
+        thread_id: str | None,
+        since: int | None,
+        limit: int,
+        *,
+        oldest_first: bool = False,
     ) -> dict[str, Any]:
-        """New entries after ``since`` (None: after the zalo_mark_read cursor)."""
+        """New entries after ``since`` (None: after the zalo_mark_read cursor). More than
+        ``limit``: the newest ones, or with ``oldest_first`` the oldest ones, and the cursor
+        stands right after them. ``has_more`` is None from a sidecar before v0.1.34, which
+        always gives the newest."""
         payload: dict[str, Any] = {"id": self._account_id(account_id), "limit": limit}
         if since is not None:
             payload["since"] = since
         if thread_id:
             payload["thread_id"] = self._thread(thread_id)
+        if oldest_first:
+            payload["oldest_first"] = True
         data = await self._command("/accounts/messages", payload)
-        cursor = data.get("cursor")
+        cursor, has_more = data.get("cursor"), data.get("has_more")
         return {
             "messages": self._entries(data),
             "cursor": cursor if isinstance(cursor, int) else (since or 0),
+            "has_more": has_more if isinstance(has_more, bool) else None,
             "sync": sync_view(data.get("sync")),
         }
 

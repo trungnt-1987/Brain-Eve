@@ -52,6 +52,7 @@ from eve.backup.rclone import PushResult, Rclone, Runner
 from eve.core import hostos
 from eve.core.config import Settings
 from eve.core.errors import ConflictError, EveError, NotFoundError
+from eve.core.tls import shared_tls
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 
@@ -217,7 +218,7 @@ class HttpxClient:
         import httpx
 
         try:
-            response = httpx.post(url, data=data, timeout=20)
+            response = httpx.post(url, data=data, timeout=20, verify=shared_tls())
         except httpx.HTTPError as exc:
             raise CloudError(
                 f"Không kết nối được tới máy chủ đăng nhập: {type(exc).__name__}."
@@ -231,7 +232,12 @@ class HttpxClient:
 
         try:
             response = httpx.request(
-                method, url, json=body, headers={"Authorization": f"Bearer {token}"}, timeout=30
+                method,
+                url,
+                json=body,
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=30,
+                verify=shared_tls(),
             )
         except httpx.HTTPError as exc:
             raise CloudError(f"Không kết nối được tới đám mây: {type(exc).__name__}.") from exc

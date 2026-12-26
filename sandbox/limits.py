@@ -41,7 +41,7 @@ def main(argv: list[str]) -> int:
         (resource.RLIMIT_CORE, 0),
         (resource.RLIMIT_FSIZE, int(os.environ.get("SANDBOX_FILE_MB", "256")) * MB),
         (resource.RLIMIT_NOFILE, 512),
-        (resource.RLIMIT_NPROC, 128),
+        (resource.RLIMIT_NPROC, int(wanted.get("nproc", 128))),
     ):
         resource.setrlimit(limit, (value, value))
     os.umask(0o077)

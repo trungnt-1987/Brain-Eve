@@ -53,6 +53,7 @@ import tarfile
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -76,6 +77,10 @@ COLLECT_TOTAL = 8 * 1024 * 1024
 QUEUE_WAIT = 60.0
 #: How long a job's leftover processes get to disappear after they were killed.
 SETTLE_WAIT = 5.0
+#: Processes and threads one job may have, and how many of the container's places stay free for
+#: the agent, whatever the jobs do (SEC2-01). deploy/docker-compose.yml: ``pids_limit``.
+JOB_PROCESSES = 128
+AGENT_PROCESSES = 64
 #: Exit code that asks Docker for a restart (a fresh /scratch tmpfs): a job left files that
 #: could not be removed (security review 2F, finding 3).
 EXIT_RESTART = 3
@@ -90,6 +95,17 @@ REL = re.compile(r"^(?!/)(?!.*(^|/)\.\.(/|$))[\w .@+=,-]+(/[\w .@+=,-]+){0,15}$"
 
 class JobError(Exception):
     """A request that cannot run; the message goes back to eve-server."""
+
+
+def job_processes(files: tuple[str, ...] = ("/sys/fs/cgroup/pids.max",
+                                            "/sys/fs/cgroup/pids/pids.max")) -> int:
+    """The process limit of one job, lower than usual when the container's own limit has no room
+    for every slot at once and the agent (an older compose file, many slots)."""
+    for file in files:
+        with contextlib.suppress(OSError, ValueError):
+            room = (int(Path(file).read_text(encoding="ascii")) - AGENT_PROCESSES) // SLOTS
+            return max(16, min(JOB_PROCESSES, room))
+    return JOB_PROCESSES
 
 
 # ----------------------------------------------------------------------------------- slots
@@ -163,28 +179,45 @@ def kill_all(uid: int, same_uid: bool, group: int | None) -> None:
     if same_uid:
         return  # test mode: only the process group, never the agent's own user
     for _ in range(3):
-        _as_user(uid, same_uid, [str(HERE / "helpers.py"), "killall"], timeout=20)
-
-
-def uid_processes(uid: int, proc: str = "/proc") -> int:
-    """How many processes the user has, counting those that have ended but were not collected
-    by their parent yet: they still take one of the user's process places."""
-    count = 0
-    try:
-        entries = [entry.name for entry in os.scandir(proc) if entry.name.isdigit()]
-    except OSError:
-        return 0
-    for pid in entries:
         try:
-            with open(os.path.join(proc, pid, "status"), encoding="ascii", errors="replace") as fh:
-                for line in fh:
-                    if line.startswith("Uid:"):
-                        if str(uid) in line.split()[1:]:
-                            count += 1
-                        break
-        except OSError:
-            continue  # gone meanwhile
-    return count
+            _as_user(uid, same_uid, [str(HERE / "helpers.py"), "killall"], timeout=20)
+        except (OSError, subprocess.SubprocessError) as exc:
+            # No place for one more process, or no memory: the agent does it itself.
+            print(f"eve-sandbox: no helper to stop user {uid} ({exc}); stopping it directly",
+                  file=sys.stderr, flush=True)
+            kill_directly(uid)
+
+
+def kill_directly(uid: int) -> None:
+    """Stop the user's processes one by one, starting none. The user of each is read again once
+    the kernel holds on to it, so a number given to another process meanwhile is never hit."""
+    for _ in range(3):
+        for pid in uid_pids(uid):
+            with contextlib.suppress(OSError):
+                handle = os.pidfd_open(pid)
+                try:
+                    if _is_of(pid, uid):
+                        signal.pidfd_send_signal(handle, signal.SIGKILL)
+                finally:
+                    os.close(handle)
+
+
+def _is_of(pid: int, uid: int, proc: str = "/proc") -> bool:
+    try:
+        with open(os.path.join(proc, str(pid), "status"), encoding="ascii", errors="replace") as fh:
+            for line in fh:
+                if line.startswith("Uid:"):
+                    return str(uid) in line.split()[1:]
+    except (FileNotFoundError, ProcessLookupError):
+        pass  # gone meanwhile; any other error means "not known", never "nothing there"
+    return False
+
+
+def uid_pids(uid: int, proc: str = "/proc") -> list[int]:
+    """The user's processes, counting those that have ended but were not collected by their
+    parent yet: they still take one of the user's process places."""
+    pids = [int(entry.name) for entry in os.scandir(proc) if entry.name.isdigit()]
+    return [pid for pid in pids if _is_of(pid, uid, proc)]
 
 
 def settle(uid: int, same_uid: bool, group: int | None, wait: float = SETTLE_WAIT) -> bool:
@@ -196,7 +229,7 @@ def settle(uid: int, same_uid: bool, group: int | None, wait: float = SETTLE_WAI
         return True  # test mode: the user is the agent's own
     deadline = time.monotonic() + wait
     again = time.monotonic() + 1.0
-    while uid_processes(uid):
+    while uid_pids(uid):
         now = time.monotonic()
         if now >= deadline:
             return False
@@ -315,6 +348,7 @@ def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots) -> d
             # DAC_READ_SEARCH cannot enter the job's own 0700 work/ folder.
             limits = json.dumps({
                 "cpu": int(timeout) + 5, "cwd": cwd_rel, "root": str(job),
+                "nproc": job_processes(),
             })
             kwargs: dict[str, Any] = {}
             if not slots.same_uid:
@@ -371,12 +405,23 @@ def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots) -> d
                 "files": files,
             }
         finally:
-            quiet = settle(uid, slots.same_uid, group)
-            if not quiet:
-                print(f"eve-sandbox: processes of slot {slot} did not go away; the slot is retired",
-                      file=sys.stderr, flush=True)
-            if not clean(uid, slots.same_uid, job) or not quiet:
+            # Fail closed: the slot is used again only when both steps say that nothing is left.
+            # A step that breaks (no process place, no memory, a time limit) counts as a no.
+            if not (_done(slot, "settle", settle, uid, slots.same_uid, group)
+                    & _done(slot, "clean", clean, uid, slots.same_uid, job)):
                 slots.retire(slot)
+
+
+def _done(slot: int, name: str, step: Callable[..., bool], *args: Any) -> bool:
+    try:
+        ok = step(*args)
+    except Exception as exc:  # whatever broke, the slot counts as not clean
+        print(f"eve-sandbox: {name} broke off: {exc!r}", file=sys.stderr, flush=True)
+        ok = False
+    if not ok:
+        print(f"eve-sandbox: slot {slot} is retired: {name} left something behind",
+              file=sys.stderr, flush=True)
+    return ok
 
 
 def gather(uid: int, same_uid: bool, job: Path, paths: list[str]) -> dict[str, Any]:
@@ -483,7 +528,11 @@ class Server:
         print(f"eve-sandbox {VERSION} listening on {self.path} ({SLOTS} slots)", flush=True)
         while True:
             conn, _ = server.accept()
-            threading.Thread(target=self.handle, args=(conn,), daemon=True).start()
+            try:
+                threading.Thread(target=self.handle, args=(conn,), daemon=True).start()
+            except RuntimeError as exc:  # no place for a thread: this caller only, not the agent
+                print(f"eve-sandbox: request refused: {exc}", file=sys.stderr, flush=True)
+                conn.close()
 
 
 class Limited(io.RawIOBase):

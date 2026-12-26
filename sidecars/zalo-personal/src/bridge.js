@@ -26,6 +26,7 @@ import { log } from './log.js';
 import { imageSize } from './imagesize.js';
 import { fetchMedia } from './media.js';
 import { applyLabelOps, fold, fromGroupEvent, fromMessage, fromReaction, fromUndo, labelsFrom, MEDIA_KINDS, reactionCode, reviewOutcome } from './normalize.js';
+import { HEARTBEAT_MS } from './synclog.js';
 
 export const ThreadType = { User: 0, Group: 1 };
 export const QrEvent = {
@@ -48,12 +49,23 @@ const AVATAR_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gi
 const IDS_MAX = 50_000;
 const REPLAY_PAGES = 5;
 const REPLAY_SLACK_MS = 5 * 60_000;
+// The saved login is tried again after these waits while Zalo cannot be reached (v0.1.34); the
+// waits start over once a connection has held for longer than the last of them.
+const RECONNECT_MS = [10_000, 30_000, 60_000, 5 * 60_000, 15 * 60_000];
+// Zalo's own "stop": closed on purpose, another connection of this login, kicked out.
+const CLOSED_FOR_GOOD = new Set([1000, 3000, 3003]);
 const FILE_MAX_BYTES = 25 * 1024 * 1024;
 const STYLES = new Set(['b', 'i', 'u', 's', 'c_db342e', 'c_f27806', 'c_f7b503', 'c_15a85f', 'f_13', 'f_18', 'lst_1', 'lst_2']);
 const MESSAGE_KINDS = new Set(['text', 'photo', 'video', 'voice', 'file', 'sticker', 'gif', 'link', 'location', 'todo', 'card', 'other']);
 const THREAD_ID = /^[0-9]{1,40}$/;
 
 const RECEIVED_FRIEND_REQUEST = 2; // zca-js FriendRecommendationsType.ReceivedFriendRequest
+
+/** What a limit leaves of entries in order: the newest ones, or the oldest (``oldestFirst``). */
+function capped(entries, { limit, max = 100, oldestFirst = false }) {
+  const cap = Math.max(1, Math.min(Number(limit) || 50, max));
+  return { messages: oldestFirst ? entries.slice(0, cap) : entries.slice(-cap), more: entries.length > cap };
+}
 
 function clip(value, limit) {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit);
@@ -75,12 +87,23 @@ function cleanMention(mention) {
  * documented, so only an answer that says what it is — no permission, not a friend, blocked —
  * counts as a refusal; anything else (a timeout, the network, a rate limit, an expired
  * session) can be tried again. */
-export function aliasRefused(error) {
+function aliasRefused(error) {
   if (error?.name !== 'ZcaApiError' || error.code === null || error.code === undefined) return false;
   const text = String(error.message ?? '');
   if (/time ?out|timed out|too many|rate|limit|busy|try again|thử lại|session|expired|đăng nhập|login|network|socket/i.test(text))
     return false;
   return /permission|not ?allowed|forbidden|denied|quyền|not.{0,4}friend|không phải bạn|chưa (là|kết) bạn|block|chặn/i.test(text);
+}
+
+/** Whether a saved login failed on the way to Zalo (no network, a gateway error, a page that is not
+ * Zalo's answer) and not because Zalo refused it: only then is it worth another try. */
+function unreachable(error) {
+  const text = String(error?.message ?? '');
+  if (error?.name === 'ZcaApiError') {
+    return /^Failed to fetch (login|server) info: (bad gateway|service |gateway |internal server|too many)/i.test(text);
+  }
+  if (['AbortError', 'TimeoutError', 'SyntaxError'].includes(error?.name) || text === 'fetch failed') return true;
+  return /^(ENOTFOUND|EAI_AGAIN|ECONN|ETIMEDOUT|ENET|EHOST|EPIPE|UND_ERR_)/.test(String(error?.cause?.code ?? error?.code ?? ''));
 }
 
 export class SidecarError extends Error {
@@ -112,6 +135,7 @@ export class Bridge {
     replayTimeoutMs = 8000,
     fetch = fetchMedia,
     mediaMaxBytes = FILE_MAX_BYTES,
+    reconnectMs = RECONNECT_MS,
   }) {
     this.id = id;
     this.chat = chat;
@@ -123,6 +147,9 @@ export class Bridge {
     this.ownId = null;
     this.buffer = [];
     this.seq = 0;
+    // Every message with a seq above this one that a read may ask for is in ``buffer``: the
+    // sidecar has just started, so the history of earlier runs lies below it.
+    this.floor = now() * 1000;
     this.createZalo = createZalo;
     this.store = store;
     this.eve = eve;
@@ -132,6 +159,10 @@ export class Bridge {
     this.state = 'logged_out';
     this.loginRunning = false;
     this.loginGeneration = 0;
+    this.reconnectMs = reconnectMs;
+    this.reconnects = 0; // tries since the connection last held
+    this.reconnectTimer = null;
+    this.upSince = null;
     this.recent = new Map(); // 1:1 senders, for the channel's reply window
     this.contacts = new Map(); // thread id -> { type, at }: chats that wrote in the last 24 h
     this.friends = null; // { at, list } cached friend list
@@ -170,6 +201,7 @@ export class Bridge {
   /** Log in with saved credentials, if any. */
   async start() {
     if (this.loginRunning || this.api) return;
+    clearTimeout(this.reconnectTimer);
     // Counts as a running login, so a QR login or a cancel cannot race it (security review L4).
     this.loginRunning = true;
     const generation = ++this.loginGeneration;
@@ -188,17 +220,32 @@ export class Bridge {
       await this.learnSelf();
       await this.report('logged_in');
     } catch (error) {
-      log('warning', 'saved login rejected', { error: error?.name });
-      if (generation === this.loginGeneration) await this.report('logged_out', { reason: 'session_expired' });
+      const retry = unreachable(error);
+      log('warning', retry ? 'zalo not reached' : 'saved login rejected', { error: error?.cause?.code ?? error?.name });
+      if (generation === this.loginGeneration) {
+        if (retry) await this.reconnect();
+        else await this.report('logged_out', { reason: 'session_expired' });
+      }
     } finally {
       if (generation === this.loginGeneration) this.loginRunning = false;
     }
+  }
+
+  /** Log in with the saved login again a little later: Zalo could not be reached. */
+  async reconnect() {
+    const wait = this.reconnectMs[Math.min(this.reconnects, this.reconnectMs.length - 1)];
+    this.reconnects += 1;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = setTimeout(() => void this.start(), wait);
+    this.reconnectTimer.unref?.();
+    await this.report('logged_out', { reason: 'reconnecting' });
   }
 
   /** Start a QR login. QR images go to Eve, which shows them in the web UI. */
   async loginQR() {
     if (this.loginRunning) throw new SidecarError('busy', 'a login is already running');
     if (this.api) throw new SidecarError('logged_in', 'already logged in; log out first');
+    clearTimeout(this.reconnectTimer);
     this.loginRunning = true;
     const generation = ++this.loginGeneration;
     const current = () => generation === this.loginGeneration;
@@ -300,6 +347,7 @@ export class Bridge {
 
   attach(api) {
     this.api = api;
+    this.upSince = this.now();
     // One bad event must never stop the others (zca-js emits a frame's messages in one loop).
     const guard = (name, handler) => (...args) => {
       try {
@@ -315,10 +363,16 @@ export class Bridge {
     api.listener.on('connected', guard('connected', () => this.onConnected(api)));
     api.listener.on('disconnected', guard('disconnected', () => this.onDropped()));
     api.listener.on('closed', (code) => {
+      if (this.api !== api) return; // logged out, or another login has taken over
       log('warning', 'zalo connection closed', { code });
       this.api = null;
       void this.onDropped();
-      void this.report('logged_out', { reason: `closed_${code}` });
+      if (CLOSED_FOR_GOOD.has(code)) {
+        void this.report('logged_out', { reason: `closed_${code}` });
+        return;
+      }
+      if (this.now() - this.upSince > this.reconnectMs.at(-1)) this.reconnects = 0;
+      void this.reconnect();
     });
     api.listener.on('error', (error) => log('warning', 'zalo listener error', { error: error?.name }));
     api.listener.start({ retryOnClose: true });
@@ -409,7 +463,7 @@ export class Bridge {
     clearInterval(this.heartbeat);
     if (this.api === api && !this.aliases.timer) this.aliases.start(() => this.api);
     if (this.syncLog) {
-      this.heartbeat = setInterval(() => void this.syncLog.beat(), 60_000);
+      this.heartbeat = setInterval(() => void this.syncLog.beat(), HEARTBEAT_MS);
       this.heartbeat.unref?.();
     }
     const starts = [gap?.from, this.lastDropAt].filter((v) => typeof v === 'number');
@@ -501,7 +555,7 @@ export class Bridge {
   prune() {
     const oldest = this.now() - BUFFER_AGE_MS;
     while (this.buffer.length > BUFFER_MAX || (this.buffer[0] && Date.parse(this.buffer[0].at) < oldest)) {
-      this.buffer.shift();
+      this.floor = Math.max(this.floor, this.buffer.shift().seq);
     }
   }
 
@@ -517,6 +571,7 @@ export class Bridge {
     this.aliases.clear();
     this.labelCache = null;
     this.buffer = [];
+    this.floor = Math.max(this.floor, this.seq);
     this.ids.clear();
     this.idsPrimed = false;
     this.readMark = 0;
@@ -565,11 +620,21 @@ export class Bridge {
   }
 
   /** Entries matching ``filter`` (see MessageHistory.query): from the history (30 days) when it
-   * is on, else from memory (2 hours). */
+   * is on, with what memory (2 hours) has and the files do not (the day's file is full, the disk
+   * refused a write), else from memory. */
   async select(filter) {
     this.prune();
-    if (this.history?.enabled) return this.history.query(filter);
-    const cap = Math.max(1, Math.min(Number(filter.limit) || 50, filter.max ?? 100));
+    const live = this.fromBuffer(filter);
+    if (!this.history?.enabled) return live;
+    const kept = await this.history.query(filter);
+    const seqs = new Set(kept.messages.map((m) => m.seq));
+    const extra = live.messages.filter((m) => !seqs.has(m.seq));
+    const { messages, more } = capped([...kept.messages, ...extra].sort((a, b) => a.seq - b.seq), filter);
+    return { messages, has_more: more || kept.has_more || live.has_more };
+  }
+
+  /** The same, from memory. */
+  fromBuffer(filter) {
     const wanted = filter.text ? fold(filter.text).trim() : '';
     const below = filter.before ?? Infinity;
     const picked = this.buffer.filter(
@@ -585,7 +650,8 @@ export class Bridge {
         (filter.until == null || Date.parse(m.at) <= filter.until) &&
         (!wanted || fold(m.text).includes(wanted) || fold(m.sender_name).includes(wanted)),
     );
-    return { messages: picked.slice(-cap), has_more: picked.length > cap };
+    const { messages, more } = capped(picked, filter);
+    return { messages, has_more: more };
   }
 
   sync(from = null, to = null) {
@@ -593,12 +659,30 @@ export class Bridge {
   }
 
   /** New entries after ``since`` (a seq; without it: after the zalo_mark_read cursor), newest
-   * last; one thread when given. */
-  async messages({ threadId = null, since = null, limit = 50 } = {}) {
+   * last; one thread when given. More than ``limit``: the newest ones (Eve's Zalo tool), or with
+   * ``oldestFirst`` the oldest ones and a cursor right after them, so a reader that goes on while
+   * ``has_more`` gets every entry once (Eve's chatbots, v0.1.34). */
+  async messages({ threadId = null, since = null, limit = 50, oldestFirst = false } = {}) {
     const after = since === null || since === undefined ? this.readMark : Number(since) || 0;
-    const { messages } = await this.select({ threadId, since: after, limit, noNoise: true });
+    const filter = { threadId, since: after, limit, noNoise: true, oldestFirst };
+    this.prune();
+    let { floor, seq } = this;
+    let found;
+    if (after >= floor) {
+      // Eve is up to date but for the last messages: no day files to read and decrypt.
+      found = this.fromBuffer(filter);
+    } else {
+      await this.history?.chain; // what is in memory already is in the file too
+      // From here on: a message that comes during the read is for the next one.
+      ({ floor, seq } = this);
+      found = await this.select({ ...filter, before: Math.max(seq, floor, after) + 1 });
+      // Nothing there after ``after``: until a message leaves memory, the next read needs no file.
+      if (!found.messages.length && !threadId && floor === this.floor) this.floor = after;
+    }
+    const { messages, has_more } = found;
     const last = messages.at(-1)?.seq ?? 0;
-    return { messages, cursor: Math.max(this.seq, last, after), sync: this.sync() };
+    const cursor = oldestFirst && has_more ? last : Math.max(seq, last, after);
+    return { messages, cursor, has_more, sync: this.sync() };
   }
 
   /** zalo_mark_read: later reads without ``since`` start after ``cursor``; the memory buffer
@@ -608,6 +692,7 @@ export class Bridge {
     this.readMark = Math.max(this.readMark, Math.min(mark, this.seq));
     const before = this.buffer.length;
     this.buffer = this.buffer.filter((m) => m.seq > this.readMark);
+    this.floor = Math.max(this.floor, this.readMark);
     return { discarded: before - this.buffer.length, cursor: this.readMark };
   }
 
@@ -746,13 +831,20 @@ export class Bridge {
 
   /** A chatbot answers only chats that wrote in the last 24 hours (being a friend is not
    * enough; keep/remove 3A, A3); its replies are not counted in SendLimiter's hourly cap
-   * (v0.0.3 Đợt 3 Q4). */
-  requireWrote(threadId, threadType) {
+   * (v0.0.3 Đợt 3 Q4). Memory forgets who wrote before a restart of the sidecar, the history
+   * does not: a customer who was waiting then gets the answer too (v0.1.34). */
+  async requireWrote(threadId, threadType) {
     this.requireLogin();
     const id = checkThread(threadId);
     const kind = threadType === 'group' ? 'group' : 'user';
     const contact = this.contacts.get(id);
-    if (!contact || contact.type !== kind || contact.at < this.now() - REPLY_WINDOW_MS) {
+    const from = this.now() - REPLY_WINDOW_MS;
+    let wrote = contact?.type === kind && contact.at >= from;
+    if (!wrote && this.history?.enabled) {
+      const { messages } = await this.history.query({ threadId: id, from, kinds: [...MESSAGE_KINDS] });
+      wrote = messages.some((m) => m.thread_type === kind && !m.from_self && (!m.replayed || m.recovered));
+    }
+    if (!wrote) {
       throw new SidecarError('not_allowed', 'a chatbot only answers chats that wrote in the last 24 hours');
     }
     return { id, kind, type: kind === 'group' ? ThreadType.Group : ThreadType.User };
@@ -1077,6 +1169,7 @@ export class Bridge {
     // Cancel a QR login still waiting for a scan, so a later scan cannot log in again.
     this.loginGeneration += 1;
     this.loginRunning = false;
+    clearTimeout(this.reconnectTimer);
     this.abortLogin?.();
     this.abortLogin = null;
     this.api?.listener?.stop?.();

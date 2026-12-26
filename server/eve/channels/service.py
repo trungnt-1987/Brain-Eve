@@ -25,7 +25,9 @@ import asyncio
 import contextlib
 import hashlib
 import hmac
+import json
 import logging
+import os
 import re
 import secrets
 import threading
@@ -38,6 +40,7 @@ from typing import Any
 
 import httpx
 from sqlalchemy import select
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from eve.auth.models import User
@@ -69,6 +72,7 @@ from eve.core.errors import (
 )
 from eve.mcp.types import RANK, Mode
 from eve.providers.base import CancelToken
+from eve.providers.models import ModelsSettingRecord
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.web import RateLimiter
@@ -113,9 +117,17 @@ PAIR_MAX_ATTEMPTS = 5  # wrong codes per sender; then that sender is ignored
 PAIR_MAX_SENDERS = 1_000
 MAX_PENDING = 20  # queued messages per channel; more are dropped (stranger floods)
 POLL_IDLE_SECONDS = 5.0  # how often a switched-off polling channel looks again
+#: While a channel stays off and nothing was written to the database, that look asks the database
+#: only this often. Switching it on, here or with ``eve channel enable``, is seen at the next look.
+POLL_OFF_RECHECK = 60.0
 POLL_MAX_BACKOFF = 60.0  # longest wait after the platform keeps failing
 POLL_MIN_SECONDS = 1.0  # shortest gap between two empty polls
 POLL_RESTART_AFTER = 3  # failures in a row before the webhook is removed again
+#: After a restart, older messages than this get one note instead of an answer each.
+POLL_LATE_SECONDS = 6 * 3600.0
+#: A saved position older than this is not used: Telegram may number its updates anew after a
+#: week without any.
+POLL_OFFSET_KEEP = 5 * 86400.0
 PAIR_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O, 1/I/L
 PAIR_LENGTH = 8
 #: Right after Eve links the Zalo sidecar, how long an account command waits for it (v0.1.0).
@@ -130,6 +142,10 @@ HELP_TEXT = (
 )
 UNSUPPORTED_TEXT = "Eve hiện chỉ đọc tin nhắn chữ trên kênh này."
 SLOW_DOWN_TEXT = "Bạn gửi hơi nhanh, Eve tạm dừng {wait} giây rồi nhận tiếp."
+LATE_TEXT = (
+    "Eve vừa chạy lại. Có {count} tin gửi khi Eve chưa chạy, đã quá 6 giờ nên Eve không làm theo. "
+    "Việc nào còn cần thì gửi lại."
+)
 TEST_TEXT = "Eve: tin thử từ màn Kênh nhắn tin. Kênh này gửi và nhận tin được."
 
 PAIRED_TEXT = "Đã ghép tài khoản này với Eve. Từ giờ Eve chỉ trả lời tài khoản này trên kênh."
@@ -226,6 +242,14 @@ class PollState:
     failures: int = 0
     #: Message of the last failure (adapter messages never carry tokens or URLs).
     error: str | None = None
+    #: The first polls after a restart: what the owner sent meanwhile is coming in.
+    catching_up: bool = False
+    #: A place to go on from may be saved (see ``_save_place``).
+    kept: bool = True
+    #: The channel is off: no look at the database before this moment (monotonic clock), unless
+    #: ``written`` is no longer what :meth:`ChannelService._written` says.
+    off_until: float = 0.0
+    written: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -277,6 +301,11 @@ class ChannelService:
         self._tasks: set[asyncio.Task[None]] = set()
         #: Live polling state per channel, so the Overview can show a channel that keeps failing.
         self._poll_states: dict[str, PollState] = {}
+        #: Grows whenever a channel is switched on or off here.
+        self._switches = 0
+        file = make_url(db.url).database or ""
+        #: The database file and its log: another process (the ``eve`` command) writes there too.
+        self._db_files = [file, f"{file}-wal"] if file not in ("", ":memory:") else []
         #: When the Zalo link was last written (monotonic clock).
         self._zalo_linked_at = float("-inf")
         #: ``/b/<Brain id>`` in the webhook URLs shown (set by :class:`eve.state.AppState`).
@@ -434,6 +463,7 @@ class ChannelService:
             row = self._row(session, channel_id)
             row.enabled = enabled
             view = self._view(row)
+        self._switches += 1
         return view
 
     @staticmethod
@@ -996,27 +1026,92 @@ class ChannelService:
         adapter = self.adapter(channel_id)
         if not self.polling_mode(adapter) or adapter.missing_secrets():
             return None
+        return adapter.secret("bot_token") if self._is_on(channel_id) else None
+
+    def _written(self) -> tuple[int, ...]:
+        """Changes whenever a channel may have been switched, without asking the database."""
+        marks = [self._switches]
+        for file in self._db_files:
+            with contextlib.suppress(OSError):
+                info = os.stat(file)
+                marks += [info.st_mtime_ns, info.st_size]
+        return tuple(marks)
+
+    def _is_on(self, channel_id: str) -> bool:
         with self._db.session() as session:
             row = session.get(ChannelState, channel_id)
-            if row is None or not row.enabled:
-                return None
-        return adapter.secret("bot_token")
+            return row is not None and row.enabled
+
+    def _place_name(self, channel_id: str) -> str:
+        """The key of the saved polling place in the core database's settings documents."""
+        return f"poll:{self.path_prefix.rsplit('/', 1)[-1]}:{channel_id}"[:32]
+
+    def _poll_place(self, channel_id: str, mark: str) -> tuple[bool, int | None]:
+        """Whether this channel polled with this token before Eve last stopped, and the next
+        update it was to ask for."""
+        with self._accounts.session() as session:
+            row = session.get(ModelsSettingRecord, self._place_name(channel_id))
+            data = row.data if row is not None else "{}"
+        try:
+            saved = json.loads(data)
+            if saved.get("mark") != mark:
+                return False, None
+            offset, at = saved.get("offset"), float(saved.get("at") or 0)
+        except (ValueError, TypeError, AttributeError):
+            return False, None
+        usable = isinstance(offset, int) and 0 <= time.time() - at < POLL_OFFSET_KEEP
+        return True, offset if usable else None
+
+    def _save_place(self, channel_id: str, mark: str | None, offset: int | None = None) -> None:
+        """Remember where polling is, for the next start of Eve; ``mark`` None: the channel is
+        off or no longer polls, so its next start is a fresh one."""
+        name = self._place_name(channel_id)
+        with self._accounts.session() as session:
+            row = session.get(ModelsSettingRecord, name)
+            if mark is None:
+                if row is not None:
+                    session.delete(row)
+                return
+            data = json.dumps({"mark": mark, "offset": offset, "at": int(time.time())})
+            if row is None:
+                session.add(ModelsSettingRecord(name=name, data=data, updated_by="channels"))
+            else:
+                row.data = data
 
     async def poll_once(self, channel_id: str, state: PollState) -> float:
         """One long poll. Returns how long to wait before the next one, in seconds."""
         adapter = self.adapter(channel_id)
+        written = self._written()
+        if written == state.written and time.monotonic() < state.off_until:
+            return load.look_again(POLL_IDLE_SECONDS)
         try:
             token = await asyncio.to_thread(self._poll_token, channel_id)
             if token is None:
                 state.mark = state.resume = None
                 state.failures = 0
                 state.error = None
+                if state.kept:
+                    await asyncio.to_thread(self._save_place, channel_id, None)
+                    state.kept = False
+                if not await asyncio.to_thread(self._is_on, channel_id):
+                    state.written = written
+                    state.off_until = time.monotonic() + POLL_OFF_RECHECK
                 return load.look_again(POLL_IDLE_SECONDS)
             mark = hashlib.sha256(token.encode()).hexdigest()
             if state.mark != mark:
                 # First poll since the channel came on or the token changed.
-                # After an outage with the same token, keep what the owner sent meanwhile.
-                await adapter.start_polling(fresh=state.resume != mark)
+                # After an outage or a restart with the same token, keep what the owner sent
+                # meanwhile.
+                known, offset = await asyncio.to_thread(self._poll_place, channel_id, mark)
+                resumed = state.resume == mark
+                await adapter.start_polling(fresh=not (known or resumed))
+                if known and not resumed:
+                    state.catching_up = True
+                    if adapter.poll_offset is None:
+                        adapter.poll_offset = offset
+                if not known:
+                    await asyncio.to_thread(self._save_place, channel_id, mark)
+                state.kept = True
                 state.mark, state.resume = mark, None
                 await self._record("channel.poll_start", "success", target=channel_id)
             started = time.monotonic()
@@ -1038,13 +1133,35 @@ class ChannelService:
             return float(min(POLL_MAX_BACKOFF, 2 ** min(state.failures, 6)))
         state.failures = 0
         state.error = None
+        if not messages:
+            state.catching_up = False
         if not messages and time.monotonic() - started < POLL_MIN_SECONDS:
             # The platform answered at once instead of holding the call: do not spin (review L3).
             return POLL_MIN_SECONDS
         if messages and await asyncio.to_thread(self._poll_token, channel_id) is not None:
             # Checked again: the owner may have switched the channel off during the wait.
-            self.spawn(channel_id, await asyncio.to_thread(self._accept, channel_id, messages))
+            fresh = await asyncio.to_thread(self._accept, channel_id, messages)
+            if adapter.poll_offset is not None:
+                # Before anything is answered: a message is never acted on twice after a restart.
+                await asyncio.to_thread(
+                    self._save_place, channel_id, state.mark, adapter.poll_offset
+                )
+            if state.catching_up:
+                fresh = await self._leave_late(adapter, fresh)
+            self.spawn(channel_id, fresh)
         return 0.0
+
+    async def _leave_late(self, adapter: ChannelAdapter, messages: list[Inbound]) -> list[Inbound]:
+        """After a restart: the messages still worth an answer. An Eve that was off for long does
+        not act on old orders one by one; the owner is told once how many were left."""
+        before = time.time() - POLL_LATE_SECONDS
+        late = [m for m in messages if m.sent_at is not None and m.sent_at < before]
+        if not late:
+            return messages
+        owner = await asyncio.to_thread(self.owner_ref, adapter.id)
+        if count := sum(m.sender_id == owner for m in late):
+            await self.deliver(adapter, late[-1].chat_id, LATE_TEXT.format(count=count))
+        return [m for m in messages if m not in late]
 
     def cancel_pending(self) -> None:
         """Stop messages still being answered (shutdown)."""
@@ -1105,11 +1222,6 @@ class ChannelService:
             target=channel_id,
         )
         return outcome, None
-
-    def conversation_of(self, channel_id: str) -> str | None:
-        """Chat conversation the channel currently writes to."""
-        with self._db.session() as session:
-            return self._row(session, channel_id).conversation_id
 
     def _set_conversation(self, channel_id: str, conversation_id: str | None) -> None:
         with self._db.session() as session:

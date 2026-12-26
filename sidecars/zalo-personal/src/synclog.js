@@ -19,7 +19,7 @@ import { dirname } from 'node:path';
 import { log } from './log.js';
 
 /** Shorter drops are not a gap (the replay after a reconnect covers them). */
-export const MIN_GAP_MS = 5000;
+const MIN_GAP_MS = 5000;
 /** Heartbeat while connected; a sidecar-down gap starts at the last one. */
 export const HEARTBEAT_MS = 60_000;
 const MAX_GAPS = 100;

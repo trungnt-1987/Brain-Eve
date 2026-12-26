@@ -28,6 +28,8 @@ from typing import Any
 
 import httpx
 
+from eve.core.tls import shared_tls
+
 WEB = "https://github.com"
 USER_AGENT = "Eve-One"
 GRANT = "urn:ietf:params:oauth:grant-type:device_code"
@@ -84,7 +86,10 @@ class DeviceFlow:
     def _post(self, path: str, data: dict[str, str]) -> dict[str, Any]:
         try:
             with httpx.Client(
-                transport=self._transport, timeout=TIMEOUT, follow_redirects=False
+                transport=self._transport,
+                timeout=TIMEOUT,
+                follow_redirects=False,
+                verify=shared_tls(),
             ) as http:
                 response = http.post(
                     WEB + path,

@@ -21,6 +21,7 @@ import httpx
 
 from eve.channels.base import USER_AGENT
 from eve.core.errors import EveError
+from eve.core.tls import shared_tls
 
 logger = logging.getLogger("eve.meta")
 
@@ -129,7 +130,10 @@ class Graph:
         for attempt in range(attempts):
             try:
                 async with httpx.AsyncClient(
-                    timeout=timeout, transport=self._transport, follow_redirects=False
+                    timeout=timeout,
+                    transport=self._transport,
+                    follow_redirects=False,
+                    verify=shared_tls(),
                 ) as client:
                     response = await client.request(
                         method,

@@ -130,6 +130,7 @@ beforeEach(async () => {
     },
     [`DELETE /api/meetings/${MID}`]: () => jsonResponse(204, null),
     [`POST /api/meetings/${MID}/restore`]: one,
+    [`DELETE /api/meetings/${MID}/trash`]: () => jsonResponse(204, null),
     [`POST /api/meetings/${MID}/retry`]: () => {
       setMeetings({ ...MEETING, status: 'processing' });
       return one();
@@ -215,6 +216,19 @@ describe('the list', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Thùng rác' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Khôi phục: Họp cũ' }));
     await waitFor(() => expect(fetchApi.fn.mock.calls.some(([u]) => urlOf(u).endsWith('/restore'))).toBe(true));
+  });
+
+  it('deletes for good from the trash, after asking', async () => {
+    open();
+    const ask = answerConfirm(false, true);
+    const purged = () => fetchApi.fn.mock.calls.some(([u, init]) => urlOf(u).endsWith(`/${MID}/trash`) && init?.method === 'DELETE');
+    await userEvent.click(await screen.findByRole('button', { name: 'Thùng rác' }));
+    const button = await screen.findByRole('button', { name: 'Xoá hẳn: Họp cũ' });
+    await userEvent.click(button);
+    expect(ask.mock.calls[0]?.[0]).toMatchObject({ title: 'Xoá hẳn “Họp cũ”?', tone: 'danger' });
+    expect(purged()).toBe(false);
+    await userEvent.click(button);
+    await waitFor(() => expect(purged()).toBe(true));
   });
 
   it('keeps people without accounts', async () => {

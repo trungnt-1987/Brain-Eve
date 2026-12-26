@@ -154,7 +154,7 @@ def test_feed_wakeups_reach_listeners_without_content(full: Any) -> None:
     assert adapter.parse(body) == []
     assert seen[0]["account"] == "a1b2c3d4e5f6"
     assert seen[0]["kinds"] == ["text"]
-    assert adapter.feed_state()["a1b2c3d4e5f6"]["cursor"] == 9
+    assert seen[0]["cursor"] == 9
     bad = {"type": "feed", "accounts": [{"account": "../", "cursor": 1}]}
     adapter.parse(json.dumps(bad).encode())
     assert len(seen) == 1, "a bad account id is ignored"

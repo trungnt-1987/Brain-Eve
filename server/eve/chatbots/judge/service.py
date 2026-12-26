@@ -681,13 +681,14 @@ class JudgeService:
         current, old_hash, by_owner = await asyncio.to_thread(self.store.profile, bot.id)
         if old_hash == digest and current:
             return False
+        half = f"~{digest[:15]}"  # the profile is written, its seed cases are not yet
         self._profile_busy.add(bot.id)
         try:
             source = (
                 f"Tên bot: {clean(bot.name, 60)}\n<{FENCE}>\n{clean(agent_text, 6000)}\n"
                 f"Tài liệu: {clean('; '.join(doc_titles[:40]), 2000)}\n</{FENCE}>"
             )
-            if not by_owner:
+            if not by_owner and not (old_hash == half and current):
                 text = await self.ask(
                     PROFILE_SYSTEM, PROFILE_PROMPT + source, "profile", PROFILE_TIMEOUT_S
                 )
@@ -696,18 +697,17 @@ class JudgeService:
                     self._profile_checked[bot.id] = time.monotonic() + PROFILE_BACKOFF_S
                     return False
                 await asyncio.to_thread(
-                    self.store.set_profile, bot.id, profile, digest, by_owner=False
-                )
-            else:
-                await asyncio.to_thread(
-                    self.store.set_profile, bot.id, current, digest, by_owner=True
+                    self.store.set_profile, bot.id, profile, half, by_owner=False
                 )
             seeds = await self.ask(
                 PROFILE_SYSTEM, SEED_PROMPT + source, "profile", PROFILE_TIMEOUT_S
             )
             cases = parse_seed_cases(seeds or "")
-            if cases:
-                await asyncio.to_thread(self.store.replace_bootstrap, bot.id, cases)
+            if not cases:  # asked again later, until then the profile works without them
+                self._profile_checked[bot.id] = time.monotonic() + PROFILE_BACKOFF_S
+                return True
+            await asyncio.to_thread(self.store.replace_bootstrap, bot.id, cases)
+            await asyncio.to_thread(self.store.set_profile_hash, bot.id, digest)
             return True
         finally:
             self._profile_busy.discard(bot.id)

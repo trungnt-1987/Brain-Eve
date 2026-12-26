@@ -701,6 +701,10 @@ class MeetingService:
         self.on_ready()
         return self.get(meeting_id)
 
+    def delete_now(self, meeting_id: str, *, actor: str) -> None:
+        """The owner does not wait for the 30 days: a meeting in the trash goes for good."""
+        self.purge(meeting_id, actor=actor, trashed=True)
+
     def sound(self, meeting_id: str) -> Sound:
         """The finished sound of a meeting."""
         with self._db.session() as session:
@@ -755,8 +759,14 @@ class MeetingService:
                     .where(Meeting.id == meeting_id, Meeting.status == "processing")
                     .values(status="failed", error=exc.code, updated_at=self._clock())
                 )
+                gone = session.get(Meeting, meeting_id) is None
+            if gone:  # deleted for good meanwhile: nothing stays behind
+                self._store.remove(meeting_id)
             if done.rowcount:  # type: ignore[attr-defined]
-                self._tell_failed(meeting_id, title)
+                lost = source == "upload" and exc.code in audio.FOR_GOOD
+                if lost:  # the same file fails again: it only takes room, up to 600 MB
+                    self._drop_parts(meeting_id)
+                self._tell_failed(meeting_id, title, lost=lost)
             return True
         finally:
             self._converting = None
@@ -868,12 +878,24 @@ class MeetingService:
                 session.execute(delete(MeetingTake).where(MeetingTake.meeting_id == meeting_id))
             self._store.drop_parts(meeting_id)
 
-    def _tell_failed(self, meeting_id: str, title: str) -> None:
+    def _drop_parts(self, meeting_id: str) -> None:
+        with self._lock:
+            with self._db.session() as session:
+                session.execute(delete(MeetingPart).where(MeetingPart.meeting_id == meeting_id))
+                session.execute(delete(MeetingTake).where(MeetingTake.meeting_id == meeting_id))
+            self._store.drop_parts(meeting_id)
+
+    def _tell_failed(self, meeting_id: str, title: str, *, lost: bool = False) -> None:
         self._inbox.add(
             InboxKind.SYSTEM,
             "Chưa đọc được ghi âm cuộc họp",
-            f"Ghi âm của cuộc họp “{title}” chưa xử lý được. Phần đã gửi lên vẫn còn trên máy "
-            "chủ. Mở trang Cuộc họp để xem lý do và thử lại.",
+            f"Ghi âm của cuộc họp “{title}” chưa xử lý được. "
+            + (
+                "Mở trang Cuộc họp để xem lý do rồi tải tệp khác lên."
+                if lost
+                else "Phần đã gửi lên vẫn còn trên máy chủ. Mở trang Cuộc họp để xem lý do và "
+                "thử lại."
+            ),
             level=Level.WARNING,
             source_ref=f"meeting:{meeting_id}",
         )
@@ -984,10 +1006,12 @@ class MeetingService:
             self._store.remove(meeting_id)
         self._audit.record("meeting.audio_delete", "success", actor="eve", target=meeting_id)
 
-    def purge(self, meeting_id: str, *, actor: str) -> None:
-        """Delete a meeting for good, its sound included."""
+    def purge(self, meeting_id: str, *, actor: str, trashed: bool = False) -> None:
+        """Delete a meeting for good, its sound included. ``trashed``: only one in the trash."""
         with self._lock:
             with self._db.session() as session:
+                if trashed:
+                    self._get(session, meeting_id, deleted=True)
                 row = session.get(Meeting, meeting_id)
                 if row is None:
                     return

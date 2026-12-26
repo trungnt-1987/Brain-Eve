@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // The rows of meetings, for the page "Cuộc họp" and the tab of a project (v0.1.30).
-import { ArchiveRestore, AudioLines, ChevronRight, Mic } from 'lucide-react';
+import { ArchiveRestore, AudioLines, ChevronRight, Mic, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -58,6 +58,7 @@ export function MeetingRows({
   empty,
   onRecord,
   onRestore,
+  onPurge,
 }: {
   rows: readonly Meeting[];
   projects: readonly Place[];
@@ -66,6 +67,7 @@ export function MeetingRows({
   onRecord?: () => void;
   /** Set in the trash. */
   onRestore?: (meeting: Meeting) => void;
+  onPurge?: (meeting: Meeting) => void;
 }) {
   const { t } = useTranslation();
   const phone = usePhone();
@@ -111,10 +113,18 @@ export function MeetingRows({
             {onRestore ? (
               <div className="mt-row trash">
                 {body(m)}
-                <button type="button" className="secondary" aria-label={`${t('meetings.restore')}: ${m.title}`} onClick={() => onRestore(m)}>
-                  <ArchiveRestore aria-hidden="true" />
-                  {t('meetings.restore')}
-                </button>
+                <span className="mt-row-do">
+                  <button type="button" className="secondary" aria-label={`${t('meetings.restore')}: ${m.title}`} onClick={() => onRestore(m)}>
+                    <ArchiveRestore aria-hidden="true" />
+                    {t('meetings.restore')}
+                  </button>
+                  {onPurge && (
+                    <button type="button" className="secondary" aria-label={`${t('meetings.purge.now')}: ${m.title}`} onClick={() => onPurge(m)}>
+                      <Trash2 aria-hidden="true" />
+                      {t('meetings.purge.now')}
+                    </button>
+                  )}
+                </span>
               </div>
             ) : (
               <Link className="mt-row" to={`/meetings/${m.id}`}>

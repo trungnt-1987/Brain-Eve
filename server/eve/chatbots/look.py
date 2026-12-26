@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any
 
 from eve.chatbots.media import (
     FILE_MAX_BYTES,
@@ -132,14 +132,6 @@ class MediaFetchError(EveError):
     def __init__(self, reason: str, message: str = "") -> None:
         super().__init__(message or f"media not fetched: {reason}", reason=reason)
         self.reason = reason if reason in REASONS else "unavailable"
-
-
-class Fetcher(Protocol):
-    """A channel that can give the bytes of what a customer sent."""
-
-    async def fetch(
-        self, account: AccountView, chat_id: str, msg_id: str, file: Attachment
-    ) -> bytes: ...
 
 
 @dataclass(frozen=True)

@@ -509,6 +509,20 @@ async def ai_reply(
     )
 
 
+@router.post("/api/chatbot-inbox/{chat_id}/messages/{message_id}/resend", status_code=204)
+async def resend(
+    chat_id: ChatRow,
+    message_id: Annotated[int, Path(ge=1)],
+    state: StateDep,
+    info: SessionDep,
+) -> Response:
+    """ "Gửi lại" on an answer of the bot that did not go out (its ``error`` is set): the message
+    and the parts after it. 409 with a ``reason`` when it fails again, 404 when it went out."""
+    _owner(info)
+    await state.chatbots.runtime.resend(chat_id, message_id)
+    return Response(status_code=204)
+
+
 class DraftIn(BaseModel):
     action: Literal["send", "discard"]
     text: str = Field(default="", max_length=8000)

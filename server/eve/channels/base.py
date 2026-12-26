@@ -29,6 +29,7 @@ import httpx
 
 from eve.core.config import Settings
 from eve.core.errors import EveError, NotFoundError
+from eve.core.tls import shared_tls
 from eve.security.secrets import SecretStore
 
 logger = logging.getLogger("eve.channels")
@@ -64,6 +65,8 @@ class Inbound:
     message_id: str
     text: str | None
     sender_name: str | None = None
+    #: When the platform took the message (Unix seconds), if it says so.
+    sent_at: float | None = None
 
 
 _DIGITS = re.compile(r"[0-9]{1,16}")
@@ -169,6 +172,9 @@ class ChannelAdapter(ABC):
     #: webhook to register and nothing has to reach Eve from outside (Cloudflare Access, tunnel),
     #: so the owner's "/pair" always arrives. Only with ``can_poll`` and EVE_CHANNEL_POLLING on.
     poll_always: ClassVar[bool] = False
+    #: The next update to ask for while polling, for a platform that numbers them (kept across
+    #: a restart); None until the first answer.
+    poll_offset: int | None = None
     #: Whether switching the channel on needs the owner's "I understand the risk" (round 6 D3).
     needs_risk_ack: ClassVar[bool] = False
     #: The secret that names the bot or app on the platform. Two Brains may not switch on the
@@ -265,7 +271,8 @@ class ChannelAdapter(ABC):
         """Remove the platform webhook so long polling works (only if ``can_poll``).
 
         ``fresh``: the channel just came on or got a new token, so messages sent before are
-        skipped. ``False`` after a network outage: messages sent meanwhile are still answered.
+        skipped. ``False`` after a network outage or a restart of Eve: messages sent meanwhile
+        are still answered.
         """
         raise ChannelError(f"{self.label}: polling is not supported")
 
@@ -282,6 +289,7 @@ class ChannelAdapter(ABC):
             headers={"User-Agent": USER_AGENT},
             transport=self._transport,
             follow_redirects=False,
+            verify=shared_tls(),
         )
 
     async def request_json(

@@ -40,6 +40,8 @@ MAX_IN_MEMORY = 600 * 1024 * 1024
 #: Memory that must stay free next to such a file.
 _SPARE_MEMORY = 200 * 1024 * 1024
 WALL_SECONDS = 3600
+#: The same file fails the same way again.
+FOR_GOOD = frozenset({"unreadable", "no_audio", "too_long"})
 #: First bytes needed by :func:`recognise`.
 HEAD_BYTES = 16
 
@@ -206,6 +208,10 @@ class Converter:
             raise feeder.error
         if b"matches no streams" in said.text:
             raise SoundError("no_audio")
+        if (
+            code < 0 and not lenient
+        ):  # killed (no memory, an hour is over): says nothing of the file
+            raise SoundError("interrupted")
         if written < MIN_BYTES or (code != 0 and not lenient):
             raise SoundError("unreadable")
         return written
