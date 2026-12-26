@@ -28,7 +28,9 @@
 .tools-table tbody tr:last-child td { border-bottom: 0; }
 .tools-table th { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
 /* A tool that is off: muted text (AA contrast), not faded (PR10b). */
-.tools-table tr.is-off .tool-name { color: var(--muted); }
+.tools-table tr.is-off .tool-name, .tools-table tr.is-off .tool-title { color: var(--muted); }
+.tool-title { font-weight: 600; }
+.tool-title + .tool-name { color: var(--muted); font-size: var(--fs-sm); }
 .tool-name { font-family: var(--f-mono); font-size: var(--fs-md); }
 .tool-desc { display: block; margin-top: var(--sp-hair); color: var(--muted); font-size: var(--fs-sm); max-width: 60ch; }
 .tool-src { display: inline-block; font-size: var(--fs-sm); border: 1px solid var(--line); border-radius: var(--r-full); padding: 1px var(--sp-2); white-space: nowrap; color: var(--muted); }
@@ -61,7 +63,6 @@
 /* ---- Phone (v0.1.29) */
 @media (max-width: 720px) {
   html.phone-ui .tools-tab, html.phone-ui .plugins-tab { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .tools-page .ph-main b { font-family: var(--f-mono); font-size: 0.875rem; }
   .tool-full { color: var(--warn); font-weight: 600; }
   html.phone-ui .plugins-head { padding: var(--sp-2) var(--sp-3); }
   html.phone-ui .plugin-grid { gap: 0; background: var(--surface); }

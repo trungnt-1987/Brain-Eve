@@ -12,6 +12,7 @@ import { useSearchParams } from 'react-router';
 import { ApiError } from '../../api';
 import type { ToolLevel } from '../../chat/socket';
 import { TotpPrompt } from '../../components/TotpPrompt';
+import { fold } from '../../notes/search';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { EmptyState } from '../../ui/EmptyState';
 import { PhoneChips, PhoneItem, PhoneTabs } from '../../ui/phoneKit';
@@ -31,6 +32,7 @@ import {
   type ToolPatch,
 } from '../mcp/api';
 import { SettingsHead } from '../settings/SettingsHead';
+import { toolWords } from './labels';
 import './tools.css';
 
 const LEVELS: ToolLevel[] = ['readonly', 'safe', 'full'];
@@ -131,7 +133,8 @@ interface Pending {
 }
 
 function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
   const [tools, setTools] = useState<ToolInfo[] | null>(null);
   const [error, setError] = useKeptNote<string | null>('tools.pending.error', null);
   const [busy, setBusy] = useState(false);
@@ -164,15 +167,16 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
   }, [tools, onCount]);
 
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = fold(query.trim());
     return (tools ?? []).filter((tool) => {
       if (kind !== 'all' && sourceKind(tool.source) !== kind) return false;
       if (level === 'off' && tool.enabled) return false;
       if (level !== 'all' && level !== 'off' && tool.level !== level) return false;
       if (!q) return true;
-      return `${tool.name} ${tool.description} ${tool.source}`.toLowerCase().includes(q);
+      const words = toolWords(tool, lang);
+      return fold(`${words.name} ${words.line} ${tool.name} ${tool.description} ${tool.source}`).includes(q);
     });
-  }, [tools, query, kind, level]);
+  }, [tools, query, kind, level, lang]);
 
   const summary = useMemo(() => {
     const rows = tools ?? [];
@@ -221,7 +225,7 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
     <TotpPrompt
       mode="secret"
       key={`${pending.tool.name}-${String(pending.patch.level)}-${String(pending.patch.enabled)}`}
-      title={t('tools.totp.title', { name: pending.tool.name })}
+      title={t('tools.totp.title', { name: toolWords(pending.tool, lang).name })}
       help={t('tools.totp.help')}
       confirmLabel={t('tools.totp.confirm')}
       busy={busy}
@@ -273,32 +277,35 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
         {tools && shown.length === 0 && <p className="ph-empty">{t('tools.noMatch')}</p>}
         {shown.length > 0 && (
           <ul className="ph-list">
-            {shown.map((tool) => (
-              <PhoneItem
-                key={tool.name}
-                title={tool.name}
-                sub={
-                  <>
-                    <span className={tool.level === 'full' ? 'tool-full' : undefined}>{t(`tools.levels.${tool.level}`)}</span>
-                    {tool.description && ` · ${tool.description}`}
-                  </>
-                }
-                onOpen={() => setOpened(tool.name)}
-                right={
-                  <label className="switch">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      aria-label={t('tools.enabledOf', { name: tool.name })}
-                      checked={tool.enabled}
-                      disabled={busy}
-                      onChange={(e) => change(tool, { enabled: e.target.checked })}
-                    />
-                    <span aria-hidden="true" />
-                  </label>
-                }
-              />
-            ))}
+            {shown.map((tool) => {
+              const { name, line } = toolWords(tool, lang);
+              return (
+                <PhoneItem
+                  key={tool.name}
+                  title={name}
+                  sub={
+                    <>
+                      <span className={tool.level === 'full' ? 'tool-full' : undefined}>{t(`tools.levels.${tool.level}`)}</span>
+                      {line && ` · ${line}`}
+                    </>
+                  }
+                  onOpen={() => setOpened(tool.name)}
+                  right={
+                    <label className="switch">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        aria-label={t('tools.enabledOf', { name })}
+                        checked={tool.enabled}
+                        disabled={busy}
+                        onChange={(e) => change(tool, { enabled: e.target.checked })}
+                      />
+                      <span aria-hidden="true" />
+                    </label>
+                  }
+                />
+              );
+            })}
           </ul>
         )}
         {sources && (
@@ -315,10 +322,10 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
         )}
         {detail && (
           <ActionSheet
-            title={detail.name}
+            title={toolWords(detail, lang).name}
             onClose={() => setOpened(null)}
             items={[
-              ...(detail.description ? [{ note: detail.description }] : []),
+              ...(toolWords(detail, lang).line ? [{ note: toolWords(detail, lang).line }] : []),
               { heading: t('tools.level') },
               ...LEVELS.map((l) => ({
                 id: l,
@@ -329,7 +336,7 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
                   if (l !== detail.level) change(detail, levelPatch(detail, l));
                 },
               })),
-              { note: `${t('tools.source')}: ${t(`tools.kinds.${sourceKind(detail.source)}`)}` },
+              { note: `${t('tools.source')}: ${t(`tools.kinds.${sourceKind(detail.source)}`)}${toolWords(detail, lang).known ? ` · ${detail.name}` : ''}` },
             ]}
           />
         )}
@@ -404,12 +411,13 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
             <tbody>
               {shown.map((tool) => {
                 const k = sourceKind(tool.source);
+                const { name, line, known } = toolWords(tool, lang);
                 const origin = tool.source.includes(':') ? tool.source.split(':').slice(1).join(':') : '';
                 return (
                   <tr key={tool.name} className={tool.enabled ? undefined : 'is-off'}>
                     <td>
-                      <code className="tool-name">{tool.name}</code>
-                      {tool.description && <span className="tool-desc">{tool.description}</span>}
+                      {known && <b className="tool-title">{name}</b>} <code className="tool-name">{tool.name}</code>
+                      {line && <span className="tool-desc">{line}</span>}
                     </td>
                     <td>
                       <span className={`tool-src tool-src-${k}`}>
@@ -420,7 +428,7 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
                     <td>
                       <select
                         className={`level-${tool.level}`}
-                        aria-label={t('tools.levelOf', { name: tool.name })}
+                        aria-label={t('tools.levelOf', { name })}
                         value={tool.level}
                         disabled={busy}
                         onChange={(e) => change(tool, levelPatch(tool, e.target.value as ToolLevel))}
@@ -438,7 +446,7 @@ function ToolsTab({ onCount }: { onCount: (n: number) => void }) {
                         <input
                           type="checkbox"
                           role="switch"
-                          aria-label={t('tools.enabledOf', { name: tool.name })}
+                          aria-label={t('tools.enabledOf', { name })}
                           checked={tool.enabled}
                           disabled={busy}
                           onChange={(e) => change(tool, { enabled: e.target.checked })}
