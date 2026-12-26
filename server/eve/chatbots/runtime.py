@@ -345,8 +345,8 @@ class Incoming:
     labels: tuple[str, ...] = ()
     #: When it was written, as the platform says (now when it does not say).
     at: datetime = field(default_factory=utcnow)
-    #: Read again after a gap in the connection: newer messages may be stored already.
-    recovered: bool = False
+    #: ``at`` can be set beside Eve's own clock (``sent_time``).
+    exact: bool = False
     #: A public comment the owner wants only shown in the Hộp thư: the bot never answers it.
     log_only: bool = False
     #: The post a comment stands under.
@@ -702,7 +702,7 @@ class ChatbotRuntime:
                     kind=item.kind,
                     msg_id=item.msg_id,
                     sent=item.at,
-                    recovered=item.recovered,
+                    exact=item.exact,
                     # In a group a customer waits only when they called the bot.
                     wait=None
                     if item.chat_type == "private"
@@ -800,7 +800,7 @@ class ChatbotRuntime:
                 kind=item.kind,
                 msg_id=item.msg_id,
                 sent=item.at,
-                recovered=item.recovered,
+                exact=item.exact,
                 wait=None if item.chat_type == "private" else item.mentioned,
             )
         )
@@ -1225,16 +1225,17 @@ class ChatbotRuntime:
         reply_to_sender: str = "",
         kind: str = "text",
         sent: datetime | None = None,
+        exact: bool = False,
         stored: asyncio.Future[None] | None = None,
     ) -> None:
         """The owner wrote in a chat by hand (same Zalo nick): the bot yields there. Never
         raises (the channel runs it as a task). ``reply_to_sender``: the person the owner
         quoted (the judge's open question in a group). ``kind``: image or file when the owner
-        sent a picture or a file (v0.1.25). ``sent``: when, as the platform says. ``stored``: as
-        in :meth:`receive`."""
+        sent a picture or a file (v0.1.25). ``sent``: when, as the platform says (``exact``:
+        see ``sent_time``). ``stored``: as in :meth:`receive`."""
         try:
             await self._owner_wrote(
-                bot_id, account_id, chat_id, text, chat_type, msg_id, title, kind, sent
+                bot_id, account_id, chat_id, text, chat_type, msg_id, title, kind, sent, exact
             )
             _settle(stored)
             if self.judge is not None and bot_id and chat_type == "group":
@@ -1259,6 +1260,7 @@ class ChatbotRuntime:
         title: str,
         kind: str = "text",
         sent: datetime | None = None,
+        exact: bool = False,
     ) -> None:
         async with self._in_order(account_id, chat_id):
             await asyncio.to_thread(
@@ -1282,6 +1284,7 @@ class ChatbotRuntime:
                     msg_id=msg_id,
                     kind=kind,
                     sent=sent,
+                    exact=exact,
                 )
             )
             key = (bot_id, account_id, chat_id)

@@ -235,19 +235,34 @@ def test_messages_recovered_after_a_gap_go_to_their_place(brain: AppState) -> No
     def at(seconds: int) -> str:
         return (start + timedelta(seconds=seconds)).isoformat()
 
-    late = {"replayed": True, "recovered": True}
-    fake = FakeZalo([_entry(2, "một", at=at(0)), _entry(3, "bốn", at=at(30))])
+    def live(seconds: int, text: str) -> dict[str, Any]:
+        """The sidecar's number is the time it came; Zalo's clock is 3 seconds behind."""
+        seq = int((start + timedelta(seconds=seconds)).timestamp() * 1_000_000)
+        return {**_entry(2, text, at=at(seconds - 3), msg_id=text), "seq": seq}
+
+    def late(seconds: int, text: str) -> dict[str, Any]:
+        return {**live(55, text), "at": at(seconds - 3), "replayed": True, "recovered": True}
+
+    fake = FakeZalo([live(0, "một"), live(30, "bốn")])
     bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
     asyncio.run(bridge.read_once(store.account(account.id)))
     fake.entries += [
-        _entry(4, "năm", at=at(40)),
-        _entry(5, "hai", at=at(10), **late),
-        _entry(6, "ba", at=at(20), **late),
-        _entry(7, "sáu", at=at(50)),
+        live(40, "năm"),
+        late(10, "hai"),
+        late(20, "ba"),
+        live(50, "sáu"),
     ]
+    # Eve answered on the phone's side meanwhile, by her own clock: 46 seconds, before "sáu".
+    with brain.db.session() as session:
+        session.add(
+            ChatbotMessage(
+                bot_id="", account_id=account.id, chat_id="u1", direction="out",
+                text_enc=store._enc("trả lời năm"), at=start + timedelta(seconds=46),
+            )
+        )  # fmt: skip
     asyncio.run(bridge.read_once(store.account(account.id)))
     said = [m.text for m in store.history("", account.id, "u1")]
-    assert said == ["một", "hai", "ba", "bốn", "năm", "sáu"]
+    assert said == ["một", "hai", "ba", "bốn", "năm", "trả lời năm", "sáu"]
 
 
 def test_a_message_older_than_a_day_waits_for_the_owner(brain: AppState) -> None:

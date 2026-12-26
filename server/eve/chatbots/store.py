@@ -472,12 +472,14 @@ def moment(seconds: object) -> datetime | None:
         return None
 
 
-def sent_time(sent: datetime | None) -> datetime:
+def sent_time(sent: datetime | None, *, exact: bool = False) -> datetime:
     """The time to keep for a message the platform says was written at ``sent`` (v0.1.34):
-    messages that waited while Eve was off keep their own time and order."""
+    messages that waited while Eve was off keep their own time and order. ``exact``: the time
+    can be set beside Eve's own however recent it is (RQA4-02)."""
     now = utcnow()
-    if sent is None or now - sent < LATE_ARRIVAL:
+    if sent is None or (now - sent < LATE_ARRIVAL and not exact):
         return now
+    sent = min(sent, now)
     return max(sent, now - OLDEST_ARRIVAL)
 
 
@@ -1441,15 +1443,14 @@ class ChatbotStore:
         wait: bool | None = None,
         count_unread: bool = True,
         sent: datetime | None = None,
-        recovered: bool = False,
+        exact: bool = False,
     ) -> int:
         """Store one message and keep the conversation's list fields up to date.
 
         A message id seen before in the same chat is not stored twice (ma_nguon-mau rule 3:
         a channel re-read never makes two rows); its row id comes back. ``wait``: whether a
         customer now waits for an answer (default: a customer message in a private chat).
-        ``sent``: when it was written, as the platform says (see ``sent_time``). ``recovered``:
-        the channel read it again after a gap, so newer ones may be here already.
+        ``sent``: when it was written, as the platform says, and ``exact`` (see ``sent_time``).
         """
         with self._db.session() as session:
             if msg_id:
@@ -1478,7 +1479,7 @@ class ChatbotStore:
                 kind=kind[:16],
                 msg_id=msg_id[:128],
                 error=error[:300],
-                at=self._place(session, bot_id, account_id, chat_id, sent, recovered),
+                at=sent_time(sent, exact=exact),
             )
             session.add(row)
             session.flush()
@@ -1502,35 +1503,6 @@ class ChatbotStore:
                 else:
                     chat.waiting = False
             return row.id
-
-    @staticmethod
-    def _place(
-        session: Session,
-        bot_id: str,
-        account_id: str,
-        chat_id: str,
-        sent: datetime | None,
-        recovered: bool,
-    ) -> datetime:
-        """Where a message stands in its chat. A recent one keeps the platform's time too, but
-        never before what the chat holds already (the clocks may differ, and an answer must not
-        sort before its question); one recovered after a gap goes to its own place among the
-        others (RQA4-02)."""
-        at = sent_time(sent)
-        if sent is None or utcnow() - sent >= LATE_ARRIVAL:
-            return at
-        if recovered:
-            return min(sent, at)
-        newest = _aware(
-            session.scalar(
-                select(func.max(ChatbotMessage.at)).where(
-                    ChatbotMessage.bot_id == bot_id,
-                    ChatbotMessage.account_id == account_id,
-                    ChatbotMessage.chat_id == chat_id[:128],
-                )
-            )
-        )
-        return min(max(sent, newest or sent), at)
 
     def known_message(self, account_id: str, chat_id: str, msg_id: str) -> tuple[int, bool] | None:
         """A message the channel hands over again: ``(row id, still without an answer)``, or None

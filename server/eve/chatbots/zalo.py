@@ -43,7 +43,7 @@ from eve.chatbots.look import MediaFetchError
 from eve.chatbots.media import SHAPES, Attachment
 from eve.chatbots.names import MAX_TRIES
 from eve.chatbots.runtime import ChatbotRuntime, HandOver, Incoming
-from eve.chatbots.store import AccountView, ChatbotStore, in_hours
+from eve.chatbots.store import LATE_ARRIVAL, AccountView, ChatbotStore, in_hours, moment
 from eve.core.db import utcnow
 from eve.core.errors import EveError
 
@@ -99,6 +99,20 @@ def _written(entry: dict[str, Any]) -> datetime | None:
         return datetime.fromisoformat(str(entry.get("at") or ""))
     except ValueError:
         return None
+
+
+def _when(entry: dict[str, Any]) -> tuple[datetime | None, bool]:
+    """When the entry was written, and whether that can be set beside Eve's own clock. The
+    sidecar numbers its entries by the time they came (microseconds, this machine's clock); one
+    it read again after a gap came late, so there Zalo's time puts it among the others
+    (RQA4-02)."""
+    written = _written(entry)
+    if written is None or entry.get("replayed"):
+        return written, written is not None
+    came = moment((entry.get("seq") or 0) / 1e6)
+    if came is not None and abs(came - written) < LATE_ARRIVAL:
+        return came, True
+    return written, False
 
 
 def _attachments(kind: str) -> tuple[Attachment, ...]:
@@ -754,6 +768,7 @@ class ZaloChatbots:
         text = str(entry.get("text") or "")
         msg_id = str(entry.get("msg_id") or "")
         sender_id = str(entry.get("sender_id") or "")
+        written, exact = _when(entry)
         if entry.get("from_self"):
             echo = self._is_echo(account.external_id, chat_id, text)
             if await asyncio.to_thread(self.store.sent_by_bot, account.id, msg_id):
@@ -774,7 +789,7 @@ class ZaloChatbots:
                     account.bot_id or "", account.id, chat_id, text, chat_type,
                     msg_id=msg_id, title=str(entry.get("group_name") or "")[:200],
                     reply_to_sender=str((entry.get("reply_to") or {}).get("sender_id") or ""),
-                    kind=_KIND_NAMES.get(kind, kind), sent=_written(entry), stored=stored,
+                    kind=_KIND_NAMES.get(kind, kind), sent=written, exact=exact, stored=stored,
                 )
             )  # fmt: skip
             return False
@@ -801,8 +816,8 @@ class ZaloChatbots:
             kind=_KIND_NAMES.get(kind, kind),
             files=_attachments(kind),
             labels=tuple(labels),
-            at=_written(entry) or utcnow(),
-            recovered=bool(entry.get("recovered")),
+            at=written or utcnow(),
+            exact=exact,
         )
         given.append(lambda stored: self.runtime.receive(item, stored))
         return True
