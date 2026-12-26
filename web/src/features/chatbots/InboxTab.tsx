@@ -38,6 +38,7 @@ import { ActionSheet, Sheet, type SheetEntry } from "../../ui/Sheet";
 import { useKept, useKeptNote } from "../../ui/useKept";
 import { useLongPress } from "../../ui/useLongPress";
 import { usePhone } from "../../ui/usePhone";
+import { usePoll } from "../../ui/usePoll";
 import {
   type Account,
   aiReply,
@@ -378,7 +379,7 @@ function ChatPane({
   const load = useCallback(
     (background = false) => {
       const time = noteTime();
-      Promise.all([
+      return Promise.all([
         getConversation(id, background),
         listMessages(id, 0, background),
       ])
@@ -398,11 +399,7 @@ function ChatPane({
     [id, onListChanged, setDraft, setMsg],
   );
 
-  useEffect(() => {
-    load();
-    const timer = window.setInterval(() => load(true), REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [load, refreshKey]);
+  usePoll(load, REFRESH_MS, { again: refreshKey });
 
   // The reply box grows with its text from one line up to about six, then scrolls.
   const ready = detail !== null;
@@ -1196,7 +1193,7 @@ export function InboxTab({
   const load = useCallback(
     (background = false) => {
       const seq = ++loadSeq.current;
-      readConversations(filter, want, background)
+      return readConversations(filter, want, background)
         .then((p) => {
           if (seq !== loadSeq.current) return;
           setPage(p);
@@ -1212,7 +1209,7 @@ export function InboxTab({
     },
     [filter, want, onNeedsYou],
   );
-  const reload = useCallback(() => load(), [load]);
+  const reload = useCallback(() => void load(), [load]);
 
   const loadTags = useCallback(() => {
     listTags()
@@ -1220,11 +1217,7 @@ export function InboxTab({
       .catch(() => setTags([]));
   }, []);
 
-  useEffect(() => {
-    load();
-    const timer = window.setInterval(() => load(true), REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [load]);
+  usePoll(load, REFRESH_MS);
   useEffect(loadTags, [loadTags]);
 
   const counts = page?.who_counts;

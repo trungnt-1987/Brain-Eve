@@ -40,7 +40,6 @@ beforeEach(async () => {
         scheduler_running: true,
       }),
     'GET /api/kanban': () => jsonResponse(200, { backlog: [], todo: [], doing: [], done: [] }),
-    'GET /api/inbox/unread-count': () => jsonResponse(200, { count: 3 }),
     'GET /api/learning/proposals': () => jsonResponse(200, []),
     'GET /api/channels': () =>
       jsonResponse(200, [
@@ -90,7 +89,7 @@ function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/overview']}>
       <Routes>
-        <Route path="/overview" element={<OverviewPage session={SESSION} />} />
+        <Route path="/overview" element={<OverviewPage session={SESSION} unread={3} />} />
         <Route path="/chat" element={<ChatProbe />} />
       </Routes>
     </MemoryRouter>,
@@ -142,8 +141,19 @@ describe('OverviewPage', () => {
   it('refreshes in the background without counting as activity', async () => {
     renderPage();
     await screen.findByText('Eve 0.0.1');
-    const unread = fetchMock.fn.mock.calls.find(([url]) => url === '/api/inbox/unread-count');
-    expect(new Headers(unread?.[1]?.headers).get('X-Eve-Background')).toBe('1');
+    fetchMock.fn.mockClear();
+    const show = (state: string) => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    show('hidden');
+    expect(fetchMock.fn).not.toHaveBeenCalled();
+    show('visible'); // the tab is looked at again
+    const calls = fetchMock.fn.mock.calls;
+    expect(calls.map(([url]) => url)).toContain('/api/kanban');
+    // The shell counts the unread notices (DEV4-04).
+    expect(calls.map(([url]) => url)).not.toContain('/api/inbox/unread-count');
+    for (const [, init] of calls) expect(new Headers(init?.headers).get('X-Eve-Background')).toBe('1');
   });
 
   it('hands a quick question to the chat as a draft', async () => {

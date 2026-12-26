@@ -23,7 +23,7 @@ import {
   Trash2,
   TriangleExclamationPoint,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
@@ -34,6 +34,7 @@ import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneChips, PhoneItem, PhoneSwitch, PhoneTile, PhoneWarn } from '../../ui/phoneKit';
 import type { SheetEntry } from '../../ui/Sheet';
 import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePoll } from '../../ui/usePoll';
 import { type BackupStatus, getBackup } from '../backup/api';
 import { type ChannelInfo, listChannels } from '../channels/api';
 import { matchesProject, ProjectFilter, ProjectLabel, useProjectNames } from '../projects/labels';
@@ -196,14 +197,11 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
 
   // A job that runs is looked at again until it ends.
   const anyRunning = jobs.some((j) => j.running);
-  useEffect(() => {
-    if (!anyRunning) return undefined;
-    const id = window.setInterval(() => {
-      polled.current = true;
-      reload();
-    }, POLL_MS);
-    return () => window.clearInterval(id);
-  }, [anyRunning]);
+  const lookAgain = useCallback(async () => {
+    polled.current = true;
+    reload();
+  }, []);
+  usePoll(lookAgain, anyRunning ? POLL_MS : null, { now: false });
   // After the reads of a reload have started (effects run in order), the next one is the owner's.
   useEffect(() => {
     polled.current = false;

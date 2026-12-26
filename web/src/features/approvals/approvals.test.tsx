@@ -71,7 +71,7 @@ describe('ApprovalsButton', () => {
   it('fills the slot next to the bell with the waiting count', async () => {
     render(
       <MemoryRouter>
-        <HeaderSlot name="approvals" liveVersion={0} screenId={null} />
+        <HeaderSlot name="approvals" liveVersion={0} screenId="overview" />
       </MemoryRouter>,
     );
     const button = await screen.findByRole('button', { name: 'Phê duyệt (2 việc chờ)' });

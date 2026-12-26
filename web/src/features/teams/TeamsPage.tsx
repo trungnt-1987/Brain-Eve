@@ -64,6 +64,7 @@ import { useDismiss } from '../../ui/useDismiss';
 import { useLongPress } from '../../ui/useLongPress';
 import { useForget, useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
+import { usePoll } from '../../ui/usePoll';
 import { useTurn } from '../../ui/useTurn';
 import { useDialogKeys } from '../learning/dialog';
 import { type FileEntry, rawUrl, searchFiles, uploadFile } from '../files/api';
@@ -179,20 +180,6 @@ const LIST_POLL = 15000;
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-/** Call ``work`` now and every ``ms`` while mounted; state is set in its callbacks only. */
-function usePoll(work: () => Promise<unknown>, ms: number): void {
-  useEffect(() => {
-    let timer = 0;
-    const tick = () => {
-      void work().finally(() => {
-        timer = window.setTimeout(tick, ms);
-      });
-    };
-    timer = window.setTimeout(tick, 0);
-    return () => window.clearTimeout(timer);
-  }, [work, ms]);
 }
 
 export function TeamsPage() {
@@ -1461,17 +1448,8 @@ function JobRow({
   const names = useMemo(() => Object.fromEntries(team.members.map((m) => [m.slug, m.name])), [team.members]);
   const opener = job.opened_by === 'owner' ? t('teams.owner') : names[job.opened_by.replace(/^(agent|chat):/, '')] ?? job.opened_by;
 
-  useEffect(() => {
-    if (!open) return;
-    let alive = true;
-    const fetch = () => void getJob(team.id, job.id).then((d) => alive && setDetail(d)).catch(() => undefined);
-    fetch();
-    const timer = window.setInterval(fetch, 5000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [open, team.id, job.id, job.updated_at]);
+  const loadDetail = useCallback(() => getJob(team.id, job.id).then(setDetail), [team.id, job.id]);
+  usePoll(loadDetail, open ? 5000 : null, { again: job.updated_at });
 
   const editor = (
     <div className="sk-form tm-edit">

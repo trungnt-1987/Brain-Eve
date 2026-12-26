@@ -33,6 +33,7 @@ import { Toggletip } from '../../ui/Toggletip';
 import { useLongPress } from '../../ui/useLongPress';
 import { useKept, useKeptAnswer, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
+import { usePoll } from '../../ui/usePoll';
 import { useTurn } from '../../ui/useTurn';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { defaultMascot, mascotString } from '../../ui/mascots';
@@ -1041,15 +1042,8 @@ function WorkflowPanel({
     // The run of the chat on screen ended in the background: show its answer.
     if (!liveHere && ended.some((r) => r.conversation_id !== null && r.conversation_id === activeId)) reopenRef.current();
   }, [runs, liveHere, activeId]);
-  useEffect(() => {
-    if (!background) return undefined;
-    const timer = window.setInterval(() => {
-      listRuns(flow.slug)
-        .then(setRuns)
-        .catch(() => undefined);
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [background, flow.slug]);
+  const readRuns = useCallback(() => listRuns(flow.slug).then(setRuns), [flow.slug]);
+  usePoll(readRuns, background ? 3000 : null, { now: false });
 
   if (editing)
     return (
