@@ -111,6 +111,9 @@ def test_status_and_a_missing_sandbox(agent: SandboxClient, tmp_path: Path) -> N
     missing = SandboxClient(tmp_path / "none.sock").status()
     assert not missing.ok
     assert "chưa chạy" in missing.detail
+    assert missing.as_dict()["reason"] == "not_started"  # RQA1-03: the page says it in English
+    (tmp_path / "old.sock").touch()
+    assert SandboxClient(tmp_path / "old.sock").status().reason == "unreachable"
     with pytest.raises(SandboxError):
         SandboxClient(tmp_path / "none.sock").run(SandboxJob(argv=["true"]))
 

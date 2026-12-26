@@ -53,6 +53,9 @@ class SandboxError(EveError):
 class SandboxStatus:
     ok: bool
     detail: str = ""
+    #: Why it does not answer, as a code the page has a sentence for in each language:
+    #: ``windows``, ``not_started``, ``unreachable`` or ``no_answer``.
+    reason: str = ""
     python: str = ""
     node: str = ""
     slots: int = 0
@@ -63,6 +66,7 @@ class SandboxStatus:
         return {
             "ok": self.ok,
             "detail": self.detail,
+            "reason": self.reason,
             "python": self.python,
             "node": self.node,
             "slots": self.slots,
@@ -237,11 +241,14 @@ class SandboxClient:
 
     def _connect(self, timeout: float) -> socket.socket:
         if WINDOWS:
-            raise SandboxError("Bản Eve cho Windows chưa chạy được script của kỹ năng.")
+            raise SandboxError(
+                "Bản Eve cho Windows chưa chạy được script của kỹ năng.", reason="windows"
+            )
         if not self.socket_path.exists():
             raise SandboxError(
                 "Hộp cát (eve-sandbox) chưa chạy trên máy chủ này: không có lối kết nối "
-                f"{self.socket_path}."
+                f"{self.socket_path}.",
+                reason="not_started",
             )
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         sock.settimeout(CONNECT_TIMEOUT)
@@ -249,7 +256,9 @@ class SandboxClient:
             sock.connect(str(self.socket_path))
         except OSError as exc:
             sock.close()
-            raise SandboxError(f"Không kết nối được hộp cát: {exc.strerror or exc}") from exc
+            raise SandboxError(
+                f"Không kết nối được hộp cát: {exc.strerror or exc}", reason="unreachable"
+            ) from exc
         sock.settimeout(timeout)
         return sock
 
@@ -271,7 +280,12 @@ class SandboxClient:
                 sock.sendall(b'{"op": "status"}\n')
                 reply = self._reply(sock)
         except (SandboxError, OSError, ValueError) as exc:
-            return SandboxStatus(ok=False, detail=getattr(exc, "message", None) or str(exc))
+            known = exc.details if isinstance(exc, SandboxError) else {}
+            return SandboxStatus(
+                ok=False,
+                detail=getattr(exc, "message", None) or str(exc),
+                reason=str(known.get("reason") or "no_answer"),
+            )
         return SandboxStatus(
             ok=True,
             python=str(reply.get("python") or ""),

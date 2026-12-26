@@ -37,6 +37,12 @@ const vi = {
     ready: 'Hộp cát sẵn sàng: Python {{python}}, Node {{node}}, {{slots}} việc cùng lúc, không có mạng.',
     busy: 'Đang chạy {{busy}}/{{slots}} việc.',
     down: 'Hộp cát chưa chạy: kiểm tra mã và chạy tập lệnh của kỹ năng sẽ không dùng được. ({{detail}})',
+    reasons: {
+      windows: 'bản Eve cho Windows không có hộp cát',
+      not_started: 'dịch vụ eve-sandbox chưa được bật trên máy chủ này',
+      unreachable: 'dịch vụ eve-sandbox không nhận kết nối',
+      no_answer: 'dịch vụ eve-sandbox không trả lời',
+    },
     checking: 'Đang kiểm tra hộp cát…',
   },
 };
@@ -75,6 +81,12 @@ const en: typeof vi = {
     ready: 'Sandbox ready: Python {{python}}, Node {{node}}, {{slots}} jobs at once, no network.',
     busy: 'Running {{busy}}/{{slots}} jobs.',
     down: 'The sandbox is not running: code audits and skill scripts cannot run. ({{detail}})',
+    reasons: {
+      windows: 'Eve for Windows has no sandbox',
+      not_started: 'the eve-sandbox service is not switched on on this server',
+      unreachable: 'the eve-sandbox service refuses the connection',
+      no_answer: 'the eve-sandbox service does not answer',
+    },
     checking: 'Checking the sandbox…',
   },
 };
