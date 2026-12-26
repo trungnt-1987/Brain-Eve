@@ -8,9 +8,11 @@ import io
 import os
 import subprocess
 import tarfile
-from collections.abc import Sequence
+import threading
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -242,3 +244,190 @@ def test_a_cut_off_archive_fails_the_check_without_a_crash(
     report = archive.verify_backup(cut)
     assert not report.ok
     assert report.errors
+
+
+def _during(monkeypatch: pytest.MonkeyPatch, arcname: str, change: Callable[[], None]) -> None:
+    """Run ``change`` when the archive has just taken ``arcname``."""
+    real = archive._add
+
+    def add(tar: tarfile.TarFile, source: Path, name: str) -> dict[str, Any]:
+        entry = real(tar, source, name)
+        if name == arcname:
+            change()
+        return entry
+
+    monkeypatch.setattr(archive, "_add", add)
+
+
+def test_a_backup_made_while_notes_are_written_can_be_restored(
+    settings: Settings, db: Database, vault: BrainStore, tmp_path: Path
+) -> None:
+    """DEV3-01: the hashes were taken before the files were packed, so one line added to the
+    chat log meanwhile made the whole archive useless."""
+    log = vault.root / "memory" / "conversations" / "2026-12-26.md"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("start\n", encoding="utf-8")
+    (vault.root / "attachments").mkdir(exist_ok=True)
+    (vault.root / "attachments" / "a.bin").write_bytes(os.urandom(8 << 20))
+    stop = threading.Event()
+
+    def chat() -> None:
+        while not stop.wait(0.001):
+            with log.open("a", encoding="utf-8") as out:
+                out.write("one more line\n")
+
+    writer = threading.Thread(target=chat)
+    writer.start()
+    try:
+        made = archive.create_backup(
+            settings.resolved_database_url, vault.root, settings.resolved_backup_dir
+        )
+    finally:
+        stop.set()
+        writer.join()
+    report = archive.verify_backup(made.path)
+    assert report.ok, report.errors
+    archive.extract_backup(made.path, tmp_path / "back")
+    restored = tmp_path / "back" / "vault" / "memory" / "conversations" / "2026-12-26.md"
+    size = {f["path"]: f["size"] for f in report.manifest["files"]}
+    assert restored.stat().st_size == size["vault/memory/conversations/2026-12-26.md"]
+
+
+def test_a_file_deleted_during_a_backup_is_left_out(
+    settings: Settings, db: Database, vault: BrainStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vault.write("memory/b.md", "gone soon", actor="t")
+    vault.write("memory/c.md", "stays", actor="t")
+    _during(monkeypatch, "vault/memory/a.md", lambda: (vault.root / "memory" / "b.md").unlink())
+    monkeypatch.setattr(archive, "_files", _listed_first(archive._files))
+    made = archive.create_backup(
+        settings.resolved_database_url, vault.root, settings.resolved_backup_dir
+    )
+    report = archive.verify_backup(made.path)
+    assert report.ok, report.errors
+    names = {f["path"] for f in report.manifest["files"]}
+    assert "vault/memory/b.md" not in names
+    assert "vault/memory/c.md" in names
+
+
+def _listed_first(real: Callable[..., Iterator[Path]]) -> Callable[..., Iterator[Path]]:
+    """The whole folder is listed before its first file is read (as a big folder may be)."""
+    return lambda root, **kw: iter(list(real(root, **kw)))
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows refuses to shorten an open file")
+def test_a_file_cut_short_while_it_is_read_keeps_the_archive_whole(
+    settings: Settings, db: Database, vault: BrainStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    note = vault.root / "memory" / "a.md"
+    real = tarfile.TarFile.gettarinfo
+
+    def cut(self: tarfile.TarFile, *args: Any, **kw: Any) -> tarfile.TarInfo:
+        info = real(self, *args, **kw)
+        if info.name == "vault/memory/a.md":
+            os.truncate(note, 1)
+        return info
+
+    monkeypatch.setattr(tarfile.TarFile, "gettarinfo", cut)
+    made = archive.create_backup(
+        settings.resolved_database_url, vault.root, settings.resolved_backup_dir
+    )
+    report = archive.verify_backup(made.path)
+    assert report.ok, report.errors
+
+
+def test_commits_made_during_a_backup_never_break_the_history_in_it(
+    settings: Settings, db: Database, vault: BrainStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Branches are read before the commits they name, and objects git packs meanwhile are
+    found again; the lock of a commit under way is not carried into a restore."""
+    (vault.root / ".git" / "index.lock").write_bytes(b"")
+
+    def commit() -> None:
+        (vault.root / ".git" / "index.lock").unlink()
+        vault.write("memory/new.md", "written during the backup", actor="t")
+        vault.repo.run("gc", "--quiet", "--prune=now")
+
+    first = next(f for f in archive._git_files(vault.root / ".git") if "objects" in f.parts)
+    _during(monkeypatch, f"vault/{first.relative_to(vault.root).as_posix()}", commit)
+    monkeypatch.setattr(archive, "_files", _listed_first(archive._files))
+    made = archive.create_backup(
+        settings.resolved_database_url, vault.root, settings.resolved_backup_dir
+    )
+    names = {f["path"] for f in archive.verify_backup(made.path).manifest["files"]}
+    assert "vault/.git/index.lock" not in names
+    report = run_restore_test(made.path)
+    assert report.ok, report.errors
+    assert report.vault_commits == 2  # as it was when the branch was read
+
+
+@pytest.mark.skipif(os.name != "posix", reason="hard links of a Linux copy")
+def test_two_names_of_one_file_are_two_files_in_the_archive(
+    settings: Settings, db: Database, vault: BrainStore, tmp_path: Path
+) -> None:
+    os.link(vault.root / "memory" / "a.md", vault.root / "memory" / "b.md")
+    made = archive.create_backup(
+        settings.resolved_database_url, vault.root, settings.resolved_backup_dir
+    )
+    archive.extract_backup(made.path, tmp_path / "back")
+    assert (tmp_path / "back" / "vault" / "memory" / "b.md").read_text(encoding="utf-8")
+
+
+def test_archives_with_the_manifest_first_are_still_read(
+    settings: Settings, db: Database, vault: BrainStore, tmp_path: Path
+) -> None:
+    """Up to v0.1.33 the manifest was the first member; now it is the last."""
+    made = archive.create_backup(
+        settings.resolved_database_url, vault.root, settings.resolved_backup_dir
+    )
+    older = tmp_path / made.path.name
+    with tarfile.open(made.path) as new, tarfile.open(older, "w:gz") as old:
+        members = new.getmembers()
+        assert members[-1].name == "manifest.json"
+        for member in [members[-1], *members[:-1]]:
+            old.addfile(member, new.extractfile(member))
+    assert archive.verify_backup(older).ok
+    archive.extract_backup(older, tmp_path / "back")
+    assert (tmp_path / "back" / "db" / "eve.db").is_file()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows keeps its own private folder for this")
+def test_copies_and_unpacked_archives_wait_on_the_disk(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV3-02: /tmp is memory in Docker, and a whole archive was unpacked there."""
+    backups, data = tmp_path / "backups", tmp_path / "data"
+    backups.mkdir()
+    data.mkdir(exist_ok=True)
+    with archive.work_folder(backups, data) as work:
+        assert work.parent == backups
+        assert list(work.iterdir()) == []
+    assert list(backups.iterdir()) == []
+    with archive.work_folder(tmp_path / "not-there", data) as work:
+        assert work.parent == data
+    monkeypatch.setattr(archive, "_holds_data", lambda folder: folder.parent != backups)
+    with archive.work_folder(backups, data) as work:  # a share SQLite cannot work on
+        assert work.parent == data
+        assert list(backups.iterdir()) == []
+    with archive.work_folder(backups, data, need=1 << 60) as work:  # no room on any disk
+        assert work.parent not in (backups, data)
+    assert list(data.iterdir()) == []
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows keeps its own private folder for this")
+def test_a_killed_run_leaves_nothing_behind_for_long(
+    settings: Settings, db: Database, vault: BrainStore
+) -> None:
+    service = BackupService(settings, AuditLog(db))
+    settings.resolved_backup_dir.mkdir(parents=True, exist_ok=True)
+    left = [
+        place / f"{archive.WORK_PREFIX}killed"
+        for place in (settings.resolved_backup_dir, settings.data_dir)
+    ]
+    for folder in left:
+        (folder / "restore").mkdir(parents=True)
+    service.create()
+    assert not any(folder.exists() for folder in left)
+    left[0].mkdir()
+    assert service.restore_test().ok
+    assert not left[0].exists()
