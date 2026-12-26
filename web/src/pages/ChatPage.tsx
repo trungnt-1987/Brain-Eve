@@ -146,6 +146,9 @@ interface Pending {
   lost?: boolean;
 }
 
+/** A chat's id in a link. */
+const LINKED_CHAT = /^[0-9a-f]{16,32}$/;
+
 /** A question on its way, with what goes back in the box if it never reached Eve. */
 interface Sent extends Asked {
   /** The Trợ lý it was asked of. */
@@ -937,9 +940,12 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     [t],
   );
 
+  /** The page opens on a link to a chat (``/chat?c=``) that is still being read: the empty chat
+   * shown meanwhile is not where the owner is (R5-01). */
+  const [linking, setLinking] = useState(() => LINKED_CHAT.test(new URLSearchParams(location.search).get('c') ?? ''));
   useEffect(() => {
-    takeUnsent<Sent>(persona ?? '', activeId).forEach(putBack);
-  }, [activeId, persona, putBack]);
+    if (!linking) takeUnsent<Sent>(persona ?? '', activeId).forEach(putBack);
+  }, [activeId, linking, persona, putBack]);
 
   /** Connected again after a drop mid-answer: show what the server has of it. */
   const recover = useCallback(
@@ -1098,7 +1104,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   const linked = address.get('c');
   const linkedMessage = address.get('m');
   useEffect(() => {
-    if (!linked || !/^[0-9a-f]{16,32}$/.test(linked)) return undefined;
+    if (!linked || !LINKED_CHAT.test(linked)) return undefined;
     focusRef.current = linkedMessage && /^\d{1,12}$/.test(linkedMessage) ? Number(linkedMessage) : null;
     let active = true;
     getConversation(linked)
@@ -1107,6 +1113,9 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
       })
       .catch(() => {
         if (active) setError(t('chat.linkGone'));
+      })
+      .finally(() => {
+        if (active) setLinking(false);
       });
     return () => {
       active = false;

@@ -29,7 +29,7 @@ Bản rà soát toàn bộ mã nguồn: sửa lỗi, tăng bảo mật, chạy n
 
 ### Thay đổi
 
-- **Chạy nhẹ hơn:** lần tải đầu giảm từ 1,2 MB xuống khoảng 0,3 MB nhờ nén; mở ghi chú trong bộ não 3.000 ghi chú nhanh hơn khoảng 5 lần; sao lưu nhanh hơn 40 %; bộ nhớ lúc chờ giảm khoảng 15 MB; việc nền lúc rảnh giảm gần một nửa.
+- **Chạy nhẹ hơn:** lần tải đầu giảm từ khoảng 1 MB xuống khoảng 0,26 MB nhờ nén; mở ghi chú trong bộ não 3.000 ghi chú nhanh hơn khoảng 5 lần; sao lưu nhanh hơn 40 %; bộ nhớ lúc chờ giảm khoảng 15 MB; việc nền lúc rảnh giảm gần một nửa.
 - **Dọn mã:** bỏ các hàm, chuỗi giao diện và kiểu hiển thị không còn nơi dùng.
 - **Mức 1 của Team** đổi tên từ "Hỏi tôi trước" thành **"Chỉ mở việc bạn nhờ"** cho đúng cách chạy.
 - **Tệp log của mỗi container** giữ tối đa 30 MB. Giới hạn bộ nhớ và CPU của `eve-server` đặt được trong `.env`, mặc định không giới hạn.

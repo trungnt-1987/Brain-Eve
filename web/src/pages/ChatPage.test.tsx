@@ -9,6 +9,7 @@ import '../i18n';
 import { setCsrfToken } from '../api';
 import i18n from '../i18n';
 import * as footer from '../chat/MessageFooter';
+import { type Asked, keepUnsent } from '../chat/lost';
 import { socketUrl } from '../chat/socket';
 import { asPhone, asTurningPhone, PhoneScreen } from '../test-phone';
 import { CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../test-utils';
@@ -967,6 +968,23 @@ describe('ChatPage', () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText('Đã cấu hình xong')).toBeInTheDocument();
+  });
+
+  it('does not put a question of a new chat into the one a link opens (R5-01)', async () => {
+    const id = 'c'.repeat(32);
+    const draft = 'Câu của chat mới';
+    keepUnsent('', { text: draft, draft, files: [], conversationId: null, before: new Map(), chats: null, sentAt: 0 } as Asked);
+    fetchApi.queue(`GET /api/chat/conversations/${id}`, jsonResponse(200, { ...CONV, id }));
+    fetchApi.queue(`GET /api/chat/conversations/${id}/messages`, jsonResponse(200, [message(5, 'assistant', 'Đã cấu hình xong')]));
+    render(
+      <MemoryRouter initialEntries={[`/chat?c=${id}`]}>
+        <ChatPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Đã cấu hình xong')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Nhắn cho Eve/)).toHaveValue('');
+    await userEvent.click(screen.getByRole('button', { name: /Cuộc trò chuyện mới/ }));
+    expect(screen.getByLabelText(/Nhắn cho Eve/)).toHaveValue(draft);
   });
 
   it('scrolls to and marks the message "Học từ" links to (/chat?c=&m=, round 11 H2)', async () => {
