@@ -12,12 +12,13 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from eve.brains.layout import new_brain_id, valid_brain_id
 from eve.brains.models import BrainRecord
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError
+from eve.providers.models import ModelsSettingRecord
 from eve.security.audit import AuditLog
 
 LABEL_MAX = 60
@@ -330,6 +331,9 @@ class BrainRegistry:
             if row is None or row.trashed_at is None:
                 raise BrainNotFoundError("Brain not found")
             session.delete(row)
+            # Where its bots were reading (``ChannelService._place_name``) goes with it.
+            places = ModelsSettingRecord.name.startswith(f"poll:{brain_id}:", autoescape=True)
+            session.execute(delete(ModelsSettingRecord).where(places))
         self._record(action, brain_id, actor)
 
     def unique_label(self, label: str) -> str:
