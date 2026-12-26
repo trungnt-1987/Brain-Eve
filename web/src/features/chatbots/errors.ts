@@ -22,6 +22,8 @@ const REASONS = new Set([
   "no_draft",
   "no_file_channel",
   "no_message",
+  "newer_answer",
+  "sending",
   "send_failed",
 ]);
 
@@ -51,10 +53,19 @@ const MESSENGER: [RegExp, string][] = [
   [/the token now belongs to another Page/i, "chatbots.err.meta.otherPage"],
 ];
 
+/** The ``error`` of a message that waits its turn at the channel: nothing went wrong. */
+export const SENDING = "sending";
+
+/** Nobody can say whether a message went out: the connection broke before the answer came. */
+export function outcomeUnknown(text: string): boolean {
+  return /it is not known whether the message went out/i.test(text);
+}
+
 /** A sentence of the server, said in the owner's language when the page knows it; the same
  *  text otherwise. Also used for what the server stored (the error of an account, of a send). */
 export function plainMessage(text: string): string {
   const t = i18n.t.bind(i18n);
+  if (outcomeUnknown(text)) return t("chatbots.err.unknownEnd");
   // "Telegram: cannot reach the platform (ProxyError)": the platform is named before the colon.
   const platform = /^([^:()]{2,30}):\s/.exec(text)?.[1]?.trim() ?? "";
   if (/cannot reach|did not answer/i.test(text))

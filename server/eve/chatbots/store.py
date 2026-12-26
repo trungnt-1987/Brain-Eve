@@ -24,7 +24,8 @@ import logging
 import re
 import secrets
 import unicodedata
-from collections.abc import Callable, Collection, Iterable
+from collections import Counter
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -111,6 +112,12 @@ _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 #: Who answers a conversation (3B): the bot, the bot writes and the owner approves, the owner.
 MODES = ("ai", "draft", "human")
 PREVIEW_MAX = 160
+#: What stands in the ``error`` of a message on its way out: it waits its turn at the channel, or
+#: Eve cannot say whether it arrived (RQA4-03). Any other text there is why it did not go out.
+SENDING = "sending"
+UNKNOWN = "it is not known whether the message went out"
+#: How long after a send its echo from the platform still settles it.
+ECHO_LATE = timedelta(hours=24)
 #: "Bài học chỉ cho khách này" kept in the customer's profile (3B Bàn với Trợ lý).
 MAX_CUSTOMER_RULES = 10
 DOCS_ROOT = "chatbot"
@@ -310,6 +317,11 @@ class MessageView:
     error: str
     at: datetime
 
+    @property
+    def lost(self) -> bool:
+        """Did not go out, as far as Eve knows; one still waiting its turn is not lost."""
+        return self.error not in ("", SENDING)
+
 
 @dataclass(frozen=True)
 class EventView:
@@ -460,12 +472,14 @@ def moment(seconds: object) -> datetime | None:
         return None
 
 
-def sent_time(sent: datetime | None) -> datetime:
+def sent_time(sent: datetime | None, *, exact: bool = False) -> datetime:
     """The time to keep for a message the platform says was written at ``sent`` (v0.1.34):
-    messages that waited while Eve was off keep their own time and order."""
+    messages that waited while Eve was off keep their own time and order. ``exact``: the time
+    can be set beside Eve's own however recent it is (RQA4-02)."""
     now = utcnow()
-    if sent is None or now - sent < LATE_ARRIVAL:
+    if sent is None or (now - sent < LATE_ARRIVAL and not exact):
         return now
+    sent = min(sent, now)
     return max(sent, now - OLDEST_ARRIVAL)
 
 
@@ -504,6 +518,8 @@ class ChatbotStore:
         self.agents = agents
         #: Called with a bot id after a change (the runtime restarts pollers).
         self.changed: list[Callable[[str], None]] = []
+        #: (account id, chat id) with a message waiting its turn at the channel.
+        self.sending: Counter[tuple[str, str]] = Counter()
         agents.blockers.append(self.bots_using_agent)
 
     # ------------------------------------------------------------------ crypto
@@ -1427,13 +1443,14 @@ class ChatbotStore:
         wait: bool | None = None,
         count_unread: bool = True,
         sent: datetime | None = None,
+        exact: bool = False,
     ) -> int:
         """Store one message and keep the conversation's list fields up to date.
 
         A message id seen before in the same chat is not stored twice (ma_nguon-mau rule 3:
         a channel re-read never makes two rows); its row id comes back. ``wait``: whether a
         customer now waits for an answer (default: a customer message in a private chat).
-        ``sent``: when it was written, as the platform says (see ``sent_time``).
+        ``sent``: when it was written, as the platform says, and ``exact`` (see ``sent_time``).
         """
         with self._db.session() as session:
             if msg_id:
@@ -1462,7 +1479,7 @@ class ChatbotStore:
                 kind=kind[:16],
                 msg_id=msg_id[:128],
                 error=error[:300],
-                at=sent_time(sent),
+                at=sent_time(sent, exact=exact),
             )
             session.add(row)
             session.flush()
@@ -1591,6 +1608,61 @@ class ChatbotStore:
             at=r.at,
         )
 
+    @contextlib.contextmanager
+    def on_the_way(self, account_id: str, chat_id: str) -> Iterator[None]:
+        """While a message to this chat waits its turn: nobody has to answer there meanwhile."""
+        key = (account_id, chat_id)
+        self.sending[key] += 1
+        try:
+            yield
+        finally:
+            self.sending[key] -= 1
+            if self.sending[key] <= 0:
+                del self.sending[key]
+
+    def last_message_id(self) -> int:
+        with self._db.session() as session:
+            return session.scalar(select(func.max(ChatbotMessage.id))) or 0
+
+    def sends_cut_off(self, up_to: int) -> int:
+        """Messages an earlier process was sending when it stopped (up to this row): nobody saw
+        how it ended. Returns how many."""
+        with self._db.session() as session:
+            return _count(
+                session.execute(
+                    update(ChatbotMessage)
+                    .where(ChatbotMessage.id <= up_to, ChatbotMessage.error == SENDING)
+                    .values(error=UNKNOWN)
+                )
+            )
+
+    def settle_echo(
+        self, bot_id: str, account_id: str, chat_id: str, text: str, msg_id: str
+    ) -> int:
+        """The platform shows a message this account sent: when it is one whose end Eve has not
+        seen, it did arrive. Returns its row, 0 when it is none of Eve's."""
+        said = text.strip()
+        with self._db.session() as session:
+            rows = session.execute(
+                select(ChatbotMessage.id, ChatbotMessage.text_enc, ChatbotMessage.error)
+                .where(
+                    ChatbotMessage.bot_id == bot_id,
+                    ChatbotMessage.account_id == account_id,
+                    ChatbotMessage.chat_id == chat_id,
+                    ChatbotMessage.at >= utcnow() - ECHO_LATE,
+                    ChatbotMessage.direction.in_(("out", "owner")),
+                    ChatbotMessage.error.in_((SENDING, UNKNOWN)),
+                )
+                .order_by(ChatbotMessage.id)
+            ).all()
+        for row in sorted(rows, key=lambda r: r.error != SENDING):
+            sent = self._dec(row.text_enc).strip()
+            # In a group the sidecar puts "@Name " in front.
+            if sent and (said == sent or (said.startswith("@") and said.endswith(f" {sent}"))):
+                self.settle(row.id, msg_id)
+                return int(row.id)
+        return 0
+
     def failed_message(self, chat: ChatView, message_row_id: int) -> MessageView:
         """A message of the bot in this chat that did not go out."""
         with self._db.session() as session:
@@ -1619,21 +1691,90 @@ class ChatbotStore:
                 )
             return session.scalars(stmt.limit(1)).first() is not None
 
-    def message_sent(self, chat: ChatView, message_row_id: int, msg_id: str) -> None:
-        """A message that had failed went out now: it stands where the customer gets it."""
+    def answered_after(self, session: Session, chat: ChatView | ChatbotChat) -> datetime | None:
+        """In a private chat a failed answer that stands before this moment (the newest message
+        of the bot or the owner that went out) is out of date: it is not to be sent again. In a
+        group the newer one may be for somebody else: None."""
+        if chat.chat_type != "private":
+            return None
+        return _aware(
+            session.scalar(
+                select(func.max(ChatbotMessage.at)).where(
+                    ChatbotMessage.bot_id == chat.bot_id,
+                    ChatbotMessage.account_id == chat.account_id,
+                    ChatbotMessage.chat_id == chat.chat_id,
+                    ChatbotMessage.direction != "in",
+                    ChatbotMessage.error == "",
+                )
+            )
+        )
+
+    def out_of_date(self, chat: ChatView, message_row_id: int) -> bool:
+        with self._db.session() as session:
+            row = session.get(ChatbotMessage, message_row_id)
+            newest = self.answered_after(session, chat)
+            at = _aware(row.at) if row is not None else None
+            return bool(row and row.error and at and newest and newest > at)
+
+    def settle(self, message_row_id: int, msg_id: str = "", error: str = "") -> bool:
+        """How the send of a message ended; whether it went out. One that did stands where the
+        customer gets it. An echo may have settled it before: then it stays sent."""
         with self._db.session() as session:
             row = session.get(ChatbotMessage, message_row_id)
             if row is None:
-                return
+                return not error
+            if not row.error:
+                row.msg_id = row.msg_id or msg_id[:128]
+                return True
+            if error:
+                row.error = error[:300]
+                return False
+            echo = (
+                session.scalars(
+                    select(ChatbotMessage).where(
+                        ChatbotMessage.account_id == row.account_id,
+                        ChatbotMessage.chat_id == row.chat_id,
+                        ChatbotMessage.msg_id == msg_id[:128],
+                        ChatbotMessage.id != row.id,
+                        ChatbotMessage.direction == "owner",
+                    )
+                ).first()
+                if msg_id
+                else None
+            )
+            if echo is not None:  # it came first and was taken for the owner typing
+                session.delete(echo)
             row.error, row.msg_id, row.at = "", msg_id[:128], utcnow()
-            raw = session.get(ChatbotChat, chat.id)
-            if raw is not None:
-                raw.last_at = row.at
-                raw.last_direction = "out"
-                raw.last_preview_enc = self._enc(preview(self._dec(row.text_enc), row.kind))
-                raw.message_count += 1
-                raw.waiting = False
-                raw.last_bot_at = row.at
+            chat = session.scalars(
+                select(ChatbotChat).where(
+                    ChatbotChat.bot_id == row.bot_id,
+                    ChatbotChat.account_id == row.account_id,
+                    ChatbotChat.chat_id == row.chat_id,
+                )
+            ).first()
+            if chat is not None:
+                chat.last_at = row.at
+                chat.last_direction = row.direction
+                chat.last_preview_enc = self._enc(preview(self._dec(row.text_enc), row.kind))
+                chat.message_count += echo is None
+                chat.waiting = False
+                if row.direction == "out":
+                    chat.last_bot_at = row.at
+            return True
+
+    def send_again(self, message_row_id: int) -> None:
+        """A message that did not go out is on its way once more."""
+        with self._db.session() as session:
+            row = session.get(ChatbotMessage, message_row_id)
+            if row is not None and row.error:
+                row.error = SENDING
+
+    def drop_unsent(self, message_row_id: int) -> None:
+        """The owner's reply did not go out: its text is still in the box, so no row is kept."""
+        with self._db.session() as session:
+            row = session.get(ChatbotMessage, message_row_id)
+            if row is not None and row.error:
+                session.delete(row)
 
     def set_skip_reason(self, message_row_id: int, reason: str) -> None:
         """Why the bot stayed silent after this customer message ("Bot im: lý do")."""

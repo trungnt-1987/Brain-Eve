@@ -41,6 +41,7 @@ from typing import Any
 import httpx
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from eve.auth.models import User
@@ -58,7 +59,13 @@ from eve.channels.telegram import TelegramAdapter
 from eve.channels.whatsapp import WhatsAppAdapter
 from eve.channels.zalo_bot import ZaloBotAdapter
 from eve.channels.zalo_oa import ZaloOaAdapter
-from eve.channels.zalo_personal import ZaloAccountError, ZaloPersonalAdapter, read_link, write_link
+from eve.channels.zalo_personal import (
+    ZaloAccountError,
+    ZaloPersonalAdapter,
+    is_wake_up,
+    read_link,
+    write_link,
+)
 from eve.chat.service import ChatService
 from eve.core import load, secrets_registry
 from eve.core.config import Settings
@@ -292,6 +299,8 @@ class ChannelService:
         self._owner_limiter = RateLimiter(settings.channel_owner_rate_per_minute)
         self.webhook_limiter = RateLimiter(settings.channel_webhook_rate_per_minute)
         self._reject_audit = RateLimiter(20)
+        #: Whether a chatbot uses a Zalo cá nhân account (set by the state).
+        self.wake_ups_wanted: Callable[[], bool] = lambda: False
         self._check_limiter = RateLimiter(6)
         self._test_limiter = RateLimiter(6)
         self._locks: dict[str, asyncio.Lock] = {}
@@ -890,8 +899,11 @@ class ChannelService:
                 details={"reason": reason},
             )
 
-    def _check_path(self, channel_id: str, token: str) -> tuple[ChannelAdapter | None, bool]:
-        """Adapter and whether the token matches an enabled channel (constant-time compare)."""
+    def _check_path(
+        self, channel_id: str, token: str, *, in_use: bool = False
+    ) -> tuple[ChannelAdapter | None, bool]:
+        """Adapter and whether the token matches an enabled channel (constant-time compare).
+        ``in_use``: the channel may be off, something else of Eve's lives on its account."""
         adapter = self.adapters.get(channel_id)
         expected, enabled = self._dummy_token, False
         if adapter is not None:
@@ -900,7 +912,8 @@ class ChannelService:
                 if row is not None:
                     expected, enabled = row.path_token, row.enabled
         token_ok = hmac.compare_digest(expected.encode(), token[:64].encode())
-        return adapter, token_ok and enabled and adapter is not None and adapter.available
+        on = enabled or in_use
+        return adapter, token_ok and on and adapter is not None and adapter.available
 
     def handshake(
         self, channel_id: str, token: str, query: Mapping[str, str], *, ip: str | None = None
@@ -931,13 +944,22 @@ class ChannelService:
         as seen, so the platform's retry after the Brain runs again is handled.
         """
         wall = time.time() if now is None else now
-        adapter, ok = self._check_path(channel_id, token)
-        if adapter is not None and self.polling_mode(adapter):
-            ok = False  # the platform no longer posts here: close the old webhook (review L1)
+        adapter = self.adapters.get(channel_id)
         try:
             verified = adapter is not None and adapter.verify(body, headers, wall)
         except Exception:  # a malformed request must get the same 401, never a 500
             verified = False
+        # "New entries" of the Zalo sidecar carries no message; with the owner's channel off it is
+        # still for the chatbots (RQA4-04). Everything else needs the channel to be on.
+        wake_up = (
+            verified
+            and channel_id == "zalo_personal"
+            and is_wake_up(body)
+            and self.wake_ups_wanted()
+        )
+        adapter, ok = self._check_path(channel_id, token, in_use=wake_up)
+        if adapter is not None and self.polling_mode(adapter):
+            ok = False  # the platform no longer posts here: close the old webhook (review L1)
         if not (ok and verified) or adapter is None:
             if adapter is not None:
                 with self._db.session() as session:
@@ -953,14 +975,6 @@ class ChannelService:
         except ValueError:
             messages = []
         return self._accept(channel_id, messages)
-
-    def spawn(self, channel_id: str, messages: list[Inbound]) -> None:
-        """Answer messages in the background (from inside the event loop)."""
-        for message in messages:
-            if self.reserve(channel_id):
-                task = asyncio.create_task(self.handle(channel_id, message))
-                self._tasks.add(task)
-                task.add_done_callback(self._tasks.discard)
 
     def _accept(self, channel_id: str, messages: list[Inbound]) -> list[Inbound]:
         """Drop repeats (by message id) and count what is new."""
@@ -1141,15 +1155,42 @@ class ChannelService:
         if messages and await asyncio.to_thread(self._poll_token, channel_id) is not None:
             # Checked again: the owner may have switched the channel off during the wait.
             fresh = await asyncio.to_thread(self._accept, channel_id, messages)
+            if state.catching_up:
+                fresh = await self._leave_late(adapter, fresh)
+            await self._work_off(channel_id, fresh, state.mark)
             if adapter.poll_offset is not None:
-                # Before anything is answered: a message is never acted on twice after a restart.
                 await asyncio.to_thread(
                     self._save_place, channel_id, state.mark, adapter.poll_offset
                 )
-            if state.catching_up:
-                fresh = await self._leave_late(adapter, fresh)
-            self.spawn(channel_id, fresh)
         return 0.0
+
+    async def _work_off(self, channel_id: str, messages: list[Inbound], mark: str | None) -> None:
+        """Hand the messages of one poll over one by one; back when the last one has begun.
+
+        The place moves past a message at the moment work on it begins (RQA4-01): it is never
+        acted on twice after a restart, and those still waiting behind it are read again. The
+        next poll, which makes the platform forget them, comes only after this."""
+        for message in messages:
+            begun = asyncio.Event()
+
+            async def note(place: int | None = message.place, begun: asyncio.Event = begun) -> None:
+                try:
+                    if place is not None:
+                        await asyncio.to_thread(self._save_place, channel_id, mark, place)
+                except SQLAlchemyError:  # the message itself matters more than the note
+                    logger.warning("channel place not saved", extra={"channel": channel_id})
+                finally:
+                    begun.set()
+
+            def over(_: asyncio.Task[None], begun: asyncio.Event = begun) -> None:
+                begun.set()  # it may have failed before its turn
+
+            if self.reserve(channel_id):
+                task = asyncio.create_task(self.handle(channel_id, message, note))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
+                task.add_done_callback(over)
+                await begun.wait()
 
     async def _leave_late(self, adapter: ChannelAdapter, messages: list[Inbound]) -> list[Inbound]:
         """After a restart: the messages still worth an answer. An Eve that was off for long does
@@ -1245,14 +1286,22 @@ class ChannelService:
         self._pending[channel_id] = pending + 1
         return True
 
-    async def handle(self, channel_id: str, message: Inbound) -> None:
+    async def handle(
+        self,
+        channel_id: str,
+        message: Inbound,
+        begins: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
         """Process one verified message. Messages of a channel run one at a time, in order.
 
-        The caller must have claimed a slot with :meth:`reserve`.
+        The caller must have claimed a slot with :meth:`reserve`. ``begins`` runs when it is this
+        message's turn, before anything is done for it.
         """
         lock = self._locks.setdefault(channel_id, asyncio.Lock())
         try:
             async with lock:
+                if begins is not None:
+                    await begins()
                 await self._handle(channel_id, message)
         except Exception:
             logger.exception("channel message failed", extra={"channel": channel_id})

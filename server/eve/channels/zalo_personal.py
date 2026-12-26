@@ -40,6 +40,7 @@ the last 24 hours; only private text is read; login data is stored encrypted.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -88,8 +89,32 @@ _HTTPS = re.compile(r"^https://[^\s]{1,1990}$")
 #: Media and file transfers carry up to 25 MB (base64 in the signed body).
 TRANSFER_TIMEOUT = 120.0
 FILE_MAX_BYTES = 25 * 1024 * 1024
+#: The sidecar sends one message every 3 to 4.5 seconds, so one may wait behind many (RQA4-03).
+#: It answers "queued" after SEND_ASK_MS; Eve asks on for as long as the caller has patience.
+SEND_ASK_MS = 10_000
+SEND_PATIENCE_S = 100.0
+SEND_ASK_AGAIN_S = 2.0
+SEND_ASK_MISSES = 5
+#: The owner channel's reply waits its turn in the same queue.
+REPLY_TIMEOUT = 600.0
 #: A conversation's small picture (group photo, contact avatar).
 AVATAR_MAX_BYTES = 300 * 1024
+
+
+#: A send whose end nobody saw. A Model reads it too, so it says what to do.
+NOT_KNOWN = (
+    "Zalo cá nhân: it is not known whether the message went out; it may still arrive, "
+    "do not send it again"
+)
+
+
+def is_wake_up(body: bytes) -> bool:
+    """Whether an event only says that accounts have new entries (no content in it)."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return False
+    return isinstance(data, dict) and data.get("type") == "feed" and "op" not in data
 
 
 def _text(value: object, limit: int) -> str:
@@ -446,10 +471,16 @@ class ZaloPersonalAdapter(ChannelAdapter):
         self.require("sidecar_secret")  # never set up: nothing to wait for
         place = await self.address() if self.address else self._settings.zalo_personal_url
         if place is None:
-            raise ChannelSendError("Zalo cá nhân: cannot reach the sidecar")
+            raise ChannelSendError("Zalo cá nhân: cannot reach the sidecar", unsent=True)
         return f"{place}{path}"
 
-    async def _call(self, path: str, payload: dict[str, Any], action: str) -> dict[str, Any]:
+    async def _call(
+        self,
+        path: str,
+        payload: dict[str, Any],
+        action: str,
+        read_timeout: float = HTTP_TIMEOUT,
+    ) -> dict[str, Any]:
         url = await self._url(path)
         body, headers = self._signed(path, payload)
         return await self.request_json(
@@ -458,6 +489,7 @@ class ZaloPersonalAdapter(ChannelAdapter):
             content=body,
             headers=headers,
             action=action,
+            read_timeout=read_timeout,
         )
 
     async def _command(
@@ -489,6 +521,17 @@ class ZaloPersonalAdapter(ChannelAdapter):
         if not isinstance(data, dict):
             raise ChannelSendError("Zalo cá nhân: the sidecar gave no answer")
         return data
+
+    async def _send_command(
+        self, path: str, payload: dict[str, Any], timeout: float = HTTP_TIMEOUT
+    ) -> dict[str, Any]:
+        """A command that sends something: no answer does not mean that nothing went out."""
+        try:
+            return await self._command(path, payload, timeout)
+        except ChannelSendError as exc:
+            if exc.details.get("unsent"):
+                raise
+            raise ChannelSendError(NOT_KNOWN, unknown=True) from None
 
     # -- several accounts (M12a) --------------------------------------------------------------
 
@@ -873,7 +916,7 @@ class ZaloPersonalAdapter(ChannelAdapter):
         }
         if owner:
             payload["purpose"] = "owner"
-        result = await self._command("/accounts/send_file", payload, timeout=TRANSFER_TIMEOUT)
+        result = await self._send_command("/accounts/send_file", payload, TRANSFER_TIMEOUT)
         if result.get("status") != "sent":
             raise ChannelSendError("Zalo cá nhân: the sidecar did not send the file")
 
@@ -958,12 +1001,17 @@ class ZaloPersonalAdapter(ChannelAdapter):
         bot: bool = False,
         owner: bool = False,
         mention: tuple[str, str] | None = None,
+        ref: str = "",
+        patience: float = SEND_PATIENCE_S,
     ) -> str | None:
         """Send a text; returns Zalo's id of the sent message when known. ``bot``: a chatbot's
         reply (only to a chat that wrote in the last 24 hours; not counted against the tools'
         hourly cap, v0.0.3 Đợt 3 Q4). ``owner``: the owner's own reply from the Hộp thư (to a
         friend or a chat the account has talked with; not counted either). ``mention``:
-        ``(uid, name)`` tagged at the start of a group message (3B, ma_nguon-mau 0.65.7)."""
+        ``(uid, name)`` tagged at the start of a group message (3B, ma_nguon-mau 0.65.7).
+        ``ref``: the name of this message; the sidecar never sends the same name twice.
+        ``patience``: how long to wait for its turn in the sidecar's queue. An error with
+        ``unknown=True`` means: nobody can say whether the message went out."""
         payload: dict[str, Any] = {
             "id": self._account_id(account_id),
             "thread_id": self._thread(thread_id),
@@ -982,13 +1030,44 @@ class ZaloPersonalAdapter(ChannelAdapter):
             name = _text(mention[1], 80)
             if name:
                 payload["mention"] = {"uid": str(mention[0]), "name": name}
-        result = await self._command("/accounts/send", payload)
+        ref = ref or secrets.token_hex(16)
+        payload |= {"ref": ref, "wait_ms": SEND_ASK_MS}
+        result = await self._send_command("/accounts/send", payload)
+        result = await self._its_turn(payload["id"], ref, result, patience)
         if result.get("status") != "sent":
             raise ChannelSendError("Zalo cá nhân: the sidecar did not send the message")
         return _opt_id(result.get("msg_id"))
 
+    async def _its_turn(
+        self, account_id: str, ref: str, result: dict[str, Any], patience: float
+    ) -> dict[str, Any]:
+        """Ask on while the message waits in the sidecar's queue. A sidecar before v0.1.34 never
+        answers "queued", so it is never asked."""
+        until = time.monotonic() + patience
+        misses = 0
+        ask = {"id": account_id, "ref": ref, "wait_ms": SEND_ASK_MS}
+        while result.get("status") == "queued" and time.monotonic() < until:
+            try:
+                result = await self._command("/accounts/sent", ask)
+                misses = 0
+            except EveError:  # the sidecar may be starting again
+                misses += 1
+                if misses >= SEND_ASK_MISSES:
+                    break
+                await asyncio.sleep(SEND_ASK_AGAIN_S)
+        if result.get("status") in ("queued", "unknown"):
+            raise ChannelSendError(NOT_KNOWN, unknown=True)
+        if result.get("status") == "failed":
+            reason = str(result.get("error") or "")
+            if not _REASON.match(reason):
+                reason = "sidecar_error"
+            raise ZaloAccountError(reason, 409, unsent=reason == "not_logged_in")
+        return result
+
     async def send(self, chat_id: str, text: str) -> None:
-        result = await self._call("/send", {"thread_id": chat_id, "text": text}, "send")
+        result = await self._call(
+            "/send", {"thread_id": chat_id, "text": text}, "send", REPLY_TIMEOUT
+        )
         if result.get("status") != "sent":
             raise ChannelSendError("Zalo cá nhân: the sidecar did not send the message")
 

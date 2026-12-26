@@ -248,6 +248,45 @@ def test_a_restart_keeps_what_the_owner_sent_meanwhile(state: AppState, platform
     assert [b["drop_pending_updates"] for b in platform.bodies("deleteWebhook")[2:]] == [True] * 2
 
 
+def test_a_stop_between_two_orders_keeps_the_second(state: AppState, platform: Platform) -> None:
+    """RQA4-01: the place moves past a message only when work on it begins."""
+    set_secrets(state, "telegram", bot_token="123:abc")
+    state.channels.set_enabled("telegram", True, actor="t")
+    orders = [tg_message(n, f"việc {n}") for n in (7, 8, 9)]
+    queue = httpx.Response(200, json={"ok": True, "result": orders})
+    platform.updates.append(queue)
+    done: list[str] = []
+
+    async def work(channel_id: str, message: Any) -> None:
+        done.append(message.text)
+        if message.text == "việc 8" and done.count("việc 8") == 1:
+            await asyncio.sleep(60)  # Eve is stopped while she works on this one
+
+    state.channels._handle = work  # type: ignore[method-assign]
+
+    async def stopped() -> None:
+        poll = asyncio.create_task(state.channels.poll_once("telegram", PollState()))
+        while len(done) < 2:
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+        assert len(platform.bodies("getUpdates")) == 1  # Telegram has not forgotten the third
+        poll.cancel()
+        state.channels.cancel_pending()
+
+    asyncio.run(stopped())
+    platform.updates.append(httpx.Response(200, json={"ok": True, "result": orders[2:]}))
+
+    async def again() -> None:
+        poll = restart(state)
+        await state.channels.poll_once("telegram", poll)
+        await settle(state)
+        await state.channels.poll_once("telegram", poll)
+
+    asyncio.run(again())
+    assert done == ["việc 7", "việc 8", "việc 9"]
+    assert [b.get("offset") for b in platform.bodies("getUpdates")] == [None, 9, 10]
+
+
 def test_a_channel_that_is_off_does_not_ask_the_database(
     state: AppState, platform: Platform
 ) -> None:

@@ -401,7 +401,10 @@ export interface InboxMessage {
   media?: InboxMedia | null;
   /** The other files of a message that carries several (an album on Messenger). */
   more?: InboxMedia[];
+  /** Why it did not go out; "sending" while it waits its turn at the channel. */
   error: string;
+  /** Whether "Gửi lại" is of use (false: the customer has a newer answer already). */
+  can_resend?: boolean;
   skip_reason: string;
   skip_label: string;
   pinned: boolean;

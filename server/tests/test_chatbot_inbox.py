@@ -546,8 +546,9 @@ def test_zalo_friend_requests_and_group_tag(
     bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
     handed: list[Incoming] = []
 
-    async def capture(item: Incoming) -> None:
+    async def capture(item: Incoming, stored: Any = None) -> None:
         handed.append(item)
+        stored.set_result(None)
 
     brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
     acc = store.account(account.id)

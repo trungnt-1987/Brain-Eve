@@ -824,6 +824,7 @@ class AppState:
         self._wire_meetings()
         self.channels.peers = self._channel_peers
         self.channels.bot_in_use = self._chatbot_on_bot
+        self.channels.wake_ups_wanted = self._chatbot_on_zalo
         # Chatbots answer with the Models of this Brain and, at "Được ghi"/"Toàn quyền", its
         # tools (within the bot's own limits, runtime.policy).
         bots = self.chatbots.runtime
@@ -1468,6 +1469,9 @@ class AppState:
         )
 
     # ------------------------------------------------------- 5H: Cải tiến có kiểm chứng
+    def _chatbot_on_zalo(self) -> bool:
+        return any(a.channel == "zalo_personal" for a in self.chatbots.store.accounts())
+
     def _wire_meetings(self) -> None:
         settings = self.settings
         self.meetings = MeetingService(

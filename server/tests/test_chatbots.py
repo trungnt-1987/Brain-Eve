@@ -867,8 +867,9 @@ def test_zalo_bridge_filters(brain: AppState) -> None:
     bridge.owner_ref = lambda: "owner1"
     handed: list[Incoming] = []
 
-    async def capture(item: Incoming) -> None:
+    async def capture(item: Incoming, stored: Any = None) -> None:
         handed.append(item)
+        stored.set_result(None)
 
     brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
     acc = store.account(account.id)
@@ -925,8 +926,9 @@ def test_zalo_backlog_is_read_page_by_page(
     monkeypatch.setattr("eve.chatbots.zalo.MAX_PAGES", 2)
     handed: list[str] = []
 
-    async def capture(item: Incoming) -> None:
+    async def capture(item: Incoming, stored: Any = None) -> None:
         handed.append(item.text)
+        stored.set_result(None)
 
     brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
 
@@ -987,8 +989,9 @@ def test_zalo_group_title_comes_with_the_message_and_is_backfilled(brain: AppSta
     bridge.owner_ref = lambda: "owner1"
     handed: list[Incoming] = []
 
-    async def capture(item: Incoming) -> None:
+    async def capture(item: Incoming, stored: Any = None) -> None:
         handed.append(item)
+        stored.set_result(None)
 
     brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
     assert asyncio.run(bridge.read_once(store.account(account.id))) == 0

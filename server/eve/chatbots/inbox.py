@@ -43,6 +43,7 @@ from eve.chatbots.models import (
 from eve.chatbots.names import NAME_MAX, clean_name, name_view, profile_out
 from eve.chatbots.store import (
     CHANNEL_NAMES,
+    SENDING,
     AccountView,
     BotView,
     ChatbotStore,
@@ -263,6 +264,8 @@ class Inbox:
         not be sent, or the bot skipped the customer's message: off, outside Giờ trực...)."""
         if not chat.waiting or not chat.bot_id or chat.mode == "human":
             return False
+        if (chat.account_id, chat.chat_id) in self.store.sending:
+            return False  # the answer is written and waits its turn at the channel
         if chat.last_at is None or (utcnow() - chat.last_at).total_seconds() > ANSWER_GRACE_S:
             return True
         newest = session.execute(
@@ -605,6 +608,8 @@ class Inbox:
                     sorted({r.sender_id for r in rows if r.direction == "in" and r.sender_id}),
                 )
             texts = {r.id: self.store._dec(r.text_enc) for r in rows}
+            failed = {r.id for r in rows if r.direction == "out" and r.error not in ("", SENDING)}
+            newest = self.store.answered_after(session, chat) if failed else None
             return [
                 {
                     "id": r.id,
@@ -621,6 +626,7 @@ class Inbox:
                     "kind": r.kind,
                     **self._shown(r, texts[r.id], channel, chat_row_id),
                     "error": r.error,
+                    "can_resend": r.id in failed and (newest is None or r.at >= newest),
                     "skip_reason": r.skip_reason,
                     "pinned": r.pinned,
                     "at": r.at,

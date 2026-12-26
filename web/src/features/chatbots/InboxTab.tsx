@@ -33,6 +33,7 @@ import { ApiError } from "../../api";
 import i18n from "../../i18n";
 
 import { PhoneHead } from "../../shell/phone/PhoneBar";
+import { confirm } from "../../ui/confirm";
 import { formatDateTime, formatTime } from "../../ui/datetime";
 import { ActionSheet, Sheet, type SheetEntry } from "../../ui/Sheet";
 import { useKept, useKeptNote } from "../../ui/useKept";
@@ -80,7 +81,7 @@ import {
   TagManager,
   TagPicker,
 } from "./TagMenus";
-import { plainError, plainMessage } from "./errors";
+import { outcomeUnknown, plainError, plainMessage, SENDING } from "./errors";
 
 // "Chỉ ghi lại" and "Bạn xử lý" have no filter button: those chats stay in "Tất cả".
 const WHO: Who[] = ["you", "ai"];
@@ -488,7 +489,15 @@ function ChatPane({
   }
 
   /** An answer of the bot that did not go out is sent again (QA4-06). */
-  async function resend(messageId: number) {
+  async function resend({ id: messageId, error }: InboxMessage) {
+    if (
+      outcomeUnknown(error) &&
+      !(await confirm({
+        body: t("chatbots.inbox.resendUnknown"),
+        confirmLabel: t("chatbots.inbox.resend"),
+      }))
+    )
+      return;
     const sent = await act(() => resendMessage(id, messageId), t("chatbots.inbox.resent"));
     // The older pages are not read again by themselves.
     if (sent)
@@ -645,18 +654,24 @@ function ChatPane({
             ) : (
               <MessageText message={m} channel={detail.channel} />
             )}
-            {m.error && (
-              <span className="cb-error">
-                {t("chatbots.inbox.failed", { error: plainMessage(m.error) })}
-              </span>
+            {m.error === SENDING ? (
+              <span className="muted">{t("chatbots.inbox.waitsTurn")}</span>
+            ) : (
+              m.error && (
+                <span className="cb-error">
+                  {outcomeUnknown(m.error)
+                    ? plainMessage(m.error)
+                    : t("chatbots.inbox.failed", { error: plainMessage(m.error) })}
+                </span>
+              )
             )}
-            {m.error && m.direction === "out" && (
+            {m.error && m.error !== SENDING && m.direction === "out" && m.can_resend !== false && (
               <span className="ib-msg-ask">
                 <button
                   type="button"
                   className="link"
                   disabled={busy}
-                  onClick={() => void resend(m.id)}
+                  onClick={() => void resend(m)}
                 >
                   {t("chatbots.inbox.resend")}
                 </button>
