@@ -19,6 +19,11 @@ const vi = {
     noMatch: 'Không có cuộc họp nào khớp.',
     purgeOn: 'Xoá hẳn ngày {{when}}',
     restore: 'Khôi phục',
+    purge: {
+      now: 'Xoá hẳn',
+      title: 'Xoá hẳn “{{name}}”?',
+      text: 'Ghi âm, lời họp, biên bản bị xoá ngay khỏi Eve, không khôi phục được. Việc đã giao trong Nhiệm vụ vẫn còn.',
+    },
     kinds: { project: 'Dự án', standup: 'Giao ban', customer: 'Khách hàng', other: 'Khác' },
     marks: { important: 'Quan trọng', decision: 'Quyết định', task: 'Việc cần làm' },
     status: {
@@ -530,6 +535,11 @@ const en: typeof vi = {
     noMatch: 'No meeting matches.',
     purgeOn: 'Deleted for good on {{when}}',
     restore: 'Restore',
+    purge: {
+      now: 'Delete for good',
+      title: 'Delete “{{name}}” for good?',
+      text: 'The recording, words and minutes are removed from Eve now and cannot be restored. Tasks already assigned stay.',
+    },
     kinds: { project: 'Project', standup: 'Stand-up', customer: 'Customer', other: 'Other' },
     marks: { important: 'Important', decision: 'Decision', task: 'To do' },
     status: {

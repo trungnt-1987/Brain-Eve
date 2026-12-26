@@ -15,8 +15,8 @@ Từ khoá: tải tệp ghi âm, m4a, mp3, wav, độ dài cuộc họp, 180 ph�
 Được. Trong Cuộc họp mới, đánh dấu ô xác nhận rồi bấm Tải tệp lên (máy tính: Tải tệp ghi âm lên). Nhận M4A, MP3, WAV, OGG, FLAC, AAC, AMR, WebM, MP4; mặc định dài tối đa 180 phút, lớn tối đa 600 MB. Kiểm lại ô Họp lúc vì ngày này vào biên bản và dùng để tính hạn của việc. Đứt giữa chừng thì mở lại cuộc họp, bấm Chọn lại tệp với đúng tệp đó, Eve chỉ gửi phần thiếu.
 
 ### Ghi âm cuộc họp được giữ bao lâu, ai đọc được?
-Từ khoá: giữ ghi âm, 30 ngày, Giữ lại, mã hoá ghi âm, bảo mật cuộc họp, sao lưu ghi âm, cuộc họp theo dự án.
-Ghi âm được mã hoá trên máy chủ, tự xoá sau 30 ngày trừ khi bấm Giữ lại, không có trong bản sao lưu. Lời họp và biên bản ở lại. Cuộc họp của dự án nào thì nằm riêng trong dự án đó. Trợ lý chưa đọc thẳng lời họp, chỉ đọc được biên bản đã lưu vào Second Brain: hội thoại trong dự án đọc được biên bản của dự án đó cùng Họp chung, hội thoại ngoài dự án đọc được tất cả.
+Từ khoá: giữ ghi âm, 30 ngày, Giữ lại, mã hoá ghi âm, bảo mật cuộc họp, sao lưu ghi âm, cuộc họp theo dự án, xoá hẳn cuộc họp, thùng rác.
+Ghi âm được mã hoá trên máy chủ, tự xoá sau 30 ngày trừ khi bấm Giữ lại, không có trong bản sao lưu. Lời họp và biên bản ở lại. Tệp tải lên mà Eve không đọc được (hỏng, không có tiếng, quá dài) bị xoá ngay. Cuộc họp đã xoá nằm trong Thùng rác 30 ngày; muốn xoá ngay thì mở Cuộc họp > Thùng rác, bấm Xoá hẳn. Cuộc họp của dự án nào thì nằm riêng trong dự án đó. Trợ lý chưa đọc thẳng lời họp, chỉ đọc được biên bản đã lưu vào Second Brain: hội thoại trong dự án đọc được biên bản của dự án đó cùng Họp chung, hội thoại ngoài dự án đọc được tất cả.
 
 ## Từ ghi âm tới việc được giao
 

@@ -341,7 +341,7 @@ def test_a_file_that_is_no_recording_is_refused_at_once(api: TestClient) -> None
     assert answer.json()["error"]["details"]["field"] == "format"
 
 
-def test_a_damaged_file_says_so_and_can_be_retried(
+def test_a_damaged_file_says_so_and_leaves_nothing_on_the_disk(
     api: TestClient, state: AppState, m4a: bytes
 ) -> None:
     cut = m4a[: m4a.index(b"moov") - 4]  # copied only in part: the index is missing
@@ -353,9 +353,39 @@ def test_a_damaged_file_says_so_and_can_be_retried(
     while not any(i.source_ref == f"meeting:{view['id']}" for i in state.jobs.inbox.items()):
         assert time.monotonic() < until, "nobody was told"
         time.sleep(0.02)
+    [said] = [i for i in state.jobs.inbox.items() if i.source_ref == f"meeting:{view['id']}"]
+    assert "vẫn còn" not in said.body
     assert api.get(f"{API}/{view['id']}/audio").status_code == 409
+    # The same bytes fail again: up to 600 MB would lie there for 30 days.
+    assert files_of(state) == []
+    assert api.post(f"{API}/{view['id']}/retry").status_code == 409
+
+
+def test_what_may_work_later_keeps_the_file(
+    api: TestClient, state: AppState, meetings: MeetingService, m4a: bytes
+) -> None:
+    class NoRoom(audio.Converter):
+        def convert(self, *_: object, **__: object) -> int:
+            raise audio.SoundError("no_memory")
+
+    worker = state.core.meetings
+    good, worker._converter = worker._converter, NoRoom()
+    try:
+        view = upload(api, m4a)
+    finally:
+        worker._converter = good
+    assert (view["status"], view["error"]) == ("failed", "no_memory")
+    assert files_of(state)
     assert api.post(f"{API}/{view['id']}/retry").status_code == 200
-    assert settled(api, view["id"])["error"] == "unreadable"
+    assert settled(api, view["id"])["status"] == "saved"
+
+
+def test_a_program_that_was_killed_says_nothing_of_the_file(monkeypatch: Any) -> None:
+    killed = ["python3", "-c", "import os; os.kill(os.getpid(), 9)"]
+    monkeypatch.setattr(audio.Converter, "_command", lambda *_: killed)
+    with pytest.raises(audio.SoundError) as failed:
+        audio.Converter().convert("mp3", [b""], 0, lambda _: None, max_seconds=5)
+    assert failed.value.code == "interrupted"
 
 
 def test_a_video_without_sound(api: TestClient, tmp_path: Path) -> None:
@@ -677,6 +707,46 @@ def test_trash_and_restore(api: TestClient, meetings: MeetingService, webm: byte
     assert meetings.sweep() == 1
     assert api.get(API, params={"deleted": True}).json()["meetings"] == []
     assert not (meetings._store.root / mid).exists()
+
+
+def test_a_meeting_of_the_trash_can_go_for_good_now(
+    api: TestClient, state: AppState, meetings: MeetingService, webm: bytes
+) -> None:
+    mid = record(api, webm)
+    settled(api, mid)
+    # Only from the trash: one call never removes a meeting that is still in the list.
+    assert api.delete(f"{API}/{mid}/trash").status_code == 404
+    assert api.get(f"{API}/{mid}").status_code == 200
+    api.delete(f"{API}/{mid}")
+    assert api.delete(f"{API}/{mid}/trash").status_code == 204
+    assert api.get(API, params={"deleted": True}).json()["meetings"] == []
+    assert api.post(f"{API}/{mid}/restore").status_code == 404
+    assert not (meetings._store.root / mid).exists()
+    assert api.delete(f"{API}/{mid}/trash").status_code == 404
+
+
+def test_deleted_for_good_while_it_is_converted(
+    api: TestClient, state: AppState, meetings: MeetingService, m4a: bytes
+) -> None:
+    gone: list[str] = []
+
+    class Meanwhile(audio.Converter):
+        def convert(self, *_: object, **__: object) -> int:
+            meetings.trash(mid, actor="trung")
+            meetings.delete_now(mid, actor="trung")
+            (meetings._store.root / mid / "audio.new").mkdir(parents=True)
+            gone.append(mid)
+            raise audio.SoundError("unreadable")
+
+    state.core.meetings._converter = Meanwhile()
+    mid = start(api, upload={"name": "hop.m4a", "size": len(m4a)})
+    put(api, mid, 1, 0, m4a)
+    finish(api, mid, (1, 1))
+    until = time.monotonic() + 10
+    while not gone or (meetings._store.root / mid).exists():
+        assert time.monotonic() < until, "something stayed behind"
+        time.sleep(0.02)
+    assert not any(i.source_ref == f"meeting:{mid}" for i in state.jobs.inbox.items())
 
 
 def test_sound_goes_after_30_days_unless_kept(

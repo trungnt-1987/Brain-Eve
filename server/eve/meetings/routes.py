@@ -638,6 +638,12 @@ def restore_meeting(meeting_id: MeetingId, state: StateDep, info: SessionDep) ->
     return MeetingOut.of(state.meetings.restore(meeting_id, actor=info.username))
 
 
+@router.delete("/{meeting_id}/trash", status_code=204)
+def delete_meeting_for_good(meeting_id: MeetingId, state: StateDep, info: SessionDep) -> None:
+    """Delete a meeting of the trash for good now, its sound included."""
+    state.meetings.delete_now(meeting_id, actor=info.username)
+
+
 @router.post("/{meeting_id}/takes", status_code=201)
 def start_take(meeting_id: MeetingId, state: StateDep, _: SessionDep) -> TakeOut:
     """The recorder starts, or starts again after the page was closed."""
