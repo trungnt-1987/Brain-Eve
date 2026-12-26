@@ -67,7 +67,7 @@ test('tools in Settings, MCP connections in two tabs, channels on their own scre
   // The admin screens are sections of Settings (M9.2 UI review G3).
   await goToSettings(page, 'Tools');
   await expect(page.getByRole('tab', { name: /Tools/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('switch', { name: 'Enable web_fetch' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Enable Read a web page' })).toBeVisible();
   await expectAccessibleBasics(page);
   await page.getByRole('tab', { name: /Plugins/ }).click();
   await expect(page.getByRole('button', { name: 'Rescan' })).toBeVisible();

@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../i18n';
 import { setCsrfToken } from '../api';
 import { BrainsValueProvider } from '../brains/BrainsContext';
+import type { HistoryEntry } from '../brainApi';
 import i18n from '../i18n';
+import { deletionOf } from '../notes/DeletedNote';
 import { asPhone, PhoneScreen } from '../test-phone';
 import { answerConfirm, BRAIN, jsonResponse, routedFetch } from '../test-utils';
 import { loadDisplay, resetDisplay } from '../ui/display';
@@ -416,6 +418,44 @@ describe('BrainPage', () => {
     expect(JSON.parse(String(calls('POST', '/api/brain/revert')[0]?.[1]?.body))).toEqual({ sha: 'abc1234' });
     expect(await screen.findByText('Đã khôi phục ghi chú.')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Ngưỡng cảnh báo' })).toBeInTheDocument();
+  });
+
+  it('shows the history of a note that is gone and brings it back (QA2-14)', async () => {
+    const path = 'skills/viet-email/SKILL.md';
+    const gone = () => jsonResponse(404, { error: { code: 'not_found', message: 'note not found' } });
+    const rows = [
+      { sha: 'del1234', date: '2026-12-26T08:00:00+07:00', message: 'eve: delete skills/viet-email/ (trung)' },
+      { sha: 'old1234', date: '2026-12-20T08:00:00+07:00', message: 'eve: save skills/viet-email/SKILL.md (trung)' },
+    ];
+    const old = { ...A, path, title: 'Viết email', body: 'Bản cũ của kỹ năng.' };
+    api.queue(`GET /api/brain/notes/${path}`, gone());
+    api.queue('GET /api/brain/history', jsonResponse(200, rows));
+    api.queue('GET /api/brain/history/version', jsonResponse(200, old));
+    api.queue('POST /api/brain/revert', jsonResponse(200, { commit: 'def5678' }));
+    api.queue(`GET /api/brain/notes/${path}`, jsonResponse(200, old));
+    renderPage(`/brain?note=${encodeURIComponent(path)}`);
+    const user = userEvent.setup();
+    expect(await screen.findByText(/Ghi chú này không còn/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xem lịch sử' }));
+    const box = within(screen.getByRole('dialog', { name: 'Lịch sử của ghi chú đã xoá' }));
+    // The deletion itself is no version to read; the one before it is.
+    await user.click(await box.findByRole('button', { name: /Tạo ghi chú/ }));
+    expect(await box.findByText('Bản cũ của kỹ năng.')).toBeInTheDocument();
+    await user.click(box.getByRole('button', { name: 'Quay lại danh sách' }));
+    expect(box.queryByRole('button', { name: /^Xoá/ })).not.toBeInTheDocument();
+    await user.click(box.getByRole('button', { name: 'Khôi phục bản trước khi xoá' }));
+    await waitFor(() => expect(calls('POST', '/api/brain/revert')).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST', '/api/brain/revert')[0]?.[1]?.body))).toEqual({ sha: 'del1234' });
+    expect(await screen.findByText('Đã khôi phục ghi chú.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('undoes a deletion as a whole only when it took this note or its skill', () => {
+    const entry = (target: string) => ({ sha: 'abc1234', date: '', message: `eve: delete ${target} (trung)` }) as HistoryEntry;
+    expect(deletionOf('notes/a (1).md', entry('notes/a (1).md'))).toBe('abc1234');
+    expect(deletionOf('skills/x/SKILL.md', entry('skills/x/'))).toBe('abc1234');
+    expect(deletionOf('notes/du-an/a.md', entry('notes/du-an/'))).toBeNull();
+    expect(deletionOf('notes/a.md', undefined)).toBeNull();
   });
 
   it('closes and opens the note panel and remembers it', async () => {

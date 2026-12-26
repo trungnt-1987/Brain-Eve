@@ -6,12 +6,12 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../i18n';
-import { setCsrfToken } from '../../api';
+import { ApiError, setCsrfToken } from '../../api';
 import i18n from '../../i18n';
 import { asPhone, asTurningPhone } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { ModelsAccount, ModelsCard, ModelsPageData } from './api';
-import { accountStates, expiryLine, moved } from './common';
+import { accountStates, expiryLine, modelsError, moved } from './common';
 import { bridgeHost } from './OllamaTab';
 import { ModelsPage } from './ModelsPage';
 
@@ -273,6 +273,31 @@ describe('ModelsPage', () => {
     await user.click(save);
     await waitFor(() => expect(calls('PUT /api/models/deepseek/accounts/main/key')).toHaveLength(1));
     expect(body('PUT /api/models/deepseek/accounts/main/key')).toEqual({ value: 'sk-deepseek-new-5678', expires_at: null, ack: true });
+  });
+
+  it('keeps a way back for the only key of a card once it is switched off (QA1-07)', async () => {
+    const off = { ...GROQ, connected: false, position: null, accounts: [{ ...KEY, hint: '3333', enabled: false }] };
+    const after = { ...PAGE, order: ['anthropic'], cards: [CLAUDE, ANTHROPIC, off, DEEPSEEK, OLLAMA, GATEWAY] };
+    api.queue('PATCH /api/models/groq/accounts/main', jsonResponse(200, off.accounts[0]));
+    api.queue('PATCH /api/models/groq/accounts/main', jsonResponse(200, KEY));
+    api.queue('GET /api/models/page', jsonResponse(200, PAGE));
+    api.queue('GET /api/models/page', jsonResponse(200, after));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Tuỳ chọn của Key ••••3333' }));
+    await user.click(screen.getByRole('button', { name: 'Tắt' }));
+    expect(await screen.findByText(/Groq tạm rời Thứ tự dùng; bật lại hoặc gỡ ở "Kết nối thêm nhà cung cấp"/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Kết nối thêm nhà cung cấp (4)' }));
+    await user.click(screen.getByRole('button', { name: 'Groq' }));
+    const form = screen.getByRole('group', { name: 'Kết nối Groq' });
+    expect(within(form).queryByText('Chưa kết nối')).not.toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Tuỳ chọn của Key ••••3333' }));
+    await user.click(within(form).getByRole('button', { name: 'Gỡ' }));
+    expect(within(form).getByText(/Gỡ Key ••••3333 khỏi Groq\?/)).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Bật' }));
+    await waitFor(() => expect(calls('PATCH /api/models/groq/accounts/main')).toHaveLength(2));
+    expect(body('PATCH /api/models/groq/accounts/main', 0)).toEqual({ enabled: false });
+    expect(body('PATCH /api/models/groq/accounts/main', 1)).toEqual({ enabled: true });
   });
 
   it('says why a key was refused, in words', async () => {
@@ -545,6 +570,14 @@ describe('ModelsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Kiểm tra và lưu' }));
     expect(screen.getByText(/Đường dẫn chưa đúng dạng/)).toBeInTheDocument();
     expect(calls('PUT /api/models/ollama/endpoint')).toHaveLength(0);
+  });
+
+  it('says in the UI language why an address or a key was refused (QA1-08)', () => {
+    const refused = (reason: string) => new ApiError(400, 'invalid_models_setting', 'this address is not allowed', null, { reason });
+    expect(modelsError(refused('address_blocked'), i18n.t.bind(i18n))).toMatch(/^Địa chỉ này bị chặn/);
+    expect(modelsError(refused('key_chars'), i18n.t.bind(i18n))).toMatch(/^Key có dấu cách/);
+    // A reason this version has no words for keeps the server's own.
+    expect(modelsError(refused('new_one'), i18n.t.bind(i18n))).toBe('Không lưu được: this address is not allowed');
   });
 
   it('fills in the Ollama address it found, so the owner only presses the button', async () => {

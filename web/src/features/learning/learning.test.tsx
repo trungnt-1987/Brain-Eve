@@ -286,6 +286,13 @@ describe('memory helpers', () => {
 });
 
 describe('Tự học page', () => {
+  it('shows a memory on its card without Markdown marks (QA2-22)', async () => {
+    setup([memory({ body: '## Ghi nhớ\nDạng **bảng**. **Vì sao:** xem [mẫu](notes/mau.md), lệnh `ls 2*3*4`.' })], []);
+    page();
+    const text = await screen.findByText(/Vì sao:/);
+    expect(text.textContent).toBe('Ghi nhớ\nDạng bảng. Vì sao: xem mẫu, lệnh ls 2*3*4.');
+  });
+
   it('opens "Chờ duyệt" while a proposal waits, and approves only after a passed test (H1, H4, H5)', async () => {
     setup([memory()], [proposal()]);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });

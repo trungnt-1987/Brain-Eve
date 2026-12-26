@@ -12,15 +12,17 @@ import { useTranslation } from 'react-i18next';
 
 import { FieldError, focusFirstInvalid, invalidProps, isWebAddress, RequiredMark } from '../../ui/FieldError';
 import { useKept, useKeptNote } from '../../ui/useKept';
-import { addAccount, type ModelsCard, setEndpoint } from './api';
-import { type CardActions, KeyForm } from './CardPanel';
+import { addAccount, type ModelsCard, orderAccounts, setEndpoint } from './api';
+import { AccountRow, type CardActions, KeyForm } from './CardPanel';
 import { ChatGPTSignIn } from './ChatGPTSignIn';
 import { ClaudeConnect } from './ClaudeConnect';
+import { accountStates, moved } from './common';
 import { ProviderLogo } from './ProviderLogo';
 
 interface Props {
   cards: ModelsCard[];
   run: CardActions['run'];
+  setPage: CardActions['setPage'];
   busy: boolean;
   /** Open from the start (nothing is connected yet). */
   startOpen?: boolean;
@@ -58,7 +60,7 @@ function tileRank(id: string): number {
   return at === -1 ? TILE_ORDER.length : at;
 }
 
-export function ConnectPanel({ cards: given, run, busy, startOpen = false }: Props) {
+export function ConnectPanel({ cards: given, run, setPage, busy, startOpen = false }: Props) {
   const { t } = useTranslation();
   const cards = [...given].sort((a, b) => tileRank(a.id) - tileRank(b.id));
   const [open, setOpen] = useKept('models.connect.open', startOpen);
@@ -105,10 +107,11 @@ export function ConnectPanel({ cards: given, run, busy, startOpen = false }: Pro
                   </h4>
                   <p className="muted small md-connect-status">
                     <Circle aria-hidden="true" />
-                    {t('models.connect.status')}
+                    {card.accounts.length > 0 ? t('models.connect.off') : t('models.connect.status')}
                   </p>
                 </div>
               </div>
+              {card.accounts.length > 0 && <SavedAccounts card={card} run={run} setPage={setPage} busy={busy} />}
               <ConnectForm key={card.id} card={card} run={run} busy={busy} onDone={() => setChosen(null)} />
               <p className="muted small md-connect-order">{t('models.connect.order')}</p>
             </div>
@@ -116,6 +119,36 @@ export function ConnectPanel({ cards: given, run, busy, startOpen = false }: Pro
         </div>
       )}
     </section>
+  );
+}
+
+/** The keys or accounts saved on a card that is out of the order of use, all switched off (QA1-07):
+ * switch one on again or remove it here. */
+function SavedAccounts({ card, run, setPage, busy }: CardActions & { card: ModelsCard; busy: boolean }) {
+  const { t } = useTranslation();
+  const states = accountStates(card);
+  const ids = card.accounts.map((a) => a.id);
+  return (
+    <div className="md-accounts">
+      <p className="md-sub">{card.kind === 'plan' ? t('models.account.accounts') : t('models.account.keys')}</p>
+      <p className="muted small">{t('models.connect.offHelp')}</p>
+      <ul>
+        {card.accounts.map((account, index) => (
+          <AccountRow
+            key={account.id}
+            card={card}
+            account={account}
+            state={states[account.id] ?? 'off'}
+            first={index === 0}
+            last={index === ids.length - 1}
+            busy={busy}
+            onMove={(step) => void run(async () => setPage(await orderAccounts(card.id, moved(ids, account.id, step))))}
+            run={run}
+            setPage={setPage}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }
 

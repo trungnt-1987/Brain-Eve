@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import i18n from '../i18n';
 import { App } from '../App';
-import { request } from '../api';
+import { request, setBrain } from '../api';
 import { jsonResponse } from '../test-utils';
 import { isGatewayDown, isReachable, reportFailure, reportResponse, resetConnection } from './connection';
 import { resetInstall } from './install';
@@ -262,5 +262,27 @@ describe('install', () => {
     render(<InstallButton compact onIos={() => undefined} />);
     expect(screen.queryByRole('heading')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('a Brain that is gone (QA1-14)', () => {
+  afterEach(() => setBrain(null));
+
+  it('says so in the UI language with a button to the default Brain', async () => {
+    const gone = () => jsonResponse(404, { error: { code: 'brain_not_found', message: 'Brain not found' } });
+    fetchMock.mockImplementation(() => Promise.resolve(gone()));
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    render(<PwaBands />);
+    setBrain('abcd1234');
+    // Another Brain looked for on the Brains screen says nothing about this one.
+    await act(async () => void (await request('GET', '/api/brains/zzzz9999').catch(() => undefined)));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await act(async () => {
+      await expect(request('GET', '/api/kanban')).rejects.toThrow('Bộ não này không còn mở (đã xoá).');
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Bộ não này không còn mở (đã xoá).');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Mở bộ não mặc định' }));
+    expect(assign).toHaveBeenCalledWith('/');
   });
 });

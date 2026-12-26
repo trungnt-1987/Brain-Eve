@@ -334,7 +334,7 @@ interface RowProps extends CardActions {
   onMove: (step: -1 | 1) => void;
 }
 
-function AccountRow({ card, account, state, first, last, busy, onMove, run }: RowProps) {
+export function AccountRow({ card, account, state, first, last, busy, onMove, run }: RowProps) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
   // v0.1.22: a press outside the "..." button and its action row, or Esc, closes it.
@@ -350,12 +350,20 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
   const claude = plan && !card.oauth;
   const name = accountName(account, t, plan);
   const expiry = expiryLine(account, t);
+  // The only one the card can use: switched off, the card leaves the order of use (QA1-07).
+  const alone = !card.accounts.some((a) => a.id !== account.id && a.enabled && (a.has_key || a.session));
   const stateText =
     state === 'resting' ? restLine(account, t) : t(`models.account.${state}`);
 
   function pickMode(next: typeof mode) {
     setMenu(false);
     setMode(next);
+  }
+
+  function toggle() {
+    setMenu(false);
+    const done = account.enabled && alone ? t('models.account.offLast', { name, card: card.label }) : t('models.saved');
+    void run(() => patchAccount(card.id, account.id, { enabled: !account.enabled }), done);
   }
 
   async function rename(event: FormEvent) {
@@ -381,6 +389,11 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
           </span>
         )}
         <span className="spacer" />
+        {!card.connected && !account.enabled && (
+          <button type="button" className="secondary" disabled={busy} onClick={toggle}>
+            {t('models.account.enable')}
+          </button>
+        )}
         {card.multi && card.accounts.length > 1 && (
           <>
             <button type="button" className="md-icon" aria-label={t('models.account.up', { name })} disabled={busy || first} onClick={() => onMove(-1)}>
@@ -408,14 +421,7 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
       )}
       {menu && (
         <div ref={menuPanel} className="md-menu" role="group" aria-label={t('models.account.menu', { name })}>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => {
-              setMenu(false);
-              void run(() => patchAccount(card.id, account.id, { enabled: !account.enabled }), t('models.saved'));
-            }}
-          >
+          <button type="button" className="secondary" onClick={toggle}>
             {account.enabled ? t('models.account.disable') : t('models.account.enable')}
           </button>
           <button type="button" className="secondary" onClick={() => pickMode('rename')}>
@@ -488,7 +494,7 @@ function AccountRow({ card, account, state, first, last, busy, onMove, run }: Ro
         <div className="md-confirm" role="group">
           <span>
             {t(
-              card.accounts.length > 1 ? 'models.account.removeAsk' : plan ? 'models.account.removeLastPlan' : 'models.account.removeLastAsk',
+              card.accounts.length > 1 || !card.connected ? 'models.account.removeAsk' : plan ? 'models.account.removeLastPlan' : 'models.account.removeLastAsk',
               { name, card: card.label },
             )}
           </span>

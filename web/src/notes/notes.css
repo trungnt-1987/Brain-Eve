@@ -294,6 +294,11 @@ button.sb-list-open:hover span { text-decoration: underline; }
 .sb-suggest li:hover { background: var(--brand-soft); }
 .sb-datepick { position: absolute; z-index: 5; padding: var(--sp-1) var(--sp-1h); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }
 
+/* ---- the history of a deleted note ---- */
+.sb-gone { width: min(640px, 100%); }
+.sb-gone-body { display: grid; gap: var(--sp-2h); padding-top: var(--sp-3); }
+.sb-gone-body > .sb-meta { overflow-wrap: anywhere; }
+
 /* ---- new note dialog ---- */
 .sb-modal-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--sp-4); }
 .sb-modal-scrim { position: absolute; inset: 0; background: var(--scrim); }

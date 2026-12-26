@@ -357,15 +357,18 @@ class StoreService:
                 raise NotFoundError("this pack is not installed", id=item_id)
             removed: list[str] = []
             kept: list[dict[str, str]] = []
+            commits: list[str | None] = []
             for slug in rec["agents"]:
                 try:
-                    self.agents.delete(slug, actor=actor)
+                    commits.append(self.agents.delete(slug, actor=actor))
                     removed.append(slug)
                 except ConflictError:
                     kept.append({"slug": slug, "why": "in_use"})
             for slug in rec["skills"]:
-                self.skills.delete(slug, actor=actor)
+                commits.append(self.skills.delete(slug, actor=actor))
                 if self._on_skill_removed:
                     self._on_skill_removed(slug)
                 removed.append(slug)
-        return {"id": item_id, "removed": removed, "kept": kept}
+        # The commits, for "Hoàn tác" (QA2-14).
+        done = [c for c in commits if c]
+        return {"id": item_id, "removed": removed, "kept": kept, "commits": done}

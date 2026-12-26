@@ -85,7 +85,7 @@ import { ActionSheet, type SheetEntry } from '../ui/Sheet';
 import { usePhone } from '../ui/usePhone';
 import { usePoll } from '../ui/usePoll';
 import '../overview/overview.css';
-import { formatLongDate, formatTime, hourOf } from '../ui/datetime';
+import { formatDateTime, formatLongDate, formatTime, hourOf, sameDay } from '../ui/datetime';
 
 /** How often the cards refresh by themselves (background requests). */
 const REFRESH_MS = 60_000;
@@ -452,6 +452,8 @@ export function OverviewPage({
   const next = data.jobs ? nextBackgroundRun(data.jobs, now) : null;
   const backgroundCount = (data.jobs ?? []).filter((j) => j.enabled && j.action === 'prompt').length;
   const time = (date: Date) => formatTime(date);
+  // A run on another day says which one: "lúc 05:00" alone reads as the next 05:00 (QA1-11).
+  const nextTime = next ? (sameDay(next.at, now) ? time(next.at) : formatDateTime(next.at)) : '';
 
   const shownParts: SheetEntry[] = [
     ...(['greeting', 'ask'] as const).map((part) => ({
@@ -857,7 +859,7 @@ export function OverviewPage({
                 to="/tasks?tab=eve"
                 title={
                   t('overview.strip.count', { count: backgroundCount }) +
-                  (next ? ` · ${t('overview.strip.next', { name: next.job.name, time: time(next.at) })}` : '')
+                  (next ? ` · ${t('overview.strip.next', { name: next.job.name, time: nextTime })}` : '')
                 }
               >
                 <Sparkles aria-hidden="true" />
@@ -869,7 +871,7 @@ export function OverviewPage({
                       ·{' '}
                       {t('overview.strip.next', {
                         name: next.job.name,
-                        time: time(next.at),
+                        time: nextTime,
                       })}
                     </>
                   )}

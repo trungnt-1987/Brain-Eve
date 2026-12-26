@@ -1707,6 +1707,7 @@
       "purged": "Đã xoá vĩnh viễn \"{{name}}\".",
       "full": "Đã đủ {{max}} bộ não nên chưa khôi phục được. Xoá hoặc tăng EVE_MAX_BRAINS trước."
     },
+    "gone": { "text": "Bộ não này không còn mở (đã xoá).", "open": "Mở bộ não mặc định" },
     "error": {
       "conflict": "Đã có bộ não trùng tên.",
       "brain_limit": "Đã đủ {{max}} bộ não. Muốn thêm thì tăng EVE_MAX_BRAINS.",
@@ -1870,6 +1871,10 @@
       "loadFailed": "Không tải được lịch sử.",
       "versionFailed": "Không mở được bản này.",
       "restoreFailed": "Không khôi phục được bản này.",
+      "see": "Xem lịch sử",
+      "gone": "Lịch sử của ghi chú đã xoá",
+      "close": "Đóng lịch sử",
+      "restoreDeleted": "Khôi phục bản trước khi xoá",
       "kind": {
         "save": "Tạo ghi chú",
         "update": "Sửa",

@@ -72,7 +72,8 @@ function ImagesForm({ view, onView }: { view: ImagesView; onView: (view: ImagesV
   }
 
   function saveDaily() {
-    const value = Number(daily.trim());
+    // An emptied box is no number: Number('') is 0, which would switch pictures off (QA1-05).
+    const value = daily.trim() ? Number(daily) : NaN;
     if (!Number.isInteger(value) || value < 0 || value > MAX_DAILY) {
       setDailyStatus({ ok: false, text: t('images.dailyBad', { max: MAX_DAILY }) });
       return;

@@ -1707,6 +1707,7 @@
       "purged": "\"{{name}}\" deleted for good.",
       "full": "There are already {{max}} brains, so nothing can be restored. Delete one or raise EVE_MAX_BRAINS first."
     },
+    "gone": { "text": "This Brain is no longer open (deleted).", "open": "Open the default Brain" },
     "error": {
       "conflict": "Another brain already has this name.",
       "brain_limit": "{{max}} brains already. Raise EVE_MAX_BRAINS for more.",
@@ -1870,6 +1871,10 @@
       "loadFailed": "Could not load the history.",
       "versionFailed": "Could not open this version.",
       "restoreFailed": "Could not restore this version.",
+      "see": "See history",
+      "gone": "History of the deleted note",
+      "close": "Close history",
+      "restoreDeleted": "Restore what was deleted",
       "kind": {
         "save": "Created",
         "update": "Edited",

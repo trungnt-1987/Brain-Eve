@@ -86,6 +86,8 @@ export interface RemoveResult {
   id: string;
   removed: string[];
   kept: { slug: string; why: string }[];
+  /** One commit for each thing deleted, in that order. */
+  commits?: string[];
 }
 
 const item = (id: string) => `/api/store/items/${encodeURIComponent(id)}`;

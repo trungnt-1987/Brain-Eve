@@ -179,7 +179,7 @@ export function ModelsPage() {
         {line && <p className="ok-text">{line}</p>}
       </div>
     );
-    const connect = (startOpen: boolean) => <ConnectPanel cards={waiting} run={run} busy={busy} startOpen={startOpen} />;
+    const connect = (startOpen: boolean) => <ConnectPanel cards={waiting} run={run} setPage={setPage} busy={busy} startOpen={startOpen} />;
     return (
       <section className="page models-page">
         <PageNote text={t('models.help')}>{null}</PageNote>
@@ -276,7 +276,7 @@ export function ModelsPage() {
           <>
             {/* Nothing connected yet (first visit): the providers come first, already open,
                 as in ma_nguon-mau. */}
-            {ordered.length === 0 && <ConnectPanel cards={waiting} run={run} busy={busy} startOpen />}
+            {ordered.length === 0 && <ConnectPanel cards={waiting} run={run} setPage={setPage} busy={busy} startOpen />}
             <section className="md-section" aria-labelledby="md-order-title">
               <h3 id="md-order-title">{t('models.order.title')}</h3>
               <p className="muted">{t('models.order.help')}</p>
@@ -290,7 +290,7 @@ export function ModelsPage() {
               {endpointForm}
             </section>
             <BackgroundBlock page={page} connected={ordered} run={run} setPage={setPage} busy={busy} />
-            {ordered.length > 0 && <ConnectPanel cards={waiting} run={run} busy={busy} />}
+            {ordered.length > 0 && <ConnectPanel cards={waiting} run={run} setPage={setPage} busy={busy} />}
           </>
         ) : (
           ollama && <OllamaTab card={ollama} run={run} setPage={setPage} busy={busy} suggested={page.ollama_suggested ?? null} />

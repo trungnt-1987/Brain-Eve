@@ -20,6 +20,7 @@ import { useKept } from '../ui/useKept';
 import { usePhone } from '../ui/usePhone';
 import { useTurn } from '../ui/useTurn';
 import { dropDraft, loadDraft, saveDraft } from './drafts';
+import { actorOf, kindOf } from './history';
 import { type LinkChoice, NoteEditor } from './NoteEditor';
 
 export type NoteMode = 'view' | 'edit';
@@ -60,16 +61,6 @@ function tagsOf(frontmatter: Record<string, unknown>): string[] {
 /** "#Mạng LAN" -> "Mạng-LAN": tags have no spaces or leading "#" (Obsidian rules). */
 export function cleanTag(raw: string): string {
   return raw.trim().replace(/^#+/, '').replace(/\s+/g, '-').slice(0, 60);
-}
-
-/** Who made a history entry: the name the server puts in brackets at the end. */
-function actorOf(message: string): string | null {
-  return /\(([^()]+)\)\s*$/.exec(message)?.[1] ?? null;
-}
-
-function kindOf(message: string): string {
-  const verb = /^eve: (\w+)/.exec(message)?.[1] ?? '';
-  return ['save', 'update', 'edit', 'restore', 'delete'].includes(verb) ? verb : 'other';
 }
 
 export function NotePanel(props: Props) {

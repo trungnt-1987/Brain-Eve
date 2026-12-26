@@ -56,6 +56,7 @@ import {
   type Mode,
   ownerReply,
   pinMessage,
+  resendMessage,
   sendAttachment,
   setAi,
   setChatTag,
@@ -70,6 +71,7 @@ import { shortPreview } from "./preview";
 import { InfoPanel } from "./InfoPanel";
 import { forgetNote, isOvertaken, noteTime, useFailedNotes, useSettledNote } from "./noteDrafts";
 import { MessageMedia } from "./MessageMedia";
+import { MessageText, messageLine } from "./MessageText";
 import { InboxChips, MessageSheet, ModeChip, PhoneRow, useChatInAddress } from "./phone";
 import {
   MoreMenu,
@@ -485,6 +487,14 @@ function ChatPane({
     }
   }
 
+  /** An answer of the bot that did not go out is sent again (QA4-06). */
+  async function resend(messageId: number) {
+    const sent = await act(() => resendMessage(id, messageId), t("chatbots.inbox.resent"));
+    // The older pages are not read again by themselves.
+    if (sent)
+      setOlder((prev) => prev.map((m) => (m.id === messageId ? { ...m, error: "" } : m)));
+  }
+
   /** Pictures and files the owner picked or pasted: at most 10 at a time, 25 MB each. */
   function addFiles(picked: File[]) {
     const room = FILES_MAX - files.length;
@@ -633,11 +643,23 @@ function ChatPane({
                 <MessageMedia key={one.src || index} media={one} />
               ))
             ) : (
-              <span className="ib-text">{m.text || `[${m.kind}]`}</span>
+              <MessageText message={m} channel={detail.channel} />
             )}
             {m.error && (
               <span className="cb-error">
                 {t("chatbots.inbox.failed", { error: plainMessage(m.error) })}
+              </span>
+            )}
+            {m.error && m.direction === "out" && (
+              <span className="ib-msg-ask">
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  onClick={() => void resend(m.id)}
+                >
+                  {t("chatbots.inbox.resend")}
+                </button>
               </span>
             )}
             {(runEnd || m.pinned) && (
@@ -663,7 +685,7 @@ function ChatPane({
                 className="ib-msg-more"
                 aria-haspopup="dialog"
                 aria-label={t("chatbots.phone.messageMenu", {
-                  text: shortPreview(m.text || m.kind).slice(0, 60),
+                  text: shortPreview(messageLine(m, t)).slice(0, 60),
                 })}
                 onClick={() => setPicked(m)}
               />

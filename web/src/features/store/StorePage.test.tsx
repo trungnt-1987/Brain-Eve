@@ -123,7 +123,7 @@ beforeEach(async () => {
       jsonResponse(200, { path: 'agents/seo.md', text: 'Bạn là <b>chuyên gia</b> SEO.', sha256: DIGEST }),
     'GET /api/store/items/ky-nang-ma/content': () =>
       jsonResponse(200, { path: 'skills/ma/scripts/chay.py', text: 'print("xin\u200bchao")', sha256: DIGEST }),
-    'DELETE /api/store/items/da-cai': () => jsonResponse(200, { id: 'da-cai', removed: ['da-cai'], kept: [] }),
+    'DELETE /api/store/items/da-cai': () => jsonResponse(200, { id: 'da-cai', removed: ['da-cai', 'phu'], kept: [], commits: ['aaa1111', 'bbb2222'] }),
     'POST /api/brain/revert': () => jsonResponse(200, { commit: 'c2' }),
   });
   vi.stubGlobal('fetch', api.fn);
@@ -220,6 +220,30 @@ describe('StorePage', () => {
     await user.click(screen.getByRole('tab', { name: /^Văn phòng/ }));
     await i18n.changeLanguage('en');
     expect(await screen.findByText('Name van-phong')).toBeInTheDocument();
+  });
+
+  it('finds packs without accents and says when "Tất cả" holds more (QA2-15)', async () => {
+    show();
+    const user = userEvent.setup();
+    await screen.findByText('Tên seo');
+    await user.type(screen.getByRole('searchbox'), 'van phong');
+    expect(screen.getByText('Không có mục nào khớp.')).toBeInTheDocument();
+    expect(screen.getByText(/Mục Tất cả có 1 gói khớp\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xem tất cả' }));
+    expect(screen.getByText('Tên van-phong')).toBeInTheDocument();
+    expect(screen.queryByText(/gói khớp/)).toBeNull();
+  });
+
+  it('names the groups in English on the English page (QA2-22)', async () => {
+    await i18n.changeLanguage('en');
+    show();
+    const user = userEvent.setup();
+    await screen.findByText('Name seo');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'all');
+    expect(screen.getByRole('tab', { name: /^Office/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Văn phòng/)).toBeNull();
+    await user.type(screen.getByRole('searchbox'), 'office');
+    expect(screen.getByText('Name van-phong')).toBeInTheDocument();
   });
 
   it('shows 16 cards a page and moves between pages', async () => {
@@ -390,6 +414,12 @@ describe('StorePage', () => {
     await user.click(screen.getByRole('button', { name: 'Gỡ Tên da-cai' }));
     await waitFor(() => expect(calls('DELETE /api/store/items/da-cai')).toHaveLength(1));
     expect(await screen.findByText('Đã gỡ "Tên da-cai"')).toBeInTheDocument();
+    // The question promises "Hoàn tác được": the note has the button, the last commit goes first (QA2-14).
+    api.queue('POST /api/brain/revert', jsonResponse(200, { commit: 'ccc3333' }));
+    api.queue('POST /api/brain/revert', jsonResponse(200, { commit: 'ddd4444' }));
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    await waitFor(() => expect(calls('POST /api/brain/revert')).toHaveLength(2));
+    expect(calls('POST /api/brain/revert').map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ sha: 'bbb2222' }, { sha: 'aaa1111' }]);
   });
 
   it('says when it uses the copy that ships with Eve', async () => {

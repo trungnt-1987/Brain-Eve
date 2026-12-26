@@ -447,6 +447,31 @@ def test_a_deepseek_key_from_the_cli_needs_the_notice_before_a_new_key(
     asyncio.run(models.connect("deepseek", "sk-deepseek-two-9012", actor="trung"))
 
 
+@pytest.mark.parametrize(
+    ("url", "reason"),
+    [
+        ("ftp://10.0.0.1", "address_form"),
+        ("http://[abc", "address_form"),
+        ("http://user:pw@10.0.0.1", "address_login"),
+        ("http://10.0.0.1/v1?x=1", "address_query"),
+        ("http://10.0.0.1:99999", "address_port"),
+        ("http://169.254.169.254", "address_blocked"),
+    ],
+)
+def test_a_refused_address_names_its_reason(url: str, reason: str) -> None:
+    """The page words the refusal in the owner's language from this code (QA1-08)."""
+    with pytest.raises(ModelsSettingError) as refused:
+        check_endpoint(url)
+    assert refused.value.details["reason"] == reason
+
+
+def test_a_refused_key_names_its_reason(models: ModelsService) -> None:
+    for key in ("sk key 12345678", "sk-khoá-12345678"):
+        with pytest.raises(ModelsSettingError) as refused:
+            asyncio.run(models.connect("openai", key, actor="trung"))
+        assert refused.value.details["reason"] == "key_chars"
+
+
 def test_single_key_cards_and_endpoints(models: ModelsService) -> None:
     with pytest.raises(ModelsSettingError, match="address"):
         asyncio.run(models.connect("ollama", "sk-x-12345678", actor="trung"))

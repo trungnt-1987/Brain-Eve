@@ -590,6 +590,10 @@ export const setChatTag = (id: number, tagId: number, on: boolean) =>
   request<null>("POST", `${inbox}/${id}/tags`, { tag_id: tagId, on });
 export const pinMessage = (id: number, messageId: number, on: boolean) =>
   request<null>("POST", `${inbox}/${id}/pins`, { message_id: messageId, on });
+/** "Gửi lại" on an answer of the bot that did not go out: 409 with a reason when it fails again,
+ *  404 when it went out in the meantime. */
+export const resendMessage = (id: number, messageId: number) =>
+  request<null>("POST", `${inbox}/${id}/messages/${messageId}/resend`);
 export const blockChat = (id: number, on: boolean) =>
   request<{ remote: boolean }>("POST", `${inbox}/${id}/block`, { on });
 export const leaveGroup = (id: number) =>

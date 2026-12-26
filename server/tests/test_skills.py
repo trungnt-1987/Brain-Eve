@@ -153,6 +153,30 @@ def test_import_preview_only_text(tmp_path: Path) -> None:
     assert data["references"] == {"scripts/run.py": "print(1)\n"}
 
 
+def test_a_refused_import_names_its_reason() -> None:
+    """The page says it in its own language (QA2-16); a zip with a password was an HTTP 500."""
+
+    def pack(name: str, text: str) -> bytes:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr(name, text)
+        return buffer.getvalue()
+
+    # Bit 0 of the flags, in the local and the central header: the file is encrypted.
+    locked = bytearray(pack("SKILL.md", "---\nname: Khoá\n---\nB1"))
+    locked[6] |= 1
+    locked[locked.index(b"PK\x01\x02") + 8] |= 1
+    for data, reason in (
+        (b"not a zip", "not_archive"),
+        (pack("doc.md", "x"), "no_skill"),
+        (pack("SKILL.md", "x" * 2_000_001), "too_large"),
+        (bytes(locked), "locked"),
+    ):
+        with pytest.raises(InvalidSkillError) as refused:
+            read_import(data, "x.zip")
+        assert refused.value.details["reason"] == reason
+
+
 def test_chat_prompt_names_skills_and_tool_loads(state: AppState) -> None:
     state.init_vault()
     state.skills.save(

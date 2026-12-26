@@ -9,6 +9,7 @@ import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
+import { fold } from '../../notes/search';
 import { confirm } from '../../ui/confirm';
 import { PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneChips, PhoneItem, PhonePickChip, usePart } from '../../ui/phoneKit';
@@ -43,6 +44,29 @@ const SHOWN_CODE_MAX = 40;
 function inKind(item: StoreItem, tab: TabId): boolean {
   if (tab === 'all') return true;
   return tab === 'featured' ? item.featured : item.kind === tab;
+}
+
+/** The groups of the catalog are Vietnamese words; a group not listed here shows as it is. */
+const GROUPS_EN: Record<string, string> = {
+  'Bán hàng': 'Sales',
+  'Bảo mật': 'Security',
+  'Chuyên gia ngành': 'Industry experts',
+  'Gói nhiều trợ lý': 'Assistant bundles',
+  'Lập trình': 'Programming',
+  'Nghiên cứu': 'Research',
+  'Nhắn tin': 'Messaging',
+  'Quản lý': 'Management',
+  'Quảng cáo': 'Advertising',
+  'Sáng tạo': 'Creative',
+  'Trợ lý AI': 'AI assistants',
+  'Văn phòng': 'Office',
+};
+const groupName = (category: string, lang: keyof Localized) => (lang === 'en' ? (GROUPS_EN[category] ?? category) : category);
+
+/** Whether a pack's name, description or group holds the words, accents or not (QA2-15). */
+function matches(item: StoreItem, words: string): boolean {
+  const { name, description, category } = item;
+  return fold(`${name.vi} ${name.en} ${description.vi} ${description.en} ${category} ${groupName(category, 'en')}`).includes(words);
 }
 
 function message(err: unknown): string {
@@ -97,23 +121,17 @@ export function StorePage() {
   const items = useMemo(() => data?.items ?? [], [data]);
   const inTab = useMemo(() => items.filter((i) => inKind(i, tab)), [items, tab]);
   const categories = useMemo(
-    () => [...new Set(inTab.map((i) => i.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, lang)),
+    () => [...new Set(inTab.map((i) => i.category).filter(Boolean))].sort((a, b) => groupName(a, lang).localeCompare(groupName(b, lang), lang)),
     [inTab, lang],
   );
   // A group that is gone after a refresh falls back to "Tất cả" instead of leaving an empty grid.
   const activeGroup = categories.includes(category) ? category : '';
   // What the search words match in the chosen kind, over every group: the numbers on the
   // group tabs follow it, so a search made on one group shows where its results are (QA4-012).
-  const matched = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase(lang);
-    return inTab.filter(
-      (i) =>
-        !q ||
-        `${i.name.vi} ${i.name.en} ${i.description.vi} ${i.description.en} ${i.category}`
-          .toLocaleLowerCase(lang)
-          .includes(q),
-    );
-  }, [inTab, query, lang]);
+  const words = fold(query.trim());
+  const matched = useMemo(() => inTab.filter((i) => !words || matches(i, words)), [inTab, words]);
+  // The page opens on "Khuyên dùng": say so when "Tất cả" holds more of what was typed (QA2-15).
+  const inAll = useMemo(() => (words && tab !== 'all' ? items.filter((i) => matches(i, words)).length : 0), [items, tab, words]);
   const shown = useMemo(
     () =>
       matched
@@ -145,6 +163,15 @@ export function StorePage() {
     void load();
   }
 
+  /** "Hoàn tác" after "Gỡ": each assistant and skill was one commit, the last one first. */
+  async function putBack(commits: string[]) {
+    try {
+      for (const sha of [...commits].reverse()) await revertCommit(sha);
+    } finally {
+      await load();
+    }
+  }
+
   async function remove(item: StoreItem) {
     const name = item.name[lang];
     const ok = await confirm({
@@ -160,6 +187,7 @@ export function StorePage() {
       const kept = result.kept.map((k) => k.slug).join(', ');
       undo.push({
         text: kept ? t('store.removedKept', { name, kept }) : t('store.removed', { name }),
+        undo: result.commits?.length ? () => putBack(result.commits ?? []) : undefined,
       });
       setNotice(null);
       await load();
@@ -175,6 +203,7 @@ export function StorePage() {
     setCategory('');
     setPage(1);
   };
+  const more = inAll > matched.length && t('store.moreInAll', { count: inAll, kind: t('store.tab.all') });
   const dialogs = (
     <>
       {opening && <InstallDialog item={opening} lang={lang} onClose={() => setOpening(null)} onDone={done} />}
@@ -195,7 +224,7 @@ export function StorePage() {
           label={t('store.category')}
           value={activeGroup}
           onChange={setCategory}
-          chips={['', ...categories].map((c) => ({ id: c, label: c || t('store.allGroups'), count: groupCount(c) }))}
+          chips={['', ...categories].map((c) => ({ id: c, label: groupName(c, lang) || t('store.allGroups'), count: groupCount(c) }))}
           lead={
             <PhonePickChip
               label={t('store.kind')}
@@ -229,6 +258,11 @@ export function StorePage() {
         {shown.length === 0 && matched.length > 0 ? (
           <button type="button" className="ph-more top" onClick={() => setCategory('')}>
             {t('store.showAllGroups')}
+          </button>
+        ) : null}
+        {more ? (
+          <button type="button" className="ph-more top" onClick={() => pick('all')}>
+            {more}
           </button>
         ) : null}
         <PhonePacks key={`${tab} ${activeGroup}`} items={shown} lang={lang} busy={busy} onOpen={setOpening} onRemove={(item) => void remove(item)} />
@@ -294,7 +328,7 @@ export function StorePage() {
               setPage(1);
             }}
           >
-            {c || t('store.allGroups')} <span className="muted">{groupCount(c)}</span>
+            {groupName(c, lang) || t('store.allGroups')} <span className="muted">{groupCount(c)}</span>
           </button>
         ))}
       </div>
@@ -340,6 +374,15 @@ export function StorePage() {
         </p>
       )}
 
+      {more && (
+        <p className="muted" role="status">
+          {more}{' '}
+          <button type="button" className="secondary st-btn" onClick={() => pick('all')}>
+            {t('store.showAll')}
+          </button>
+        </p>
+      )}
+
       <ul className="st-grid">
         {onPage.map((item) => (
           <li key={item.id} className="st-card">
@@ -351,7 +394,7 @@ export function StorePage() {
               {item.description[lang]}
             </p>
             <p className="st-meta">
-              {item.category && <span className="sbadge plain">{item.category}</span>}
+              {item.category && <span className="sbadge plain">{groupName(item.category, lang)}</span>}
               <span className="sbadge plain">{item.license}</span>
               <span className="muted">{t(`store.count_${item.kind}`, { count: item.count })}</span>
               {item.tier === 'code' && (
@@ -440,7 +483,7 @@ function PhonePacks({
       <ul className="ph-list">
         {part.map((item) => {
           const name = item.name[lang];
-          const facts = [t(`store.count_${item.kind}`, { count: item.count }), item.category, item.tier === 'code' ? t('store.hasCode') : ''];
+          const facts = [t(`store.count_${item.kind}`, { count: item.count }), groupName(item.category, lang), item.tier === 'code' ? t('store.hasCode') : ''];
           if (!item.installed && item.online_only) facts.push(t('store.onlineOnly'));
           const menu: SheetEntry[] = [];
           if (item.update) menu.push({ icon: RefreshCw, label: t('store.update'), onSelect: () => onOpen(item) });
@@ -478,7 +521,7 @@ function PhonePacks({
 function PackSheet({ item, lang, onClose }: { item: StoreItem; lang: keyof Localized; onClose: () => void }) {
   const { t } = useTranslation();
   const facts: [string, ReactNode][] = [
-    [t('store.category'), item.category],
+    [t('store.category'), groupName(item.category, lang)],
     [t('store.phone.holds'), t(`store.count_${item.kind}`, { count: item.count })],
     [
       t('store.dialog.author'),

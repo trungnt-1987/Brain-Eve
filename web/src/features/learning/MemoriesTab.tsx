@@ -51,6 +51,15 @@ export function confidenceLevel(value: number): 'high' | 'mid' | 'low' {
   return 'low';
 }
 
+/** The words of a memory on its card, without the Markdown marks (QA2-22). */
+function excerpt(text: string): string {
+  return text
+    .replace(/^\s{0,3}(?:#{1,6}|>)\s+/gm, '')
+    .replace(/\[([^\]\n]+)\]\([^)\n]*\)/g, '$1')
+    .replace(/\*\*(\S|\S.*?\S)\*\*/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1');
+}
+
 /** Where "Học từ" goes: the chat, scrolled to the first message Eve learned it from. */
 export function sourceLink(memory: LearnedMemory): string | null {
   if (!memory.conversation_id || memory.conversation_title === null) return null;
@@ -407,7 +416,7 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
                 <PhoneItem
                   key={m.id}
                   title={m.title}
-                  sub={m.body ?? t('learn.memories.missing')}
+                  sub={m.body === null ? t('learn.memories.missing') : excerpt(m.body)}
                   wrap
                   onOpen={() => setOpenId(m.id)}
                   go
@@ -488,7 +497,7 @@ export function MemoriesTab({ memories, setMemories, undo, initial = null }: Pro
                           {m.title}
                         </button>
                       </h4>
-                      <p className="lrn-clamp">{m.body ?? t('learn.memories.missing')}</p>
+                      <p className="lrn-clamp">{m.body === null ? t('learn.memories.missing') : excerpt(m.body)}</p>
                       <p className="lrn-meta">
                         <span className={`lrn-conf lrn-conf-${level}`}>{t(`learn.memories.confidence.${level}`)}</span>
                         {m.status === 'edited' && <span>· {t('learn.memories.edited')}</span>}
