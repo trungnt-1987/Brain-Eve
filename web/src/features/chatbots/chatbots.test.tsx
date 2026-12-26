@@ -1403,6 +1403,9 @@ describe("Chatbot on a phone (v0.1.29)", () => {
     await user.type(await screen.findByRole("textbox", { name: "Nhập tin gửi khách" }), "Dạ còn ạ");
     turn(false);
     expect(await screen.findByRole("textbox", { name: "Nhập tin gửi khách" })).toHaveValue("Dạ còn ạ");
+    // The page on its side is fitted to the window at once.
+    const chat = screen.getByRole("region", { name: "Chị Lan" });
+    expect((chat.closest(".ib-page") as HTMLElement).style.getPropertyValue("--ib-h")).toMatch(/px$/);
     turn(true);
     expect(await screen.findByRole("textbox", { name: "Nhập tin gửi khách" })).toHaveValue("Dạ còn ạ");
     expect(posted.filter((p) => p.path === "reply")).toEqual([]);

@@ -1166,7 +1166,8 @@ export function InboxTab({
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
-  }, [open]);
+    // A phone turned on its side shows this page anew; an open chat hides what stands above it.
+  }, [open, phone]);
 
   // The chat keeps at least 360px beside the list.
   const room = () => {
