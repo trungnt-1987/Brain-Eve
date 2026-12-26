@@ -16,6 +16,7 @@ import { answerConfirm, jsonResponse, routedFetch, withoutBrainPrefix } from '..
 import { setConfirmHandler } from '../../ui/confirm';
 import { noteStep } from '../../ui/layers';
 import './i18n';
+import * as dates from './dates';
 import { RelatedTasks } from './RelatedTasks';
 import { TasksPage } from './TasksPage';
 import { inNote, UNDO_MS, useUndo } from './UndoToasts';
@@ -214,6 +215,19 @@ describe('Nhiệm vụ, "Của tôi"', () => {
     expect(field).toHaveAttribute('aria-invalid', 'true');
     await user.type(field, 'V');
     expect(screen.queryByText('Chưa nhập tên việc.')).not.toBeInTheDocument();
+  });
+
+  it('draws the cards of the board once, not with every key of a new task', async () => {
+    const user = setup();
+    renderAt('/tasks');
+    const card = await screen.findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' });
+    const drawn = vi.spyOn(dates, 'isOverdue');
+    await user.type(screen.getByRole('textbox', { name: 'Thêm việc…' }), 'Gọi nhà cung cấp');
+    expect(drawn).not.toHaveBeenCalled();
+    // What a card does is still what the page does now.
+    await user.click(card);
+    expect(await screen.findByRole('complementary', { name: 'Chi tiết việc' })).toBeInTheDocument();
+    drawn.mockRestore();
   });
 
   it('deletes only after 8 seconds, and "Hoàn tác" keeps the card', async () => {

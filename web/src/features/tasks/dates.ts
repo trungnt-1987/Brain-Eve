@@ -4,7 +4,7 @@
 // of Settings > Hiển thị. A due date without a time is stored as midnight UTC of its calendar
 // day, so its key is read in UTC; a due time is read in the chosen zone. The server uses the
 // same rules (eve/jobs/kanban.py), so "today" and "overdue" mean the same on both sides.
-import { currentOptions, formatTime } from '../../ui/datetime';
+import { currentOptions, formatter, formatTime } from '../../ui/datetime';
 import type { Card } from './api';
 
 export type DayKey = string;
@@ -30,7 +30,7 @@ interface WallClock {
 
 function wall(date: Date, timeZone: string): WallClock {
   const out: WallClock = { y: 0, m: 0, d: 0, h: 0, mi: 0 };
-  const fmt = new Intl.DateTimeFormat('en-US', {
+  const fmt = formatter('en-US', {
     timeZone,
     year: 'numeric',
     month: '2-digit',

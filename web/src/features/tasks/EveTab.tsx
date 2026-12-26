@@ -663,7 +663,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
             timeZone={timeZone}
             onOpenCard={openCard}
             onOpenJob={(job) => setEditing({ job })}
-            renderCard={(card) => <CardFace card={named(card)} now={now} timeZone={timeZone} onOpen={() => openCard(card.id)} />}
+            renderCard={(card) => <CardFace card={named(card)} now={now} timeZone={timeZone} onOpen={(c) => openCard(c.id)} />}
           />
         ) : (
           <>

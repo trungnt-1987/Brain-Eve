@@ -21,7 +21,7 @@ import {
   Sun,
   Trash2,
 } from 'lucide-react';
-import { type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
@@ -413,6 +413,14 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
     event.preventDefault();
   };
 
+  // The cards are drawn again only when they change, not with every key in "Thêm việc…".
+  const act = useRef({ open, keyMove });
+  useEffect(() => {
+    act.current = { open, keyMove };
+  });
+  const openCard = useCallback((card: Card) => act.current.open(card.id), []);
+  const cardKey = useCallback((card: Card, event: KeyboardEvent<HTMLButtonElement>) => act.current.keyMove(card)(event), []);
+
   function tick(card: Card, done: boolean) {
     void move(card, done ? 'done' : 'todo', 10000);
   }
@@ -459,8 +467,8 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
       now={now}
       timeZone={timeZone}
       project={!projectId && !project && card.project_id ? projects.get(card.project_id) : undefined}
-      onOpen={() => open(card.id)}
-      onKey={keyMove(card)}
+      onOpen={openCard}
+      onKey={cardKey}
     />
   );
 

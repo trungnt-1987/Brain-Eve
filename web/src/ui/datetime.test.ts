@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   type DateTimeOptions,
@@ -40,6 +40,18 @@ describe('date and time format (M9.2)', () => {
     // The day can differ between zones.
     expect(formatDate('2026-11-27T20:00:00Z', VN)).toBe('28/11/2026');
     expect(formatDate('2026-11-27T20:00:00Z', { ...VN, timeZone: 'UTC' })).toBe('27/11/2026');
+  });
+
+  it('keeps its formatters instead of making one for each time', () => {
+    formatDateTime(AT, VN);
+    const made = vi.spyOn(Intl, 'DateTimeFormat');
+    for (let day = 1; day < 20; day += 1) expect(formatDateTime(`2026-11-${String(day).padStart(2, '0')}T08:05:00Z`, VN)).toMatch(/ 15:05$/);
+    expect(made).not.toHaveBeenCalled();
+    usableZone('Asia/Ho_Chi_Minh');
+    made.mockClear();
+    usableZone('Asia/Ho_Chi_Minh');
+    expect(made).not.toHaveBeenCalled();
+    made.mockRestore();
   });
 
   it('names the weekday in the UI language', () => {
