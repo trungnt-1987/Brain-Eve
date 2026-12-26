@@ -178,7 +178,13 @@ class Converter:
             raise RuntimeError("the program has no pipes")
         feeder = _Feeder(stdin, pieces)
         said = _Tail(stderr)
-        late = threading.Timer(WALL_SECONDS, process.kill)
+        out_of_time = threading.Event()
+
+        def end() -> None:
+            out_of_time.set()
+            process.kill()
+
+        late = threading.Timer(WALL_SECONDS, end)
         late.daemon = True
         for thread in (feeder, said, late):
             thread.start()
@@ -208,9 +214,10 @@ class Converter:
             raise feeder.error
         if b"matches no streams" in said.text:
             raise SoundError("no_audio")
-        if (
-            code < 0 and not lenient
-        ):  # killed (no memory, an hour is over): says nothing of the file
+        # Killed (no memory, an hour is over): says nothing of the file. On Windows a program
+        # that Eve ends leaves with code 1, like one that could not read the file.
+        killed = hostos.ended_by_limit(code) or (out_of_time.is_set() and code != 0)
+        if killed and not lenient:
             raise SoundError("interrupted")
         if written < MIN_BYTES or (code != 0 and not lenient):
             raise SoundError("unreadable")
