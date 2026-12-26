@@ -498,7 +498,9 @@ describe('Tự học page', () => {
 
     expect(screen.getByRole('link', { name: 'Cấu hình router' })).toHaveAttribute('href', `/chat?c=${'c'.repeat(32)}`);
     expect(screen.getByText('Cuộc trò chuyện đã xoá')).toBeInTheDocument();
-    expect(screen.getByText(/provider_unavailable/)).toBeInTheDocument();
+    // The reason in words, never the bare code (QA2-16).
+    expect(screen.getByText(/Model chưa được cấu hình/)).toBeInTheDocument();
+    expect(screen.queryByText(/provider_unavailable/)).not.toBeInTheDocument();
     expect(screen.getByText(/nhớ 2 điều/)).toBeInTheDocument();
   });
 

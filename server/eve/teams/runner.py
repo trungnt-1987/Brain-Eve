@@ -548,8 +548,10 @@ class TeamRunner:
             )
 
     def _forget(self, key: str) -> Callable[[asyncio.Task[None]], None]:
-        def done(_: asyncio.Task[None]) -> None:
+        def done(task: asyncio.Task[None]) -> None:
             self._tasks.pop(key, None)
+            if not task.cancelled() and (exc := task.exception()) is not None:
+                logger.error("team task %s failed", key, exc_info=exc)
 
         return done
 
@@ -1894,7 +1896,7 @@ class TeamRunner:
         actor = f"agent:{agent.slug}"
         try:
             if name == "open_job" and level < 2:
-                name = "propose_job"  # "Hỏi tôi trước": the owner clicks to open it.
+                name = "propose_job"  # Level 1: the owner clicks to open it.
             if name == "propose_job":
                 title = _s(op.get("title"), 120)
                 brief = _s(op.get("brief"), 4000)
@@ -2180,10 +2182,11 @@ class TeamRunner:
                 parts.append(part)
             return "\n\n".join(parts)
 
-    def _consume(self, job_id: int) -> list[tuple[int, int | None, list[dict[str, Any]]]]:
-        """Approved held calls of the job, marked consumed before they are handed out: they
-        run once, never again after a restart. A card in the shared queue is taken there
-        first (exactly that call, once); one taken back or expired there never runs."""
+    def _consume(self, job_id: int) -> tuple[int, int | None, list[dict[str, Any]]] | None:
+        """The next approved held call of the job, marked consumed before it is handed out: it
+        runs once, never again after a restart. One at a time, so an error on a card never
+        loses the call of the card before it (DEV5-10). A card in the shared queue is taken
+        there first (exactly that call, once); one taken back or expired there never runs."""
         with self._db.session() as session:
             rows = session.execute(
                 select(TeamApproval.id, TeamApproval.queue_id, TeamApproval.held_ops).where(
@@ -2192,7 +2195,6 @@ class TeamRunner:
                     TeamApproval.kind == "action",
                 )
             ).all()
-        out = []
         for approval_id, queue_id, held in rows:
             ops = list(held or [])
             if queue_id is not None:
@@ -2215,8 +2217,8 @@ class TeamRunner:
                     select(TeamApproval.step_id).where(TeamApproval.id == approval_id)
                 )
             if done:
-                out.append((int(approval_id), step_id, ops))
-        return out
+                return int(approval_id), step_id, ops
+        return None
 
     def _lost_approval(self, approval_id: int) -> None:
         """The shared item is no longer approved (taken back, expired): the call is not run
@@ -2249,7 +2251,8 @@ class TeamRunner:
         hub = self.hub
         untrusted = await asyncio.to_thread(self._job_untrusted, job_id)
         scope = await asyncio.to_thread(self._job_scope, job_id)
-        for approval_id, step_id, ops in await asyncio.to_thread(self._consume, job_id):
+        while (held := await asyncio.to_thread(self._consume, job_id)) is not None:
+            approval_id, step_id, ops = held
             results = []
             for op in ops:
                 text = "not run: tools are not available"
@@ -2268,8 +2271,12 @@ class TeamRunner:
                             untrusted=untrusted,
                             scope_ref=scope,
                         )
-                        outcome = await hub.call(call, ctx, Mode.FULL, _approve)
-                        text = f"{outcome.status}: {_clip(outcome.text, 1500)}"
+                        try:
+                            outcome = await hub.call(call, ctx, Mode.FULL, _approve)
+                            text = f"{outcome.status}: {_clip(outcome.text, 1500)}"
+                        except Exception:  # a tool's own error is an outcome, not this
+                            logger.warning("approved team call failed", exc_info=True)
+                            text = "error: lỗi nội bộ, không rõ lời gọi đã chạy hay chưa"
                 results.append({"tool": op.get("tool"), "result": text})
             await asyncio.to_thread(self._approved_results, approval_id, step_id, results)
 
@@ -2337,6 +2344,43 @@ class TeamRunner:
         """Run a job step by step until it is done, waits or is stopped."""
         if not await asyncio.to_thread(self._claim, job_id):
             return "skipped"
+        try:
+            return await self._run_claimed(job_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Between two steps, most often the database (DEV5-10).
+            logger.warning("team job failed between steps", exc_info=True)
+        delay = 0.0
+        while True:
+            # A job left "running" is never picked up again: stop it so that the owner has
+            # "Thử lại", however long the database stays away.
+            await asyncio.sleep(delay)
+            try:
+                await asyncio.to_thread(self._stop_broken, job_id)
+                return "blocked"
+            except Exception:
+                logger.warning("team job could not be stopped", exc_info=True)
+                delay = min(60.0, delay * 2 + 1)
+
+    def _stop_broken(self, job_id: int) -> None:
+        """Stop a job whose run ended in an error of Eve itself: what was at work is an error
+        too, so that "Thử lại" runs it again."""
+        now = self._clock()
+        with self._db.session() as session:
+            session.execute(
+                update(TeamStep)
+                .where(TeamStep.job_id == job_id, TeamStep.status == "running")
+                .values(status="error")
+            )
+            session.execute(
+                update(TeamTurn)
+                .where(TeamTurn.job_id == job_id, TeamTurn.status == "running")
+                .values(status="error", error="lỗi nội bộ", finished_at=now)
+            )
+        self._block(job_id, "error", "Eve gặp lỗi nội bộ giữa hai bước. Bấm Thử lại.")
+
+    async def _run_claimed(self, job_id: int) -> str:
         while True:
             state = await asyncio.to_thread(self._job_state, job_id)
             if state is None or state["status"] != "running":
@@ -2629,6 +2673,13 @@ class TeamRunner:
                 job_id=job_id,
             )
             if row.kind == "plan":
+                # The plan was made again (after the owner's answer): the parts its earlier
+                # version gave out are void, whatever the decision was.
+                session.execute(
+                    update(TeamStep)
+                    .where(TeamStep.parent_id == row.id, TeamStep.status == "pending")
+                    .values(status="cancelled", finished_at=now)
+                )
                 seq = 10
                 for op in assigns:
                     who = self._resolve(members, op.get("agent")) or row.agent

@@ -98,6 +98,19 @@ describe('ApprovalsPage', () => {
     expect(body.idempotency_key).toMatch(/^[0-9a-f]{32}$/);
   });
 
+  it('shows a deadline, but none for a team card that stays open', async () => {
+    const team = { source: 'team', source_label: 'Team', expires_at: '2076-12-13T05:10:00Z' };
+    const items = [item(), item({ ...team, id: 'b'.repeat(32), title: 'Kế hoạch bài viết' })];
+    api.queue('GET /api/approvals?which=pending', jsonResponse(200, { items, pending: 2 }));
+    render(
+      <MemoryRouter initialEntries={['/approvals']}>
+        <ApprovalsPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/Từ Team/)).not.toHaveTextContent('Hết hạn');
+    expect(screen.getByText(/Từ Chatbot/)).toHaveTextContent('Hết hạn');
+  });
+
   it('asks for a note before requesting changes', async () => {
     render(
       <MemoryRouter initialEntries={['/approvals']}>

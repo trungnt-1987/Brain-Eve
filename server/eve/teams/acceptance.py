@@ -35,7 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import delete, func, select, update
 
@@ -72,6 +72,8 @@ REVIEW = "acceptance_review"
 FAILED = "acceptance_failed"
 BLOCKS = (CHECKING, REVIEW, FAILED)
 BRIEF_CHARS = 8000
+#: Where the words of a fix round start in a step's brief.
+FIX_MARK = "\n\n# SỬA SAU NGHIỆM THU\n"
 SYSTEM = "system"
 
 MARK = {"pass": "đạt", "fail": "chưa đạt", "unknown": "chưa rõ"}  # nosec B105 - verdict words
@@ -1146,7 +1148,8 @@ class AcceptanceService:
                     f"NGHIỆM THU CHƯA ĐẠT (vòng sửa {used}/{acc.fix_rounds}). Sửa đúng các điểm "
                     "sau trên chính sản phẩm (file), rồi trả kết quả:\n" + "\n".join(shown)
                 )
-                if self._fix(session, job, acc, brief):
+                failed = [c for c, verdict, _ in results if verdict == "fail"]
+                if self._fix(session, job, acc, brief, failed):
                     acc.rounds_used = used
                     self.teams.add_message(
                         session,
@@ -1275,11 +1278,19 @@ class AcceptanceService:
         job.result = _clip(message[1] if message else job.result or "", 20000)
         job.finished_at = job.updated_at = now
 
-    def _fix(self, session: Any, job: TeamJob, acc: TeamAcceptance, extra: str) -> bool:
-        """A fix step for the member who produced the checked result (owner table 7 E2, like
-        ma_nguon-mau): the step whose message is the result is set aside (``continued``) and
-        the same member gets the same kind of step again, with the failed lines and the result
-        it handed in. No such step: no fix round (the job stops)."""
+    def _fix(
+        self,
+        session: Any,
+        job: TeamJob,
+        acc: TeamAcceptance,
+        extra: str,
+        failed: list[dict[str, Any]],
+    ) -> bool:
+        """The steps of a fix round. The step whose message is the result is set aside
+        (``continued``) and the same member gets the same kind of step again, with the failed
+        lines and the result it handed in. A summary step has no tools, so the member who made
+        the product (``failed``: the criteria it missed) repairs it first in a step that has
+        them (QA3-10). No such step: no fix round (the job stops)."""
         msg = session.get(TeamMessage, acc.result_message_id) if acc.result_message_id else None
         step_id = (msg.meta or {}).get("step_id") if msg is not None else None
         step = session.get(TeamStep, int(step_id)) if isinstance(step_id, int) else None
@@ -1291,32 +1302,79 @@ class AcceptanceService:
             or not step.agent
         ):
             return False
-        step.status = "continued"
-        before = _clip(msg.text or "", 4000) if msg is not None else ""
-        note = f"{extra}\n\n# KẾT QUẢ ĐÃ NỘP LẦN TRƯỚC\n{before}" if before else extra
-        session.add(
-            TeamStep(
-                job_id=job.id,
-                team_id=job.team_id,
-                kind=step.kind,
-                agent=step.agent,
-                brief=_clip(f"{step.brief}\n\n{note}" if step.brief else note, BRIEF_CHARS),
-                status="pending",
-                output="",
-                seq=step.seq,
-                job_rev=job.rev,
-                depth=step.depth,
-                parent_id=step.parent_id,
-                # A summary step reads the owner's words from here (its prompt has no brief).
-                feedback=_clip(note, BRIEF_CHARS) if step.kind == "synthesize" else "",
-                used=[],
-                resumes=0,
-            )
-        )
+        before = msg.text or "" if msg is not None else ""
+        if step.kind == "synthesize":
+            made = self._maker(session, job, failed)
+            if made is not None:
+                self._again(session, job, made, extra, made.output)
+            else:  # no part was done: whoever hands in the result repairs it
+                self._add_step(session, job, step, "work", 10, _clip(extra, BRIEF_CHARS))
+        self._again(session, job, step, extra, before)
         acc.status = "fixing"
         job.status, job.blocked, job.blocked_note = "queued", "", ""
         job.updated_at = self._clock()
         return True
+
+    @staticmethod
+    def _maker(session: Any, job: TeamJob, failed: list[dict[str, Any]]) -> TeamStep | None:
+        """The part that made the product: the last one that names a failed file, else the
+        last one."""
+        parts = session.scalars(
+            select(TeamStep)
+            .where(
+                TeamStep.job_id == job.id,
+                TeamStep.job_rev == job.rev,
+                TeamStep.kind == "work",
+                TeamStep.status == "done",
+            )
+            .order_by(TeamStep.seq.desc(), TeamStep.id.desc())
+        ).all()
+        paths = [str(c["path"]) for c in failed if c.get("path")]
+        for part in parts:
+            if any(p in f"{part.brief}\n{part.output}" for p in paths):
+                return cast(TeamStep, part)
+        return parts[0] if parts else None
+
+    def _again(self, session: Any, job: TeamJob, step: TeamStep, extra: str, before: str) -> None:
+        """``step`` once more for the same member: its own brief (without the notes of an
+        earlier fix round), then what to repair and what it handed in."""
+        step.status = "continued"
+        note = f"{extra}\n\n# KẾT QUẢ ĐÃ NỘP LẦN TRƯỚC\n{_clip(before, 4000)}" if before else extra
+        own = step.brief.partition(FIX_MARK)[0]
+        room = max(0, BRIEF_CHARS - len(FIX_MARK) - len(note))
+        brief = _clip(f"{_clip(own, room) if room else ''}{FIX_MARK}{note}", BRIEF_CHARS)
+        # A summary step reads the owner's words from ``feedback`` (its prompt has no brief).
+        feedback = _clip(note, BRIEF_CHARS) if step.kind == "synthesize" else ""
+        self._add_step(session, job, step, step.kind, step.seq, brief, feedback)
+
+    @staticmethod
+    def _add_step(
+        session: Any,
+        job: TeamJob,
+        like: TeamStep,
+        kind: str,
+        seq: int,
+        brief: str,
+        feedback: str = "",
+    ) -> None:
+        session.add(
+            TeamStep(
+                job_id=job.id,
+                team_id=job.team_id,
+                kind=kind,
+                agent=like.agent,
+                brief=brief,
+                status="pending",
+                output="",
+                seq=seq,
+                job_rev=job.rev,
+                depth=like.depth,
+                parent_id=like.parent_id,
+                feedback=feedback,
+                used=[],
+                resumes=0,
+            )
+        )
 
     def void_card(self, session: Any, job_id: int) -> None:
         """The job was cancelled or its request edited: its card can no longer be decided."""
@@ -1480,7 +1538,8 @@ class AcceptanceService:
             }
             text = "Trưởng nhóm xác nhận nghiệm thu đạt." + (f" Ghi chú: {note}" if note else "")
         else:
-            if not self._fix(session, job, acc, f"TRƯỞNG NHÓM CHƯA NGHIỆM THU: {note}"):
+            back = f"TRƯỞNG NHÓM CHƯA NGHIỆM THU: {note}"
+            if not self._fix(session, job, acc, back, list(acc.criteria or [])):
                 return {"ok": False, "error": "no_member"}
             text = f"Trưởng nhóm chưa nghiệm thu: {note}"
         self._close_card(session, acc, decision)

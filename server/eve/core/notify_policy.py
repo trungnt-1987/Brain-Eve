@@ -14,7 +14,8 @@ On top of the modes:
 * a per-kind rule ("Không cần báo" mutes one kind, "Nên báo" on a filtered one makes it always
   ring); a kind is the group plus the title without numbers, ids and links (:func:`signature`);
 * the repeat rule (N10): the same kind rings ``REPEAT_N`` times in ``REPEAT_WINDOW`` and is then
-  filtered for the rest of that window; an urgent notice always rings;
+  filtered for the rest of that window; an urgent notice always rings, so does a card waiting
+  for the owner, and a webhook event is only repeated by the very same event;
 * feedback (N11): the owner's "Nên báo" / "Không cần báo" add up per group over 30 days; at
   ``GROUP_STEP`` points Eve moves the group one notch, and says so in the change list where the
   owner can undo it. Eve never hides an urgent notice by itself: only the owner can;
@@ -34,6 +35,7 @@ to the notification choices, under one lock. Nothing here sends anything: the jo
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -190,7 +192,7 @@ def group_of(kind: str, level: str = "info", source_ref: str | None = None) -> s
         return "agent" if ref == "persona" else "job"
     if ref == "incident":
         return "incident"
-    if ref in ("models", "chat"):
+    if ref in ("models", "chat") or source_ref == "settings:account":
         return "connection"
     if ref in ("update", "update-run"):
         return "update"
@@ -222,6 +224,19 @@ def signature(title: str) -> str:
     text = _NUM.sub("#", text)
     text = _PUNCT.sub(" ", text)
     return " ".join(text.split())[:100]
+
+
+def repeat_key(group: str, sig: str, source: str | None, title: str, body: str) -> str | None:
+    """What the repeat rule (N10) counts: the kind of the notice, except for a card waiting for
+    the owner (never a repeat: None) and an event another system sent, where the title says
+    little and a number in it says a lot ("Máy chủ 4 ngừng"): the event as a whole."""
+    ref = (source or "").split(":", 1)[0]
+    if ref == "approval":
+        return None
+    if ref == "webhook":
+        text = json.dumps([source, title, body])
+        return _key(group, hashlib.sha256(text.encode()).hexdigest()[:32])
+    return _key(group, sig)
 
 
 def default_mode(group: str) -> str:
@@ -338,10 +353,13 @@ class NotifyPolicy:
             "since": float(stored.get("since") or 0),
         }
 
-    def decide(self, group: str, priority: str, title: str, source: str | None = None) -> Decision:
+    def decide(
+        self, group: str, priority: str, title: str, source: str | None = None, body: str = ""
+    ) -> Decision:
         """The verdict on one notice, recorded for the repeat rule and the day's numbers.
-        ``source`` names the job behind a work result (its ``source_ref``), for the crying-wolf
-        check. Never raises: a broken filter rings."""
+        ``source`` names where it came from (its ``source_ref``), for the crying-wolf check and,
+        with ``body``, for what counts as a repeat (:func:`repeat_key`). Never raises: a broken
+        filter rings."""
         group = group if group in GROUPS else "other"
         priority = priority if priority in PRIORITIES else "important"
         sig = signature(title)
@@ -351,7 +369,8 @@ class NotifyPolicy:
                 lowered = self._claim(data, group, priority, source or sig)
                 if lowered:
                     priority = "important"
-                decision = self._decide(data, group, priority, sig, self._clock())
+                again = repeat_key(group, sig, source, title, body)
+                decision = self._decide(data, group, priority, sig, self._clock(), again)
                 if lowered:
                     decision = replace(decision, lowered=True)
                 self._count(data, self._clock(), decision.verdict)
@@ -379,7 +398,13 @@ class NotifyPolicy:
         return sum(runs) / len(runs) > CLAIM_SHARE
 
     def _decide(
-        self, data: dict[str, Any], group: str, priority: str, sig: str, now: float
+        self,
+        data: dict[str, Any],
+        group: str,
+        priority: str,
+        sig: str,
+        now: float,
+        key: str | None,
     ) -> Decision:
         mode = self._mode(data, group)
         rule = data["rules"].get(_key(group, sig)) or {}
@@ -395,7 +420,8 @@ class NotifyPolicy:
         elif RANK[priority] < THRESHOLD[mode["mode"]]:
             # Eve's own "off" still lets an urgent notice ring (THRESHOLD["off"] is urgent).
             return Decision(group, priority, sig, "quiet", "mode")
-        key = _key(group, sig)
+        if key is None:
+            return Decision(group, priority, sig, "loud", why)
         times = [t for t in data["loud"].get(key) or [] if now - float(t) < REPEAT_WINDOW]
         if priority != "urgent" and len(times) >= REPEAT_N:
             return Decision(group, priority, sig, "quiet", "repeat")

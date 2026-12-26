@@ -12,6 +12,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+from sqlalchemy.exc import OperationalError
 
 from eve.chat.models import ChatMessage, Conversation
 from eve.core.db import utcnow
@@ -93,6 +94,39 @@ def test_each_held_call_is_one_item_in_the_shared_queue(brain: AppState) -> None
     with brain.db.session() as session:
         statuses = {r.status for r in session.query(TeamApproval).all()}
     assert statuses == {"consumed"}
+
+
+def test_an_error_on_one_card_keeps_the_call_of_the_other(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV5-10: approved calls are handed out one at a time. The second card cannot be read:
+    the first still ran, the job stops, and "Thử lại" runs the second, once."""
+    calls: list[dict[str, Any]] = []
+    tid, job_id = held_job(brain, calls, *two_calls(), "Đã gửi cả hai.", "Tổng kết.")
+    for item in brain.approvals.listing("pending"):
+        asyncio.run(
+            brain.approvals.decide(
+                item.id, "approve", actor="trung", idempotency_key=f"k-{item.id[:12]}"
+            )
+        )
+    real = brain.teams.take_approved
+    asked = []
+
+    def take(*args: Any) -> bool:
+        asked.append(args)
+        if len(asked) == 2:
+            raise OperationalError("x", None, Exception("database is locked"))
+        return real(*args)
+
+    monkeypatch.setattr(brain.teams, "take_approved", take)
+    drain(brain)
+    assert len(calls) == 1
+    job = brain.teams.job(tid, job_id)
+    assert (job.status, job.blocked) == ("blocked", "error")
+    brain.teams.command(tid, job_id, "retry", actor="t")
+    drain(brain)
+    assert sorted(c["to"] for c in calls) == ["a@example.com", "b@example.com"]
+    assert brain.teams.job(tid, job_id).status == "done"
 
 
 def test_revoked_or_expired_item_never_runs(brain: AppState) -> None:

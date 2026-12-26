@@ -587,3 +587,30 @@ def test_one_broken_brain_does_not_hide_the_others(
 
 def test_unread_by_brain_needs_a_session(client: TestClient) -> None:
     assert client.get("/api/brains/unread").status_code == 401
+
+
+def test_the_cleaning_rounds_remove_uploaded_code_past_its_days(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV5-14: without anyone opening the list; one failing cleaner does not stop the rest."""
+    folder = state.audit_workspaces.root / ("a" * 12)
+    folder.mkdir(parents=True)
+    meta = {"name": "x.zip", "files": 1, "bytes": 1, "created": 1, "expires": 2}
+    (folder / "meta.json").write_text(json.dumps(meta))
+    monkeypatch.setattr("eve.jobs.module.PRUNE_FIRST_SECONDS", 0)
+
+    def broken() -> None:
+        raise OSError("disk")
+
+    state.jobs.upkeep.insert(0, broken)
+
+    async def rounds() -> None:
+        task = asyncio.create_task(state.jobs._prune_loop())
+        for _ in range(200):
+            if not folder.exists():
+                break
+            await asyncio.sleep(0.01)
+        task.cancel()
+
+    asyncio.run(rounds())
+    assert not folder.exists()

@@ -746,6 +746,14 @@ def test_the_job_list_gathers_team_goal_and_workflow_work(
                 steps=[{"agent": slug}, {"agent": other}],
             )
         )
+        gone = TeamJob(team_id="t1", title="Việc bỏ", status="cancelled")
+        session.add(gone)
+        session.flush()
+        session.add(TeamStep(job_id=gone.id, team_id="t1", kind="work", agent=slug))
+        session.add(Goal(agent=slug, title="Mục tiêu bỏ", status="cancelled"))
+        session.add(
+            WorkflowRun(id="r3", slug="c", name="Dở", status="stopped", steps=[{"agent": slug}])
+        )
         session.add(WorkflowRun(id="r2", slug="khac", name="Khác", steps=[{"agent": other}]))
     jobs = client.get(f"/api/agents/{slug}/jobs").json()["jobs"]
     assert {(j["source"], j["bucket"], j["title"]) for j in jobs} == {
@@ -753,6 +761,15 @@ def test_the_job_list_gathers_team_goal_and_workflow_work(
         ("goal", "running", "Trả lời trong 5 phút"),
         ("workflow", "done", "Chào khách (lần chạy #1)"),
         ("goal", "done", "Xong rồi"),
+        ("team", "done", "Việc bỏ"),
+        ("goal", "done", "Mục tiêu bỏ"),
+        ("workflow", "done", "Dở (lần chạy #1)"),
+    }
+    # QA3-17: a cancelled or stopped job is not shown as finished.
+    assert {j["title"]: j["outcome"] for j in jobs if j["outcome"]} == {
+        "Việc bỏ": "cancelled",
+        "Mục tiêu bỏ": "cancelled",
+        "Dở (lần chạy #1)": "stopped",
     }
     assert jobs[0]["bucket"] == "needs_you"
     assert [j["bucket"] for j in jobs] == sorted(

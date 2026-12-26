@@ -11,9 +11,10 @@ Settings ("Cài đặt Team", owner 05/12 R2-R4, V1):
 * ``approval``: what waits for the owner. ``outside`` (default) only actions outside the
   team's scope; ``plan`` also the plan of each job; ``step`` also every step; ``auto`` nothing
   ("Team tự làm, không hỏi", switching it on needs a confirmation).
-* ``level``: how far the coordinator decides alone. 1 "Hỏi tôi trước" (proposes jobs, the
-  owner clicks), 2 "Tự làm, báo tôi" (opens and orders jobs, adds members, within moderate
-  limits), 3 "Tự quản cả team" (also removes members, stops work, lifts any limit).
+* ``level``: how far the coordinator decides alone. 1 "Chỉ mở việc bạn nhờ" (opens what the
+  owner asks for in the chat, up to ``auto_jobs`` a day, else proposes and the owner clicks),
+  2 "Tự làm, báo tôi" (opens and orders jobs, adds members, within moderate limits), 3 "Tự
+  quản cả team" (also removes members, stops work, lifts any limit).
 * ``caps``: limits, none by default; each can be set on the page.
 """
 
@@ -261,6 +262,10 @@ class PostResult:
     created: bool
 
 
+#: Control characters that show as nothing (line breaks and tabs stay).
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
 def rows_of(result: Any) -> int:
     """Rows an UPDATE changed (compare-and-set checks)."""
     return int(getattr(result, "rowcount", 0) or 0)
@@ -497,6 +502,16 @@ class TeamService:
             .select_from(TeamApproval)
             .where(TeamApproval.team_id == row.id, TeamApproval.status == "pending")
         )
+        # A product waiting for "Đạt" is a card of the same tab (QA3-11).
+        reviews = session.scalar(
+            select(func.count())
+            .select_from(TeamJob)
+            .where(
+                TeamJob.team_id == row.id,
+                TeamJob.status == "blocked",
+                TeamJob.blocked == ACCEPT_REVIEW,
+            )
+        )
         last = session.scalar(select(func.max(TeamMessage.id)).where(TeamMessage.team_id == row.id))
         return TeamView(
             id=row.id,
@@ -510,7 +525,7 @@ class TeamService:
             rev=row.rev,
             members=members,
             jobs_open=int(jobs_open or 0),
-            approvals=int(approvals or 0),
+            approvals=int(approvals or 0) + int(reviews or 0),
             last_message_id=int(last or 0),
             created_at=row.created_at,
             updated_at=row.updated_at,
@@ -1191,7 +1206,7 @@ class TeamService:
                 if msg is None or msg.team_id != team_id:
                     raise NotFoundError("message not found")
                 text = text or msg.text
-            text = _clip(text, 500)
+            text = _clip(_CONTROL.sub(" ", text), 500)
             if not text:
                 raise InvalidTeamError("empty decision")
             n = session.scalar(
@@ -2142,7 +2157,11 @@ _SETTING_LABEL: dict[str, dict[Any, str]] = {
         "step": "duyệt mọi bước",
         "auto": "team tự làm, không hỏi",
     },
-    "level": {1: "Điều phối hỏi trước", 2: "Điều phối tự làm, báo lại", 3: "Điều phối tự quản"},
+    "level": {
+        1: "Điều phối chỉ mở việc được nhờ",
+        2: "Điều phối tự làm, báo lại",
+        3: "Điều phối tự quản",
+    },
 }
 
 

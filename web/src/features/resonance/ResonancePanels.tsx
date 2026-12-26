@@ -327,6 +327,10 @@ function GoalForm({ slug, onDone, onCancel }: { slug: string; onDone: () => void
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!title.trim() || criteria.length === 0 || busy.current) return;
+    if (deadline && new Date(deadline).getTime() <= Date.now()) {
+      setError(t('resonance.goals.deadlinePast'));
+      return;
+    }
     busy.current = true;
     setSending(true);
     const frame: FrameInput = {};

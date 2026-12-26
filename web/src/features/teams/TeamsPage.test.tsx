@@ -332,6 +332,17 @@ describe('TeamsPage', () => {
     );
   });
 
+  it('has words for every code of a judge decision', () => {
+    // The codes server/eve/teams/judge.py and runner.py store.
+    const codes = [
+      'no_signal', 'batch_full', 'judge_cap', 'below_threshold', 'rejudge_limit', 'model_silent', 'k_zero', 'not_selected',
+      'react_only', 'policy_error', 'bad_json', 'timeout', 'model_unavailable', 'code_only', 'wait_expired', 'depth_limit',
+      'loop', 'not_member', 'turn_blocked',
+    ];
+    for (const lng of ['vi', 'en'])
+      expect(codes.filter((code) => !i18n.exists(`teams.judge.code.${code}`, { lng, fallbackLng: [] }))).toEqual([]);
+  });
+
   it('sets eagerness and rates a judge decision', async () => {
     const decision = {
       id: 7, agent: 'thiet-ke', name: 'Thiết kế', message_id: 1, root_id: 1, kind: 'message', verdict: 'silent',

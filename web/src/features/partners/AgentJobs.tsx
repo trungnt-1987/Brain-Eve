@@ -57,7 +57,7 @@ export function AgentJobs({ jobs, failed }: { jobs: AgentJob[] | null; failed: b
           const body = (
             <>
               <span className="pt-job-chips">
-                <span className={`pt-chip-state is-${j.bucket}`}>{t(`partners.jobs.buckets.${j.bucket}`)}</span>
+                <span className={`pt-chip-state is-${j.bucket}`}>{t(j.outcome ? `partners.jobs.outcomes.${j.outcome}` : `partners.jobs.buckets.${j.bucket}`)}</span>
                 <span className="pt-chip-src">{t(`partners.jobs.sources.${j.source}`)}</span>
               </span>
               <b>{j.title}</b>

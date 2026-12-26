@@ -271,6 +271,7 @@ class CoreState:
             body,
             level=Level.WARNING if warn else Level.INFO,
             source_ref="settings:account",
+            priority="urgent" if warn else None,
         )
 
     def _token_soon(self, provider: str, account: str, ends: date) -> None:
@@ -1304,6 +1305,8 @@ class AppState:
         # The shared sandbox and the security-audit skill (2F): uploaded code stays outside
         # the vault, in the Brain's own folder, for at most 7 days.
         audit_ws = AuditWorkspaces(paths.root / "audit")
+        # Not only when the list is opened: uploaded code goes after its 7 days (DEV5-14).
+        jobs.upkeep.append(audit_ws.sweep)
         tooling.hub.register(
             SandboxTools(
                 core.sandbox,

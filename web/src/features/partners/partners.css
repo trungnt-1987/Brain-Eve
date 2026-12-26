@@ -130,6 +130,8 @@
 .pt-share { max-height: 70vh; overflow-y: auto; }
 
 /* ---- v0.1.4: the tabs of the right column ---- */
+/* No padding above the bar: what scrolls would show there (QA3-17). */
+.cx-side.pt-side { padding-top: 0; }
 .pt-sidetabs { position: sticky; top: 0; z-index: 3; display: flex; gap: var(--sp-1); padding: var(--sp-2) var(--sp-2h); border-bottom: 1px solid var(--line); background: var(--surface); }
 .pt-sidetab { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1h); min-width: 40px; height: 36px; padding: 0 var(--sp-2h); border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
 .pt-sidetab svg { width: 17px; height: 17px; flex: none; }

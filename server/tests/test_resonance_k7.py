@@ -148,6 +148,27 @@ def test_trial_verdict_favours_the_method_in_use() -> None:
     assert fr.trial_budget(16, 2, 0, 2) == (True, "")
 
 
+def test_a_deadline_that_has_passed_is_refused(brain: AppState) -> None:
+    """QA3-17: the owner's form, new or edited; an old goal whose deadline went by can still
+    be edited without touching it."""
+    slug = make_agent(brain, "Hạn", provider="fake")
+    past = datetime(2020, 1, 1, tzinfo=UTC)
+    with pytest.raises(InvalidInputError, match="already passed"):
+        brain.goals.create(slug, title="X", criteria=["ok"], deadline=past, actor="t")
+    later = datetime(2100, 1, 1, tzinfo=UTC)
+    gid = brain.goals.create(slug, title="X", criteria=["ok"], deadline=later, actor="t").id
+    old = {"horizon": {"kind": "deadline", "at": past.isoformat()}}
+    with pytest.raises(InvalidInputError, match="already passed"):
+        brain.goals.command(gid, "revise", actor="t", proposal=old)
+    assert brain.goals.get(gid).deadline == later
+    with brain.db.session() as session:
+        row = session.get(Goal, gid)
+        assert row is not None
+        row.deadline = past
+    brain.goals.command(gid, "revise", actor="t", title="Y", proposal=old)
+    assert brain.goals.get(gid).title == "Y"
+
+
 # -- checks in tiers ------------------------------------------------------------------------
 
 
