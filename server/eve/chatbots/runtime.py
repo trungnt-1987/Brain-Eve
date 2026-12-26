@@ -35,11 +35,13 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 from zoneinfo import ZoneInfo
+
+from sqlalchemy.exc import OperationalError
 
 from eve.agents.lessons import LessonStore
 from eve.agents.store import AgentStore
@@ -135,6 +137,8 @@ TAKEN_MAX = 5000
 #: answers that did not go out are kept in full for "Gửi lại".
 RESEND_WAITS_S = (15.0, 60.0, 180.0)
 UNSENT_MAX = 500
+#: A message that could not be stored is tried again after these seconds, then left out.
+STORE_RETRY_WAITS_S = (0.5, 2.0)
 #: The line a channel leaves for a message with no words of its own: "[photo] https://...".
 _MEDIA_LINE = re.compile(r"^\[(?:photo|image|gif|video|voice)\](?: https://\S+)?$")
 #: Words that point back to something sent before ("trong ảnh lúc nãy").
@@ -340,6 +344,19 @@ class Incoming:
     about: str = ""
     #: The bot may send this commenter one private message.
     may_write_privately: bool = False
+
+
+#: Starts one message a channel read; the future is settled when the message is stored.
+HandOver = Callable[[asyncio.Future[None]], Coroutine[Any, Any, None]]
+
+
+def _settle(stored: asyncio.Future[None] | None, error: Exception | None = None) -> None:
+    if stored is None or stored.done():
+        return
+    if error is None:
+        stored.set_result(None)
+    else:
+        stored.set_exception(error)
 
 
 @dataclass
@@ -560,12 +577,42 @@ class ChatbotRuntime:
         task.add_done_callback(self._tasks.discard)
         return task
 
-    async def receive(self, item: Incoming) -> None:
-        """A message from an outside person. Never raises."""
+    async def receive(self, item: Incoming, stored: asyncio.Future[None] | None = None) -> None:
+        """A message from an outside person. Never raises. ``stored`` is settled as soon as the
+        message is kept (or was kept before), long before the answer; it carries the error when
+        the message could not be kept."""
         try:
-            await self._receive(item)
-        except Exception:
+            await self._receive(item, stored)
+        except Exception as exc:
             logger.exception("chatbot turn failed", extra={"bot": item.bot_id})
+            _settle(stored, exc)
+        finally:
+            if stored is not None and not stored.done():
+                stored.cancel()
+
+    async def take_all(self, hand_over: list[HandOver]) -> None:
+        """Start the messages a channel read and come back when every one is stored, so the
+        channel may move its read position past them (RQA4-01): a message read but not stored
+        when Eve stops is read again. A message that cannot be stored is tried a few times and
+        then left out with a line in the log, so it never holds up the ones after it; when the
+        database itself takes nothing (disk full, locked), none is left out and this raises."""
+
+        async def one(give: HandOver) -> None:
+            for wait in (*STORE_RETRY_WAITS_S, None):
+                stored: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+                self.spawn(give(stored))
+                try:
+                    return await stored
+                except Exception as exc:
+                    if wait is None:
+                        if isinstance(exc, OperationalError):
+                            raise EveError("messages cannot be stored now") from exc
+                        logger.error("chatbot message left out, it cannot be stored: %s", exc)
+                        return None
+                await asyncio.sleep(wait)
+            return None
+
+        await asyncio.gather(*(one(give) for give in hand_over))
 
     @contextlib.asynccontextmanager
     async def _in_order(self, account_id: str, chat_id: str) -> AsyncIterator[None]:
@@ -606,18 +653,24 @@ class ChatbotRuntime:
         if len(self._taken) > TAKEN_MAX:
             del self._taken[next(iter(self._taken))]
 
-    async def _receive(self, item: Incoming) -> None:
+    async def _receive(self, item: Incoming, stored: asyncio.Future[None] | None = None) -> None:
         if not item.bot_id:
             async with self._in_order(item.account_id, item.chat_id):
                 if not await self._repeated(item):
-                    await self._log_only(item)
+                    await self._log_only(item, stored)
+            _settle(stored)
             return
         async with self._in_order(item.account_id, item.chat_id):
             if await self._repeated(item):
+                _settle(stored)
                 return
             try:
                 bot = await asyncio.to_thread(self.store.bot, item.bot_id)
-            except NotFoundError:
+            except NotFoundError:  # deleted while its messages were being read
+                with contextlib.suppress(NotFoundError):
+                    await asyncio.to_thread(self.store.account, item.account_id)
+                    await self._log_only(replace(item, bot_id=""), stored)
+                _settle(stored)
                 return
             chat = await asyncio.to_thread(
                 self.store.seen, bot.id, item.account_id, item.chat_id, item.chat_type, item.title
@@ -647,6 +700,7 @@ class ChatbotRuntime:
                 )
             )
             self._take(row_id)
+            _settle(stored)
             if not chat.blocked and item.chat_id not in bot.blocked:
                 await self._arrived(bot, item)
             pushed: WindowLine | None = None
@@ -718,7 +772,7 @@ class ChatbotRuntime:
                 self.store.save_profile, bot_id, item.account_id, item.sender_id, changes
             )
 
-    async def _log_only(self, item: Incoming) -> None:
+    async def _log_only(self, item: Incoming, stored: asyncio.Future[None] | None) -> None:
         """An account with no bot ("Chỉ ghi lại"): the message is kept for the Hộp thư only."""
         await asyncio.to_thread(
             self.store.seen, "", item.account_id, item.chat_id, item.chat_type, item.title
@@ -740,6 +794,7 @@ class ChatbotRuntime:
             )
         )
         self._take(row_id)
+        _settle(stored)
         await self._arrived(None, item)
         if item.text.strip() and item.chat_type == "private":
             await self._fill_profile("", item)
@@ -1159,21 +1214,28 @@ class ChatbotRuntime:
         reply_to_sender: str = "",
         kind: str = "text",
         sent: datetime | None = None,
+        stored: asyncio.Future[None] | None = None,
     ) -> None:
         """The owner wrote in a chat by hand (same Zalo nick): the bot yields there. Never
         raises (the channel runs it as a task). ``reply_to_sender``: the person the owner
         quoted (the judge's open question in a group). ``kind``: image or file when the owner
-        sent a picture or a file (v0.1.25). ``sent``: when, as the platform says."""
+        sent a picture or a file (v0.1.25). ``sent``: when, as the platform says. ``stored``: as
+        in :meth:`receive`."""
         try:
             await self._owner_wrote(
                 bot_id, account_id, chat_id, text, chat_type, msg_id, title, kind, sent
             )
+            _settle(stored)
             if self.judge is not None and bot_id and chat_type == "group":
                 await asyncio.to_thread(
                     self.judge.staff_wrote, bot_id, account_id, chat_id, text, reply_to_sender
                 )
-        except Exception:
+        except Exception as exc:
             logger.exception("owner message not recorded", extra={"bot": bot_id})
+            _settle(stored, exc)
+        finally:
+            if stored is not None and not stored.done():
+                stored.cancel()
 
     async def _owner_wrote(
         self,

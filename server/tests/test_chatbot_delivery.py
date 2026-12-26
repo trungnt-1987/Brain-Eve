@@ -6,12 +6,14 @@ an answer that did not go out."""
 from __future__ import annotations
 
 import asyncio
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
 from eve.chatbots import runtime as runtime_module
 from eve.chatbots.messenger import MessengerApi, parse
@@ -70,6 +72,102 @@ def _bot(state: AppState, answers: list[str], *failures: bool) -> tuple[str, str
     sender = Shaky(*failures)
     state.chatbots.runtime.senders["telegram"] = sender
     return bot_id, account_id, sender, script
+
+
+# -- Eve stops while it reads a backlog (RQA4-01) ---------------------------------------------
+
+
+@pytest.mark.parametrize("channel", ["zalo_personal", "telegram"])
+def test_the_place_moves_only_past_stored_messages(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch, channel: str
+) -> None:
+    store, runtime = brain.chatbots.store, brain.chatbots.runtime
+    brain.chat.registry.override("fake", lambda: Script([]))
+    account = store.add_account(channel, "Shop", external_id="z1", actor="t")
+    make_bot(brain, account_ids=[account.id], audience="all", risk_ack=True)
+    store.account_state(account.id, cursor=1, offset=1)
+    fake = FakeZalo([_entry(n, f"tin {n}", thread_id=f"u{n}") for n in range(2, 8)])
+    bridge = ZaloChatbots(store, runtime, fake)  # type: ignore[arg-type]
+    sender = FakeSender()
+    runtime.senders[channel] = sender
+
+    async def read() -> None:
+        if channel == "telegram":
+            updates = [
+                {**_update(f"tin {n}", {"id": n, "type": "private"}, message_id=n), "update_id": n}
+                for n in range(2, 8)
+            ]
+            await brain.chatbots.telegram._handle(store.account(account.id), updates)
+        else:
+            await bridge.read_once(store.account(account.id))
+
+    def kept() -> list[str]:
+        with brain.db.session() as session:
+            rows = session.query(ChatbotMessage).filter_by(direction="in").all()
+            return sorted(store._dec(r.text_enc) for r in rows)
+
+    place = 0 if channel == "telegram" else 1
+    stop, real = 3, store.add_message
+
+    def slow(*args: Any, **kw: Any) -> int:
+        nonlocal stop
+        if args[3] == "in":
+            stop -= 1
+            if stop < 0:
+                time.sleep(0.2)
+                raise EveError("stopped")
+        return real(*args, **kw)
+
+    monkeypatch.setattr(store, "add_message", slow)
+
+    async def stopped() -> None:
+        task = asyncio.create_task(read())
+        await asyncio.sleep(0.1)
+        runtime.stop()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(stopped())
+    assert store.offsets(account.id)[place] == 1  # nothing was passed over
+    assert len(kept()) == 3
+    # The next start reads them again: every message once, every customer answered once.
+    monkeypatch.setattr(store, "add_message", real)
+    runtime._taken.clear()
+
+    async def again() -> None:
+        await read()
+        await asyncio.gather(*runtime._tasks)
+
+    asyncio.run(again())
+    assert kept() == [f"tin {n}" for n in range(2, 8)]
+    assert store.offsets(account.id)[place] == (8 if channel == "telegram" else 7)
+    assert len({s[0] for s in sender.sent}) == len(sender.sent) == 6
+
+
+def test_a_message_that_cannot_be_stored_does_not_hold_the_others(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = brain.chatbots.store
+    monkeypatch.setattr(runtime_module, "STORE_RETRY_WAITS_S", (0.0, 0.0))
+    account = store.add_account("zalo_personal", "Shop", external_id="z1", actor="t")
+    store.account_state(account.id, cursor=1)
+    # Half of an emoji: it cannot be written as UTF-8.
+    fake = FakeZalo([_entry(2, "một"), _entry(3, "\ud83d"), _entry(4, "ba", from_self=True)])
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+    asyncio.run(bridge.read_once(store.account(account.id)))
+    assert [m.text for m in store.history("", account.id, "u1")] == ["một", "ba"]
+    assert store.offsets(account.id)[1] == 4
+    assert sum("left out" in r.message for r in caplog.records) == 1
+    # A database that takes nothing at all is another matter: nothing is left out.
+    fake.entries.append(_entry(5, "năm"))
+
+    def full(*args: Any, **kw: Any) -> int:
+        raise OperationalError("INSERT", {}, Exception("database or disk is full"))
+
+    monkeypatch.setattr(store, "add_message", full)
+    with pytest.raises(EveError):
+        asyncio.run(bridge.read_once(store.account(account.id)))
+    assert store.offsets(account.id)[1] == 4
 
 
 # -- the time a message was written (QA4-01) --------------------------------------------------

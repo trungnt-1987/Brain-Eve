@@ -41,7 +41,7 @@ from eve.channels.zalo_personal import ZaloAccountError, ZaloPersonalAdapter
 from eve.chatbots.look import MediaFetchError
 from eve.chatbots.media import SHAPES, Attachment
 from eve.chatbots.names import MAX_TRIES
-from eve.chatbots.runtime import ChatbotRuntime, Incoming
+from eve.chatbots.runtime import ChatbotRuntime, HandOver, Incoming
 from eve.chatbots.store import AccountView, ChatbotStore, in_hours
 from eve.core.db import utcnow
 from eve.core.errors import EveError
@@ -325,7 +325,8 @@ class ZaloChatbots:
                 delay = min(delay * 2, 300.0)
 
     async def read_once(self, account: AccountView) -> int:
-        """Read what is new after the saved cursor; returns how many messages went to the bot."""
+        """Read what is new after the saved cursor; returns how many messages went to the bot.
+        The cursor moves past a page only when all of it is stored (RQA4-01)."""
         _, cursor = await asyncio.to_thread(self.store.offsets, account.id)
         if cursor <= 0:
             await self._skip_to_end(account)
@@ -337,14 +338,16 @@ class ZaloChatbots:
             )
             entries = data.get("messages") or []
             new_cursor = data.get("cursor")
+            given: list[HandOver] = []
             for entry in entries:
                 if entry.get("from_self") and entry.get("sender_id") and not account.external_uid:
                     # The account's own Zalo id, learnt from its own message (for @mentions).
                     uid = str(entry["sender_id"])
                     await asyncio.to_thread(self.store.account_state, account.id, external_uid=uid)
                     account = replace(account, external_uid=uid)
-                if await self._entry(account, entry):
+                if await self._entry(account, entry, given):
                     handed += 1
+            await self.runtime.take_all(given)
             if isinstance(new_cursor, int) and new_cursor > cursor:
                 cursor = new_cursor
                 await asyncio.to_thread(self.store.account_state, account.id, cursor=cursor)
@@ -710,7 +713,11 @@ class ZaloChatbots:
             )
         )
 
-    async def _entry(self, account: AccountView, entry: dict[str, Any]) -> bool:
+    async def _entry(
+        self, account: AccountView, entry: dict[str, Any], given: list[HandOver]
+    ) -> bool:
+        """Sort one entry of the feed; what is to be stored is added to ``given``. True: a
+        customer's message."""
         kind = str(entry.get("kind") or "text")
         if kind == "reaction":
             self._reaction(account, entry)
@@ -731,12 +738,12 @@ class ZaloChatbots:
                 return False
             # Someone typed on this nick by hand: the owner. The bot yields in this chat. A task
             # like every message, so it is written after the customer messages before it.
-            self.runtime.spawn(
-                self.runtime.owner_wrote(
+            given.append(
+                lambda stored: self.runtime.owner_wrote(
                     account.bot_id or "", account.id, chat_id, text, chat_type,
                     msg_id=msg_id, title=str(entry.get("group_name") or "")[:200],
                     reply_to_sender=str((entry.get("reply_to") or {}).get("sender_id") or ""),
-                    kind=_KIND_NAMES.get(kind, kind), sent=_written(entry),
+                    kind=_KIND_NAMES.get(kind, kind), sent=_written(entry), stored=stored,
                 )
             )  # fmt: skip
             return False
@@ -765,5 +772,5 @@ class ZaloChatbots:
             labels=tuple(labels),
             at=_written(entry) or utcnow(),
         )
-        self.runtime.spawn(self.runtime.receive(item))
+        given.append(lambda stored: self.runtime.receive(item, stored))
         return True
