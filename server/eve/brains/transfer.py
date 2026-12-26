@@ -15,9 +15,9 @@ Import
     ``EVE_BRAIN_IMPORT_MAX_MB`` (2048 by default), and the disk must keep
     ``EVE_BRAIN_MIN_FREE_MB`` free (round 7 B5). The file always becomes a NEW Brain, built in
     a work folder and moved into place only when complete. Whatever could run by itself
-    arrives switched off (round 8 Z4): plugins, MCP servers, schedules and reminders, incoming
-    webhooks, messaging channels; the owner turns each back on, and a notice lists them with
-    a link to each (Trung's note on Z4).
+    arrives switched off (round 8 Z4): plugins, MCP servers, schedules and reminders, loops,
+    goals, assistants on Auto, the work of teams, incoming webhooks, messaging channels; the
+    owner turns each back on, and a notice lists them with a link to each (Trung's note on Z4).
 """
 
 from __future__ import annotations
@@ -52,6 +52,7 @@ from eve.core import hostos, migrate
 from eve.core.config import Settings
 from eve.core.errors import ConflictError, DiskFullError, EveError, NotFoundError
 from eve.jobs.service import RUN_ERROR_CHARS, RUN_OUTPUT_CHARS
+from eve.loops import store as loops
 from eve.security.vault import init_master_key
 
 if TYPE_CHECKING:
@@ -558,11 +559,12 @@ class TransferService:
             staging.mkdir(mode=0o700, parents=True)
             database = staging / "brain.db" if report.kind == "full" else None
             bundle.extract(plain, report, staging / "vault", database)
+            notes["disabled"] = {"loops": _loops_off(staging / "vault")}
             paths.key_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             init_master_key(paths.key_file)
             made_key = True
             if database is not None:
-                notes["disabled"] = _prepare_database(database, work)
+                notes["disabled"] |= _prepare_database(database, work)
             hostos.replace(staging, paths.root)
             name = label or report.label or Path(job.filename).stem or "Brain nhập"
             info = core.registry.create(
@@ -591,7 +593,7 @@ class TransferService:
         state: AppState | None = None
         try:
             state = manager.open_new(info)
-            disabled: dict[str, int] = dict(notes.get("disabled") or {})
+            disabled: dict[str, int] = dict(notes["disabled"])
             if notes["kind"] == "full":
                 with state.db.session() as session:
                     from eve.chat.models import Conversation
@@ -737,6 +739,45 @@ _CARD_JOBS_SQL: tuple[str, ...] = (
     "UPDATE scheduled_jobs SET enabled = 0 WHERE card_id IS NOT NULL",
 )
 
+
+def _loops_off(vault: Path) -> int:
+    """Switch off the loops among the notes of the file; returns how many were on. Windows
+    finds the folder and the notes whatever the case of their names."""
+    on = 0
+    for folder in vault.iterdir():
+        if folder.name.casefold() != loops.FOLDER or not folder.is_dir():
+            continue
+        for note in folder.iterdir():
+            if note.suffix.casefold() != ".md" or not note.is_file():
+                continue
+            text, was_on = loops.switched_off(note.read_text(encoding="utf-8", errors="replace"))
+            note.write_text(text, encoding="utf-8", newline="\n")
+            on += was_on
+    return on
+
+
+#: More that a Brain does by itself: (table, what is on, the change, key in :data:`_SCREENS`).
+#: "Toàn quyền" of a loop is confirmed again, whatever the note says (security review SEC3-01).
+_AT_WORK: tuple[tuple[str, str, str, str], ...] = (
+    ("goals", "status = 'open'", "status = 'paused'", "goals"),
+    ("agent_pulse", "auto != 0", "auto = 0, auto_confirmed_at = NULL, next_wake_at = NULL", "auto"),
+    ("team_mandates", "status = 'active'", "status = 'off'", "mandates"),
+    (
+        "team_jobs",
+        "status IN ('queued', 'running')"
+        " OR (status = 'blocked' AND blocked = 'acceptance_checking')",
+        "status = 'blocked', blocked = 'restart',"
+        " blocked_note = 'Việc đến từ tệp nhập bộ não; bấm Thử lại để chạy tiếp.'",
+        "team_jobs",
+    ),
+)
+_AT_WORK_SQL = (
+    "UPDATE loop_state SET full_ok_hash = ''",
+    "UPDATE team_steps SET status = 'pending' WHERE status = 'running'",
+    "UPDATE team_turns SET status = 'interrupted', finished_at = CURRENT_TIMESTAMP"
+    " WHERE status IN ('queued', 'running')",
+)
+
 #: What arrives switched off: (table, column, key in :data:`_SCREENS`).
 _SWITCHES: tuple[tuple[str, str, str], ...] = (
     ("plugin_states", "enabled", "plugins"),
@@ -757,6 +798,11 @@ _SCREENS: dict[str, tuple[str, str, str]] = {
         "/connections",
     ),
     "reminders": ("Nhắc hẹn và việc định kỳ", "Nhiệm vụ, thẻ Eve làm", "/tasks?tab=eve"),
+    "loops": ("Việc lặp", "Việc định kỳ", "/recurring"),
+    "auto": ("Trợ lý đang bật Auto", "Trợ lý", "/partners"),
+    "goals": ("Mục tiêu đang làm (tạm dừng)", "Trợ lý", "/partners"),
+    "mandates": ("Mục tiêu phòng ban của Team", "Team", "/teams"),
+    "team_jobs": ("Việc Team đang làm dở (bấm Thử lại)", "Team", "/teams"),
     "webhooks": ("Webhook vào (tạo lại khoá bí mật)", "Webhook", "/connections/webhooks"),
     "channels": (
         "Kênh nhắn tin (nhập token, ghép đôi lại)",
@@ -798,6 +844,11 @@ def _prepare_database(path: Path, work: Path) -> dict[str, int]:
             (on,) = con.execute(f"SELECT COUNT(*) FROM {table} WHERE {column} = 1").fetchone()  # noqa: S608  # nosec B608  # fixed names
             counts[key] = int(on)
             con.execute(f"UPDATE {table} SET {column} = 0")  # noqa: S608  # nosec B608  # fixed names
+        for table, on_now, change, key in _AT_WORK:
+            changed = con.execute(f"UPDATE {table} SET {change} WHERE {on_now}")  # noqa: S608  # nosec B608  # fixed text
+            counts[key] = changed.rowcount
+        for sql in _AT_WORK_SQL:
+            con.execute(sql)
         (tools,) = con.execute("SELECT COUNT(*) FROM tool_settings").fetchone()
         counts["tool_settings"] = int(tools)
         (people,) = con.execute("SELECT COUNT(*) FROM meeting_members").fetchone()

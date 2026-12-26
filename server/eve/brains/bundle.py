@@ -27,10 +27,14 @@ Everything in an uploaded file is untrusted (ISO 27001 A.8.7):
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
+import lzma
 import os
 import stat
+import struct
 import zipfile
+import zlib
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -62,6 +66,21 @@ MAX_FILES = 200_000
 #: A member that shrank more than this is refused (zip bomb), above 1 MiB.
 MAX_RATIO = 200
 MAX_JSON = 64 * 1024 * 1024
+#: What reading a .zip somebody else wrote may raise when its bytes are not what they say.
+_DAMAGED = (
+    zipfile.BadZipFile,
+    zlib.error,
+    lzma.LZMAError,
+    struct.error,
+    EOFError,
+    OverflowError,
+    RuntimeError,  # also NotImplementedError and RecursionError
+    ValueError,
+)
+#: What the disk says to names of a file that cannot stand beside each other.
+_BAD_NAMES = frozenset(
+    {errno.EEXIST, errno.ENOTDIR, errno.EISDIR, errno.ENAMETOOLONG, errno.EINVAL, errno.EILSEQ}
+)
 _COPY = 1 << 20
 
 
@@ -154,10 +173,11 @@ class Inspection:
     #: ``knowledge``, ``full`` (Eve files) or ``notes`` (a plain Markdown .zip).
     kind: str
     manifest: dict[str, Any]
-    #: (member name in the .zip, vault-relative path, size) of every file to unpack.
-    vault: list[tuple[str, str, int]] = field(default_factory=list)
-    #: Canonical name -> name as stored in the .zip (``./a.md`` and ``a//b.md`` happen).
-    members: dict[str, str] = field(default_factory=dict)
+    #: (member of the .zip, vault-relative path) of every file to unpack. The member itself, not
+    #: its name: a .zip may hold two of the same name.
+    vault: list[tuple[zipfile.ZipInfo, str]] = field(default_factory=list)
+    #: Canonical name -> member (``./a.md`` and ``a//b.md`` happen).
+    members: dict[str, zipfile.ZipInfo] = field(default_factory=dict)
     skipped: list[str] = field(default_factory=list)
     has_database: bool = False
     total: int = 0
@@ -203,14 +223,14 @@ def inspect(path: Path, *, sealed: bool, max_bytes: int) -> Inspection:
     """
     try:
         zf = zipfile.ZipFile(path)
-    except (zipfile.BadZipFile, OSError) as exc:
+    except (*_DAMAGED, OSError) as exc:
         raise BadBundleError("this is not a .zip file") from exc
     with zf:
         infos = zf.infolist()
         if len(infos) > MAX_FILES:
             raise BadBundleError("the file holds too many entries", max=MAX_FILES)
         files: list[tuple[str, zipfile.ZipInfo]] = []
-        members: dict[str, str] = {}
+        members: dict[str, zipfile.ZipInfo] = {}
         doubles: list[str] = []
         for info in infos:
             name = _member_name(info)
@@ -219,7 +239,7 @@ def inspect(path: Path, *, sealed: bool, max_bytes: int) -> Inspection:
             if name in members:  # the same canonical name twice: keep the first
                 doubles.append(name)
                 continue
-            members[name] = info.filename
+            members[name] = info
             if info.flag_bits & 0x1:
                 raise BadBundleError("password-protected .zip files are not supported")
             if info.file_size > _COPY and info.file_size > MAX_RATIO * max(info.compress_size, 1):
@@ -251,28 +271,33 @@ def inspect(path: Path, *, sealed: bool, max_bytes: int) -> Inspection:
                 report.skipped.append(name)
                 continue
             rel = name[len(prefix) :]
-            if not allowed(rel) or len(rel) > 400:
+            if not allowed(rel) or len(rel) > 400 or _long_name(rel):
                 report.skipped.append(name)
                 continue
-            report.vault.append((info.filename, rel, info.file_size))
+            report.vault.append((info, rel))
             report.total += info.file_size
         if report.total > max_bytes:
             raise BadBundleError("the unpacked Brain is larger than allowed", max=max_bytes)
         if kind == "full" and not report.has_database:
             raise BadBundleError("the Brain file has no database")
-        if kind == "notes" and not any(r.lower().endswith(".md") for _, r, _ in report.vault):
+        if kind == "notes" and not any(r.lower().endswith(".md") for _, r in report.vault):
             raise BadBundleError("the .zip has no Markdown note")
         return report
 
 
-def _read_json(zf: zipfile.ZipFile, name: str) -> dict[str, Any]:
-    """The JSON object stored under member ``name`` (as written in the .zip)."""
-    info = zf.getinfo(name)
+def _long_name(rel: str) -> bool:
+    """Whether a name in ``rel`` is longer than a disk takes."""
+    return any(len(part.encode("utf-8", "replace")) > 255 for part in rel.split("/"))
+
+
+def _read_json(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> dict[str, Any]:
+    """The JSON object stored in one member."""
+    name = info.filename[:200]
     if info.file_size > MAX_JSON:
         raise BadBundleError("a description file is too large", member=name)
     try:
         value = json.loads(zf.read(info))
-    except (ValueError, UnicodeDecodeError) as exc:
+    except _DAMAGED as exc:
         raise BadBundleError("a description file is damaged", member=name) from exc
     if not isinstance(value, dict):
         raise BadBundleError("a description file is damaged", member=name)
@@ -309,16 +334,32 @@ def extract(path: Path, report: Inspection, vault_dir: Path, database: Path | No
     vault_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     root = vault_dir.resolve()
     with zipfile.ZipFile(path) as zf:
-        for name, rel, size in report.vault:
+        for info, rel in report.vault:
             target = (vault_dir / rel).resolve()
             if root not in target.parents:
-                raise BadBundleError("the file has an unsafe path", member=name[:200])
-            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            if target.exists():  # the same name twice in one .zip: keep the first
-                continue
-            with zf.open(name) as source:
-                _copy(source, target, size)
+                raise BadBundleError("the file has an unsafe path", member=rel[:200])
+            with _readable(rel):
+                target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                if target.is_file():  # one name in two spellings (Windows): keep the first
+                    continue
+                with zf.open(info) as source:
+                    _copy(source, target, info.file_size)
         if database is not None and report.has_database:
-            info = zf.getinfo(report.members[DATABASE])
-            with zf.open(info) as source:
+            info = report.members[DATABASE]
+            with _readable(DATABASE), zf.open(info) as source:
                 _copy(source, database, info.file_size)
+
+
+@contextlib.contextmanager
+def _readable(name: str) -> Iterator[None]:
+    """A member that cannot be read or written as it says makes the file a bad one; a full disk
+    does not."""
+    try:
+        yield
+    except _DAMAGED as exc:
+        raise BadBundleError("a member is damaged", member=name[:200]) from exc
+    except OSError as exc:
+        # bz2 says a damaged member with an OSError that has no number.
+        if exc.errno is not None and exc.errno not in _BAD_NAMES:
+            raise
+        raise BadBundleError("a member cannot be written", member=name[:200]) from exc

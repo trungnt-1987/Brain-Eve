@@ -98,8 +98,8 @@ Mọi việc dưới đây làm ở **Cài đặt > Hệ thống > Bộ não** (
 | Nhập Brain | **Nhập Brain**, chọn tệp `.zip` (của Eve hoặc thư mục Markdown như Obsidian) hoặc `.eve-brain` | Luôn tạo Brain **mới**. Tối đa `EVE_BRAIN_IMPORT_MAX_MB` (mặc định 2048), tải theo phần 32 MB; mất mạng thì Eve tự gửi lại phần đó, vẫn lỗi thì bấm **Tải tiếp**. Tệp "Toàn bộ" cho nhập lại mật khẩu 5 lần, sau đó phải tải tệp lên lại; CSDL trong tệp phải đúng cấu trúc Eve tạo ra (không trigger, view, bảng hay cột lạ), không thì bị từ chối. Bỏ qua tệp ẩn (`.obsidian`, `.git`), chương trình, script |
 | Mở thư mục | **Mở thư mục**, chọn thư mục con của `EVE_BRAIN_OPEN_ROOTS` | Ghi chú dùng tại chỗ (sửa trong Eve hay Obsidian/Syncthing đều thấy nhau). Xoá Brain này **giữ nguyên** thư mục |
 
-Sau khi nhập, Brain mới **tắt sẵn** plugin, máy chủ MCP, công việc định kỳ, nhắc hẹn, webhook vào
-và kênh nhắn tin; Brain nhập từ tệp "Toàn bộ" còn ở trạng thái **tạm dừng** (bấm **Chạy lại** khi đã
+Sau khi nhập, Brain mới **tắt sẵn** plugin, máy chủ MCP, công việc định kỳ, nhắc hẹn, việc lặp, webhook
+vào và kênh nhắn tin; Auto của trợ lý, mục tiêu đang làm, mục tiêu phòng ban cùng việc dở của Team cũng dừng; Brain nhập từ tệp "Toàn bộ" còn ở trạng thái **tạm dừng** (bấm **Chạy lại** khi đã
 xem xong). Máy chủ MCP chạy lệnh (stdio) không bao giờ được nhập từ tệp. Eve gửi một thông báo vào Hộp thư của Brain đó, liệt kê từng mục kèm liên kết tới
 màn hình để bật lại. Anh xem lại từng mục rồi mới bật.
 
