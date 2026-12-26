@@ -131,7 +131,7 @@ function locale(language: string): string {
 }
 
 function greetingKey(hour: number): 'morning' | 'afternoon' | 'evening' {
-  if (hour < 11) return 'morning';
+  if (hour < 12) return 'morning';
   if (hour < 18) return 'afternoon';
   return 'evening';
 }

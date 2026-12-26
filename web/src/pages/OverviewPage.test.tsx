@@ -347,4 +347,19 @@ describe('Tổng quan on a phone (v0.1.29)', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Việc cần xử lý' }));
     expect(screen.queryByRole('region', { name: 'Việc cần xử lý' })).not.toBeInTheDocument();
   });
+
+  it('says good morning until noon (QA1-01)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 26, 11, 4));
+      const first = renderPage();
+      expect(await screen.findByRole('heading', { name: 'Chào buổi sáng, Trung' })).toBeInTheDocument();
+      first.unmount();
+      vi.setSystemTime(new Date(2026, 11, 26, 12, 0));
+      renderPage();
+      expect(await screen.findByRole('heading', { name: 'Chào buổi chiều, Trung' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
