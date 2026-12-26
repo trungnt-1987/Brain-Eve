@@ -52,8 +52,12 @@ describe('ImagesSection (5D)', () => {
     await user.type(box, '999{Enter}');
     expect(await screen.findByText('Nhập số nguyên từ 0 đến 500.')).toBeInTheDocument();
     expect(puts()).toHaveLength(0);
-
+    // Emptied and left: no number, not 0 = off (QA1-05).
     await user.clear(box);
+    await user.tab();
+    expect(await screen.findByText('Nhập số nguyên từ 0 đến 500.')).toBeInTheDocument();
+    expect(puts()).toHaveLength(0);
+
     await user.type(box, '0{Enter}');
     await waitFor(() => expect(saved).toEqual({ daily_max: 0, quality: 'medium' }));
     expect(await screen.findByText('Đang tắt')).toBeInTheDocument();
