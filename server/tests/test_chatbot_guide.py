@@ -5,15 +5,21 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
+from eve.auth.about import ADDRESS_ASK, ADDRESS_WAIT, address_block
 from eve.help.docs import HelpDocs
 from eve.state import AppState
 from tests.conftest import login
+from tests.fakes import FakeProvider
+from tests.test_chat import owner_id, reply
 from tests.test_chatbots import Script, drain, incoming, make_agent, make_bot, receive
 from tests.test_help import CHANNELS, INSTALL, MODELS, RULES
+
+__all__ = ["owner_id"]
 
 QUESTION = "Cài Eve như thế nào?"
 GUIDE_MARK = "Thông tin về Eve để trả lời khách"
@@ -160,13 +166,12 @@ def test_guide_answers_what_is_eve_and_the_old_name() -> None:
 
 
 def test_address_block_asks_only_while_the_profile_is_silent() -> None:
-    from eve.auth.about import address_block
-
-    assert "chưa cho biết" in address_block("")
-    assert "chưa cho biết" in address_block("Trả lời ngắn gọn.")
-    assert address_block("Gọi tôi là anh, xưng em.") == ""
-    assert address_block("Hãy xưng hô thân mật") == ""
-    assert address_block("Call me Sam.") == ""
+    assert address_block("", ask=True) == ADDRESS_ASK
+    assert address_block("Trả lời ngắn gọn.", ask=True) == ADDRESS_ASK
+    assert address_block("", ask=False) == ADDRESS_WAIT
+    assert "op=profile" in ADDRESS_WAIT  # an answer to the question is still kept
+    for profile in ("Gọi tôi là anh, xưng em.", "Hãy xưng hô thân mật", "Call me Sam."):
+        assert address_block(profile, ask=True) == ""
 
 
 def test_customer_block_hides_the_guide_and_skips_inner_workings(guide: HelpDocs) -> None:
@@ -183,3 +188,22 @@ def test_customer_block_hides_the_guide_and_skips_inner_workings(guide: HelpDocs
 
     assert "21-phu-luc-quan-tri.md" in CUSTOMER_SKIP
     assert guide.search("Eve", skip=frozenset(p.file for p in guide._load()[0])) == []
+
+
+def test_eve_asks_how_to_address_the_owner_once_per_install(state: AppState, owner_id: int) -> None:
+    """QA2-02: the question came back in every answer and every new chat."""
+
+    def asked(text: str, provider: FakeProvider, **kw: Any) -> tuple[bool, list[dict[str, Any]]]:
+        state.chat.registry.override("fake", lambda: provider)
+        events = reply(state, owner_id, text, provider="fake", **kw)
+        system = str(provider.requests[-1].system)
+        assert (ADDRESS_ASK in system) != (ADDRESS_WAIT in system)
+        return ADDRESS_ASK in system, events
+
+    # An answer that failed asked nothing: the next one does.
+    assert asked("một", FakeProvider(chunks=(), fail=True))[0]
+    first, events = asked("hai", FakeProvider())
+    assert first
+    conv = events[-1]["conversation_id"]
+    assert not asked("ba", FakeProvider(), conversation_id=conv)[0]
+    assert not asked("bốn", FakeProvider())[0]

@@ -12,6 +12,7 @@ keep/remove table, F1), set in Cài đặt > Tài khoản or by asking in a chat
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import tempfile
@@ -85,18 +86,51 @@ _ADDRESSED = re.compile(
     r"xưng|gọi (tôi|mình|em|anh|chị)|call me|address me|refer to me", re.IGNORECASE
 )
 
+#: What Eve does while the profile is silent, whether it asks or not.
+_ADDRESS_KEEP = (
+    "Khi họ cho biết, dùng đúng cách đó suốt cuộc trò chuyện; có công cụ eve_memory thì lưu bằng "
+    "op=profile, không có thì nhắc họ lưu ở Cài đặt, Tài khoản, Hồ sơ người dùng. Chưa biết thì "
+    'xưng "mình" và gọi "bạn", không đoán giới tính hay tuổi.'
+)
 ADDRESS_ASK = (
     "\n\n## Cách xưng hô\n"
-    "Người dùng chưa cho biết muốn được xưng hô thế nào. Trả lời câu hỏi của họ trước; nếu "
-    "trong cuộc trò chuyện này bạn chưa hỏi, thêm một câu hỏi ngắn: họ muốn được gọi là gì và "
-    'muốn Eve tự xưng thế nào (ví dụ gọi "anh", xưng "em"). Khi họ trả lời, dùng đúng cách '
-    "đó suốt cuộc trò chuyện; có công cụ eve_memory thì lưu bằng op=profile, không có thì nhắc "
-    'họ lưu ở Cài đặt, Tài khoản, Hồ sơ người dùng. Chưa biết thì xưng "mình" và gọi "bạn", '
-    "không đoán giới tính hay tuổi. Chỉ hỏi một lần, và viết cùng ngôn ngữ người dùng đang dùng."
+    "Người dùng chưa cho biết muốn được xưng hô thế nào. Trả lời câu hỏi của họ trước, rồi thêm "
+    "một câu hỏi ngắn: họ muốn được gọi là gì và muốn Eve tự xưng thế nào (ví dụ gọi "
+    f'"anh", xưng "em"), viết cùng ngôn ngữ người dùng đang dùng. {_ADDRESS_KEEP}'
 )
+ADDRESS_WAIT = (
+    "\n\n## Cách xưng hô\n"
+    "Người dùng chưa cho biết muốn được xưng hô thế nào. Không hỏi và không nhắc về việc này. "
+    f"{_ADDRESS_KEEP}"
+)
+#: Its presence in the data folder means the question was asked on this install.
+ASKED_FILE = "address-asked"
 
 
-def address_block(profile: str) -> str:
-    """Ask once how to be addressed while the profile does not say (v0.1.13). Eve is for many
+def addressed(profile: str) -> bool:
+    """Whether the profile says how to address the person."""
+    return bool(_ADDRESSED.search(profile or ""))
+
+
+def claim_address_ask(data_dir: Path) -> bool:
+    """Whether this answer may ask how to address the person: one answer of the install does
+    (QA2-02: told to ask "once", a Model asked in every answer). Give the turn back with
+    :func:`release_address_ask` when it ends without an answer."""
+    try:
+        (data_dir / ASKED_FILE).open("x").close()
+    except OSError:  # asked before, or nowhere to remember it: never ask again and again
+        return False
+    return True
+
+
+def release_address_ask(data_dir: Path) -> None:
+    with contextlib.suppress(OSError):
+        (data_dir / ASKED_FILE).unlink(missing_ok=True)
+
+
+def address_block(profile: str, *, ask: bool) -> str:
+    """How to address the person while the profile does not say (v0.1.13). Eve is for many
     people, each with their own install: no form of address is built in."""
-    return "" if _ADDRESSED.search(profile or "") else ADDRESS_ASK
+    if addressed(profile):
+        return ""
+    return ADDRESS_ASK if ask else ADDRESS_WAIT
