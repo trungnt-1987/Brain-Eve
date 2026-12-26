@@ -526,6 +526,60 @@ def test_restart_gives_back_or_resumes(brain: AppState) -> None:
         assert session.get(TeamJob, job_id).status == "queued"  # type: ignore[union-attr]
 
 
+@pytest.mark.parametrize("lost_step", ["_keep_lessons", "_finish_turn"])
+def test_a_database_error_after_a_reply_closes_the_turn(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch, lost_step: str
+) -> None:
+    """RQA3-01: the answer was in the group, the turn stayed "running" for ever."""
+    tid, _ = team_with(brain, Play(["Chào."]), "Bán hàng")
+    runner = brain.team_runner
+    real = getattr(runner, lost_step)
+    failed: list[int] = []
+
+    def flaky(*args: Any) -> Any:
+        if not failed:
+            failed.append(1)
+            raise OperationalError("x", None, Exception("database is locked"))
+        return real(*args)
+
+    monkeypatch.setattr(runner, lost_step, flaky)
+    brain.teams.post(tid, "Chào", client_msg_id="c-0000230", actor="t")
+    drain(brain)
+    with brain.db.session() as session:
+        assert [t.status for t in session.query(TeamTurn)] == ["done"]
+    assert failed
+
+
+def test_a_restart_never_answers_a_message_twice(brain: AppState) -> None:
+    """RQA3-01: the answer was posted but the end of its turn was not stored."""
+    provider = Play(["Chào."])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    brain.teams.post(tid, "Chào", client_msg_id="c-0000231", actor="t")
+    drain(brain)
+    with brain.db.session() as session:
+        session.query(TeamTurn).update({"status": "running", "finished_at": None})
+    assert brain.team_runner.recover() == {"requeued": 0, "resumed": 0, "stopped": 0}
+    drain(brain)
+    assert len(provider.requests) == 1
+    assert [m.text for m in brain.teams.messages(tid)][1:] == ["Chào", "Chào."]
+    with brain.db.session() as session:
+        assert session.query(TeamTurn).one().status == "done"
+
+
+def test_stop_closes_a_reply_nobody_writes(brain: AppState) -> None:
+    tid, _ = team_with(brain, FakeProvider(), "Bán hàng")
+    for number in range(2):
+        brain.teams.post(tid, f"Chào {number}", client_msg_id=f"c-000024{number}", actor="t")
+    with brain.db.session() as session:
+        session.query(TeamTurn).update({"status": "running"})
+        first, second = (t.id for t in session.query(TeamTurn).order_by(TeamTurn.id))
+    brain.team_runner._answering.add(second)  # this one is being written
+    assert brain.teams.stop_replies(tid, actor="t") == 1
+    with brain.db.session() as session:
+        assert session.get(TeamTurn, first).status == "cancelled"  # type: ignore[union-attr]
+        assert session.get(TeamTurn, second).status == "running"  # type: ignore[union-attr]
+
+
 def test_edit_voids_older_steps_and_cancel(brain: AppState) -> None:
     provider = Play(["kế hoạch"])
     tid, _ = team_with(brain, provider, "Bán hàng")

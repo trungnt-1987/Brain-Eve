@@ -435,6 +435,8 @@ class TeamService:
         self.zone: Callable[[], tzinfo] = lambda: UTC
         #: Called after anything the runner should look at (a message, a decision).
         self.kick: Callable[[], None] = lambda: None
+        #: Turns an assistant is writing now (the runner says); None: not known.
+        self.answering: Callable[[], set[int]] | None = None
         #: The shared "Phê duyệt" queue (Đợt 3, 3A), wired by the app: every team card is
         #: mirrored there and the owner decides there or on the team's tab, once (4B).
         self.queue: ApprovalService | None = None
@@ -1075,7 +1077,12 @@ class TeamService:
             }
 
     def stop_replies(self, team_id: str, *, actor: str) -> int:
-        """ "Dừng": replies not started yet are dropped (a running one finishes)."""
+        """ "Dừng": replies not started yet are dropped. A running one finishes; one that is
+        "running" while nobody writes it (its end was never stored, RQA3-01) is closed."""
+        waiting = TeamTurn.status == "queued"
+        if self.answering is not None:
+            live = self.answering()
+            waiting |= (TeamTurn.status == "running") & TeamTurn.id.not_in(live)
         with self._db.session() as session:
             self._team(session, team_id)
             n = rows_of(
@@ -1083,7 +1090,7 @@ class TeamService:
                     update(TeamTurn)
                     .where(
                         TeamTurn.team_id == team_id,
-                        TeamTurn.status == "queued",
+                        waiting,
                         TeamTurn.job_id.is_(None),
                     )
                     .values(status="cancelled", finished_at=self._clock())
