@@ -290,6 +290,27 @@ def test_role_profile_and_seed_cases_are_written_once(brain: AppState) -> None:
     assert asked.kinds().count("profile") == 2  # not again: checked at most every 5 minutes
 
 
+def test_seed_cases_that_failed_are_asked_for_again(brain: AppState) -> None:
+    profile = "Đảm nhiệm:\n- tư vấn áo thun\nKhông đảm nhiệm:\n- chuyện riêng của nhóm"
+    seeds = json.dumps([{"text": "giá áo thun bao nhiêu", "verdict": "reply", "reason": "x"}])
+    asked = Asked(judge=verdict("silent", 0.1), profile=[profile])  # then the Model fails
+    bot_id, account_id, _sender = judge_bot(brain, asked)
+    receive(brain, group_msg(bot_id, account_id, "chào cả nhà"))
+    judge = brain.chatbots.runtime.judge
+    assert judge is not None
+    assert "tư vấn áo thun" in judge.store.profile(bot_id)[0]  # works meanwhile
+    assert judge.store.case_list(bot_id) == []
+    assert not judge.profile_due(bot_id)
+    judge._profile_checked.clear()  # the pause is over
+    asked.answers["profile"] = [seeds]
+    receive(brain, group_msg(bot_id, account_id, "chào lần nữa", msg_id="15"))
+    assert len(judge.store.case_list(bot_id)) == 1
+    assert "tư vấn áo thun" in judge.store.profile(bot_id)[0]  # not written a second time
+    judge._profile_checked.clear()
+    receive(brain, group_msg(bot_id, account_id, "chào lần ba", msg_id="16"))
+    assert asked.kinds().count("profile") == 3  # all done now
+
+
 def test_reaction_on_the_bots_reply_is_a_weak_correct(brain: AppState) -> None:
     asked = Asked(judge=verdict("reply", 0.9))
     bot_id, account_id, _sender = judge_bot(brain, asked)
