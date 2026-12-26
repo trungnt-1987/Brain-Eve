@@ -432,12 +432,27 @@ function ChatPane({
 
   // The newest message is shown: the thread opens at its end and follows a new message.
   const listEnd = useRef<HTMLOListElement>(null);
+  const atEnd = useRef(true);
   const newest = messages.at(-1)?.id ?? 0;
   const opened = detail !== null;
-  useEffect(() => {
+  const toEnd = () => {
     const el = listEnd.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [newest, opened]);
+    atEnd.current = true;
+  };
+  useEffect(toEnd, [newest, opened]);
+  // A picture or a video gets its height when it arrives, and what stands around the list changes
+  // too: the list stays at its end, unless the person scrolled up to read.
+  useEffect(() => {
+    const el = listEnd.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => {
+      if (atEnd.current) toEnd();
+    });
+    watch.observe(el);
+    for (const row of el.children) watch.observe(row);
+    return () => watch.disconnect();
+  }, [messages, older, opened]);
 
   useSettledNote(id, detail?.note, asked);
   // The note was not saved and its box is closed: said here.
@@ -553,7 +568,13 @@ function ChatPane({
           />
         </div>
       )}
-      <ol className={`ib-messages${named ? "" : " ib-alone"}`} ref={listEnd}>
+      <ol
+        className={`ib-messages${named ? "" : " ib-alone"}`}
+        ref={listEnd}
+        onScroll={({ currentTarget: el }) => {
+          atEnd.current = el.scrollHeight - el.clientHeight - el.scrollTop < 24;
+        }}
+      >
         {messages.length >= 50 && (
           <li className="ib-older">
             <button
@@ -1115,7 +1136,7 @@ export function InboxTab({
   const [managing, setManaging] = useState(false);
   const phone = usePhone();
   const press = useLongPress();
-  // On a phone the open chat is a screen of its own: it is in the address, so Back returns here.
+  // The open chat is in the address: a reload keeps it, and on a phone Back returns to the list.
   const [open, setOpen] = useChatInAddress(phone);
   const [held, setHeld] = useState<Conversation | null>(null);
   // Counts changes made from the list's "⋯" menu: the open chat reads itself again.
