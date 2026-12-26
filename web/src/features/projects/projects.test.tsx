@@ -485,6 +485,36 @@ describe('Dự án on a phone (v0.1.29)', () => {
     expect(ws.readyState).toBe(FakeWebSocket.OPEN);
   });
 
+  it('frees the box when the connection drops mid-answer and shows what was stored (RQA1-04)', async () => {
+    asPhone();
+    const user = userEvent.setup();
+    project(`/projects/${PID}?tab=chats`);
+    const ws = await waitFor(() => FakeWebSocket.last());
+    act(() => ws.open());
+    act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Hỏi Eve trong dự án này…' }), 'VLAN nào cho camera?');
+    await user.click(screen.getByRole('button', { name: 'Gửi' }));
+    act(() => ws.emit({ type: 'start', conversation_id: CID, title: 'VLAN', user_message_id: 1, provider: 'anthropic', model: null }));
+    act(() => ws.emit({ type: 'delta', text: 'VLAN' }));
+    const row = { provider: null, model: null, input_tokens: 0, output_tokens: 0, tokens_estimated: false, created_at: '2026-11-18T00:00:00Z' };
+    fetchApi.queue(
+      `GET /api/chat/conversations/${CID}/messages`,
+      jsonResponse(200, [
+        { ...row, id: 1, role: 'user', content: 'VLAN nào cho camera?', status: 'complete' },
+        { ...row, id: 2, role: 'assistant', content: 'VLAN 20 dành', status: 'cancelled' },
+      ]),
+    );
+    act(() => ws.drop(1012));
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 3000 });
+    const again = FakeWebSocket.last();
+    act(() => again.open());
+    act(() => again.emit({ type: 'ready', default_provider: 'anthropic' }));
+    expect(await screen.findByText('VLAN 20 dành')).toBeInTheDocument();
+    expect(screen.getByText('Mất kết nối khi Eve đang trả lời nên câu trả lời dừng ở đây.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gửi' })).toBeInTheDocument();
+    expect(again.sent).toHaveLength(1);
+  });
+
   it('keeps the instructions being typed while another part of the project is looked at', async () => {
     asPhone();
     const user = userEvent.setup();

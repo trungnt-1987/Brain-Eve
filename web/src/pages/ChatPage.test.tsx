@@ -244,6 +244,118 @@ describe('ChatPage', () => {
     }
   });
 
+  describe('when the connection drops while Eve answers (RQA1-04)', () => {
+    const WAITING = 'Mất kết nối khi Eve đang trả lời và câu trả lời chưa được lưu. Nếu Eve viết xong, câu trả lời sẽ hiện ở đây.';
+    let stored: unknown[];
+    const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const box = () => screen.getByLabelText(/Nhắn cho Eve/);
+
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      stored = [];
+      const answer = fetchApi.fn.getMockImplementation() as typeof fetch;
+      fetchApi.fn.mockImplementation((input, init) =>
+        String(input).includes('/api/chat/conversations/c1/messages')
+          ? Promise.resolve(jsonResponse(200, stored))
+          : answer(input, init),
+      );
+    });
+    afterEach(() => vi.useRealTimers());
+
+    /** Ask, see the first words, lose the line. */
+    async function cut(start = true) {
+      const ws = await connected();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.type(box(), 'Kể chuyện dài{Enter}');
+      if (start) {
+        act(() => {
+          ws.emit({ type: 'start', conversation_id: 'c1', title: 'x', user_message_id: 7, provider: 'anthropic', model: null });
+          ws.emit({ type: 'delta', text: 'Ngày xưa' });
+        });
+      }
+      act(() => ws.drop(1012));
+      return user;
+    }
+
+    async function back() {
+      await after(1100);
+      const ws = FakeWebSocket.last();
+      act(() => ws.open());
+      act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+      await after(0);
+      return ws;
+    }
+
+    it('shows the part that was stored, says why it stops and takes the next question', async () => {
+      const user = await cut();
+      stored = [message(7, 'user', 'Kể chuyện dài'), message(8, 'assistant', 'Ngày xưa có', 'cancelled')];
+      const ws = await back();
+      expect(await screen.findByText('Ngày xưa có')).toBeInTheDocument();
+      expect(screen.getByText('Mất kết nối khi Eve đang trả lời nên câu trả lời dừng ở đây.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Dừng' })).toBeNull();
+      expect(ws.sent.map((f) => (f as { type: string }).type)).toEqual(['hello']);
+      await user.type(box(), 'Tiếp đi{Enter}');
+      expect(ws.sent[1]).toMatchObject({ type: 'send', text: 'Tiếp đi', conversation_id: 'c1' });
+      expect(screen.getByRole('button', { name: 'Dừng' })).toBeInTheDocument();
+    });
+
+    it('shows an answer that was finished meanwhile, with nothing to say about it', async () => {
+      await cut();
+      stored = [message(7, 'user', 'Kể chuyện dài'), message(8, 'assistant', 'Ngày xưa có ông Tấm.')];
+      await back();
+      expect(await screen.findByText('Ngày xưa có ông Tấm.')).toBeInTheDocument();
+      expect(screen.queryByText(/Mất kết nối khi/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Gửi' })).toBeInTheDocument();
+    });
+
+    it('waits a little for an answer Eve is still ending, then frees the box and shows it when it comes', async () => {
+      await cut();
+      stored = [message(7, 'user', 'Kể chuyện dài')];
+      await back();
+      expect(screen.getByRole('button', { name: 'Dừng' })).toBeInTheDocument();
+      await after(8100);
+      expect(screen.getByText(WAITING)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Dừng' })).toBeNull();
+      stored = [...stored, message(8, 'assistant', 'Ngày xưa có ông Tấm.')];
+      await after(5100);
+      expect(screen.getByText('Ngày xưa có ông Tấm.')).toBeInTheDocument();
+      expect(screen.queryByText(WAITING)).toBeNull();
+    });
+
+    it('puts a question that never reached Eve back in the box and does not send it', async () => {
+      await cut(false);
+      const ws = await back();
+      await after(2600);
+      expect(box()).toHaveValue('Kể chuyện dài');
+      expect(screen.getByText(/Câu hỏi chưa được gửi và đã được đặt lại vào ô nhập/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Dừng' })).toBeNull();
+      expect(ws.sent).toHaveLength(1);
+    });
+
+    it('finds the chat a first question started when even its start was lost', async () => {
+      const lists = [[], [CONV]];
+      const answer = fetchApi.fn.getMockImplementation() as typeof fetch;
+      let online = 0;
+      fetchApi.fn.mockImplementation((input, init) =>
+        /\/api\/chat\/conversations(\?|$)/.test(String(input)) && !String(input).includes('archived=true')
+          ? Promise.resolve(jsonResponse(200, lists[online]))
+          : answer(input, init),
+      );
+      await cut(false);
+      online = 1;
+      stored = [message(7, 'user', 'Kể chuyện dài'), message(8, 'assistant', 'Ngày xưa có', 'cancelled')];
+      await back();
+      expect(await screen.findByText('Ngày xưa có')).toBeInTheDocument();
+      expect(box()).toHaveValue('');
+    });
+
+    it('frees the box with "Dừng" while there is no connection', async () => {
+      const user = await cut();
+      await user.click(screen.getByRole('button', { name: 'Dừng' }));
+      expect(screen.queryByRole('button', { name: 'Dừng' })).toBeNull();
+    });
+  });
+
   it('asks before a full tool runs and shows tool results', async () => {
     const ws = await connected();
     const user = userEvent.setup();

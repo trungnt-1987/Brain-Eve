@@ -137,6 +137,11 @@
       "open": "Đã kết nối",
       "closed": "Mất kết nối"
     },
+    "lost": {
+      "cut": "Mất kết nối khi Eve đang trả lời nên câu trả lời dừng ở đây.",
+      "waiting": "Mất kết nối khi Eve đang trả lời và câu trả lời chưa được lưu. Nếu Eve viết xong, câu trả lời sẽ hiện ở đây.",
+      "missing": "Mất kết nối trước khi câu hỏi tới Eve. Câu hỏi chưa được gửi và đã được đặt lại vào ô nhập."
+    },
     "error": {
       "offline": "Chưa kết nối tới máy chủ. Vui lòng chờ giây lát.",
       "provider_unavailable": "Model này chưa được kết nối: chưa có khoá API hoặc địa chỉ.",
