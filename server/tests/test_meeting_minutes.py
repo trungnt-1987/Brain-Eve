@@ -899,6 +899,30 @@ def test_a_server_that_stopped_while_sending(meetings: MeetingService, state: Ap
     meetings.post = after
     assert work(meetings) == 1
     assert [s[2:] for s in states(meetings)] == [("unknown", "interrupted"), ("sent", None)]
+    assert len(unsent(state)) == 1
+
+
+def unsent(state: AppState) -> list[str]:
+    return [i.body for i in state.jobs.inbox.items() if i.title == "Biên bản họp chưa gửi hết"]
+
+
+def test_letters_that_waited_too_long_ring_the_bell_once(
+    meetings: MeetingService, state: AppState
+) -> None:
+    zalo = Zalo()
+    meetings.post.zalo = zalo
+    minh, hung = (person(meetings, n, zalo=True) for n in ("Minh", "Hùng"))
+    mid = meeting(meetings, minh, hung)
+    by_zalo(meetings, mid, minh, hung)
+    with meetings._db.session() as session:
+        for row in session.scalars(select(MeetingDelivery)):
+            row.at -= timedelta(hours=2)
+    assert work(meetings) == 0
+    assert [s[2:] for s in states(meetings)] == [("failed", "late")] * 2
+    [body] = unsent(state)
+    assert body.startswith("2 tin")
+    assert work(meetings) == 0
+    assert len(unsent(state)) == 1
 
 
 def test_what_waited_too_long_or_lost_its_meeting_is_not_sent(meetings: MeetingService) -> None:
