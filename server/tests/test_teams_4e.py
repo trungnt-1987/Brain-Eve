@@ -7,6 +7,7 @@ shared eve-sandbox on a copy (F1, S1-S3)."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import time
@@ -247,31 +248,31 @@ def test_a_passing_product_closes_the_job(brain: AppState) -> None:
 
 def test_a_failed_check_gets_a_fix_round_then_passes(brain: AppState) -> None:
     crit = [{"kind": "file_contains", "path": "out/bai.md", "min_chars": 20}]
-    answers: list[Any] = [PLAN, None, "Tổng hợp 1", None]
+    answers: list[Any] = [PLAN, None, "Tổng hợp 1", None, "Tổng hợp 2"]
     tid, job_id, slugs = setup(brain, answers, crit)
     answers[1] = write(brain, "out/bai.md", "ngắn")
-    fixed = write(brain, "out/bai.md", "Một bài viết đủ dài cho khách hàng")
-
-    def resynth() -> str:
-        fixed()  # the product is put right during the fix round
-        return "Tổng hợp 2"
-
-    answers[3] = resynth
+    answers[3] = write(brain, "out/bai.md", "Một bài viết đủ dài cho khách hàng")
     provider = brain.chat.registry.get("fake")
     drain(brain)
     assert job_row(brain, job_id) == ("done", "")
     steps = sorted(brain.teams.job(tid, job_id).step_list, key=lambda s: s.id)
     assert [(s.kind, s.status) for s in steps] == [
         ("plan", "done"),
-        ("work", "done"),
+        ("work", "continued"),
         ("synthesize", "continued"),
+        ("work", "done"),
         ("synthesize", "done"),
     ]
-    # Like ma_nguon-mau (owner table 7 E2): the member who handed in the result fixes it.
-    assert steps[3].agent == steps[2].agent == slugs[0]
-    assert "NGHIỆM THU CHƯA ĐẠT (vòng sửa 1/2)" in steps[3].brief
-    assert "chỉ có 4 ký tự, cần 20" in steps[3].brief
-    assert "Tổng hợp 1" in steps[3].brief
+    # QA3-10: who made the product repairs it, with tools; then the result is handed in again.
+    assert [s.agent for s in steps[3:]] == [slugs[1], slugs[0]]
+    for step in steps[3:]:
+        assert "NGHIỆM THU CHƯA ĐẠT (vòng sửa 1/2)" in step.brief
+        assert "chỉ có 4 ký tự, cần 20" in step.brief
+    assert steps[3].brief.startswith("Viết bài ra out/bai.md\n")
+    assert "Đã ghi out/bai.md" in steps[3].brief
+    assert "Tổng hợp 1" in steps[4].brief
+    assert provider.requests[3].tools
+    assert "vòng sửa 1/2" in provider.requests[3].messages[-1].content
     view = brain.teams.acceptance.view(tid, job_id)
     assert view is not None
     assert (view["status"], view["rounds_used"], [h["verdict"] for h in view["history"]]) == (
@@ -280,7 +281,43 @@ def test_a_failed_check_gets_a_fix_round_then_passes(brain: AppState) -> None:
         ["fail", "pass"],
     )
     assert brain.teams.job(tid, job_id).result == "Tổng hợp 2"
-    assert provider is not None
+
+
+def test_fix_rounds_are_counted_and_only_the_last_note_is_kept(brain: AppState) -> None:
+    crit = [{"kind": "file_exists", "path": "out/bai.md"}]
+    plan = PLAN + block("assign", agent="Điều phối", brief="Đăng ký lịch")
+    tid, job_id, slugs = setup(brain, [plan, "chưa ghi file", "lịch xong"], crit, fix_rounds=2)
+    drain(brain)
+    assert job_row(brain, job_id) == ("blocked", acc.FAILED)
+    view = brain.teams.acceptance.view(tid, job_id)
+    assert view is not None
+    assert (view["rounds_used"], view["round"]) == (2, 3)
+    steps = sorted(brain.teams.job(tid, job_id).step_list, key=lambda s: s.id)
+    fixes = [s for s in steps if s.kind == "work" and "NGHIỆM THU" in s.brief]
+    # The part that names the missing file, not simply the last one; each round has one fix.
+    assert [(s.agent, s.status) for s in fixes] == [(slugs[1], "continued"), (slugs[1], "done")]
+    assert "vòng sửa 2/2" in fixes[1].brief
+    assert "vòng sửa 1/2" not in fixes[1].brief
+    assert fixes[1].brief.count("Viết bài ra out/bai.md") == 1
+
+
+def test_a_restart_in_the_middle_of_a_fix_round_goes_on(brain: AppState) -> None:
+    crit = [{"kind": "file_exists", "path": "out/bai.md"}]
+    answers: list[Any] = [PLAN, "chưa ghi file", "Tổng hợp 1", None, None, "Tổng hợp 2"]
+    tid, job_id, _ = setup(brain, answers, crit, fix_rounds=1)
+    answers[3] = lambda: (_ for _ in ()).throw(asyncio.CancelledError())
+    answers[4] = write(brain, "out/bai.md", "bài")
+    drain(brain)  # stopped while the fix step was at work
+    steps = brain.teams.job(tid, job_id).step_list
+    assert [s.status for s in steps if s.kind == "work"] == ["continued", "running"]
+    assert brain.team_runner.recover()["resumed"] == 1
+    drain(brain)
+    assert job_row(brain, job_id) == ("done", "")
+    view = brain.teams.acceptance.view(tid, job_id)
+    assert view is not None
+    assert (view["status"], view["rounds_used"], view["round"]) == ("passed", 1, 2)
+    kinds = [s.kind for s in brain.teams.job(tid, job_id).step_list]
+    assert (kinds.count("work"), kinds.count("synthesize")) == (2, 2)
 
 
 def test_no_round_left_stops_the_job_and_new_criteria_check_it_again(brain: AppState) -> None:
@@ -383,10 +420,14 @@ def test_reject_sends_the_product_back_with_the_note(brain: AppState) -> None:
     got = svc.decide(tid, job_id, "reject", note="Thêm giá", decision_key="k-000011", actor="trung")
     assert got["ok"]
     steps = sorted(brain.teams.job(tid, job_id).step_list, key=lambda s: s.id)
-    assert (steps[-2].kind, steps[-2].status) == ("synthesize", "continued")
-    assert steps[-1].kind == "synthesize"
-    assert steps[-1].agent == slugs[0]
-    assert "TRƯỞNG NHÓM CHƯA NGHIỆM THU: Thêm giá" in steps[-1].brief
+    assert [(s.kind, s.agent, s.status) for s in steps[1:]] == [
+        ("work", slugs[1], "continued"),
+        ("synthesize", slugs[0], "continued"),
+        ("work", slugs[1], "pending"),
+        ("synthesize", slugs[0], "pending"),
+    ]
+    for step in steps[-2:]:
+        assert "TRƯỞNG NHÓM CHƯA NGHIỆM THU: Thêm giá" in step.brief
     drain(brain)
     # Checked again after the fix: it waits for the owner again, rounds not used.
     assert job_row(brain, job_id) == ("blocked", acc.REVIEW)

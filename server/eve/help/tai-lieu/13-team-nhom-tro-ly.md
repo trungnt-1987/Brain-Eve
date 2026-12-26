@@ -22,7 +22,7 @@ Thẻ chờ quyết gồm kế hoạch, kết quả một bước, hành động
 
 ### Nghiệm thu sản phẩm của team là gì?
 Từ khoá: Nghiệm thu, tiêu chí nghiệm thu, Có file, File JSON có khoá, Lệnh kiểm tra, Trưởng nhóm tự xác nhận, vòng sửa.
-Việc có thể có tiêu chí nghiệm thu: Có file, File có nội dung, File JSON có khoá, Lệnh kiểm tra chạy đạt (mã thoát 0, chạy trong hộp cát) hoặc Trưởng nhóm tự xác nhận (tối đa 12 tiêu chí, số vòng sửa 0 đến 5, mặc định 2). Khi team gửi kết quả, việc chuyển Đang kiểm sản phẩm; đạt hết thì Xong, chưa đạt và còn vòng sửa thì người đã nộp làm lại kèm các dòng chưa đạt. Cài đặt Team > Chất lượng và nghiệm thu (mặc định tắt) cho đặt nghiệm thu mặc định cho cả team.
+Việc có thể có tiêu chí nghiệm thu: Có file, File có nội dung, File JSON có khoá, Lệnh kiểm tra chạy đạt (mã thoát 0, chạy trong hộp cát) hoặc Trưởng nhóm tự xác nhận (tối đa 12 tiêu chí, số vòng sửa 0 đến 5, mặc định 2). Khi team gửi kết quả, việc chuyển Đang kiểm sản phẩm; đạt hết thì Xong, chưa đạt và còn vòng sửa thì người làm ra sản phẩm sửa lại (bước Làm, có công cụ) theo các dòng chưa đạt, rồi Điều phối tổng hợp lại và việc được kiểm lại. Cài đặt Team > Chất lượng và nghiệm thu (mặc định tắt) cho đặt nghiệm thu mặc định cho cả team.
 
 ### Cấp tài liệu, thư mục làm việc và kỹ năng cho team thế nào?
 Từ khoá: tab Tài liệu, thư mục làm việc, Gắn link, Tải tệp lên, Ghim quyết định, kỹ năng trong team, đính kèm tệp chat team.
