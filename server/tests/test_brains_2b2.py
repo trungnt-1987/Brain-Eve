@@ -30,7 +30,7 @@ from eve.backup.archive import verify_backup
 from eve.brains import bundle, sealed
 from eve.brains.manager import BrainManager
 from eve.brains.transfer import ascii_name
-from eve.core import hostos
+from eve.core import hostos, migrate
 from eve.core.db import utcnow
 from eve.core.errors import NotFoundError
 from eve.jobs.models import InboxItem, ScheduledJob
@@ -744,6 +744,27 @@ def _resealed(folder: Path, where: Path) -> bytes:
                 zf.write(f, f.relative_to(folder).as_posix())
     sealed.seal(plain, where / "s.eve-brain", PASSWORD)
     return (where / "s.eve-brain").read_bytes()
+
+
+def test_a_whole_brain_from_an_older_eve_is_taken(
+    api: TestClient, state: AppState, code: Any, tmp_path: Path
+) -> None:
+    """A file made by v0.1.33 has the database of that version: it is checked against that
+    version, brought up to date and checked again."""
+    src = new_brain(api, "Bản cũ")
+    with state.core.brains.get(src).db.session() as session:
+        session.add(TeamTurn(team_id="t" * 32, agent="an", role="work", status="done"))
+    folder = _unpacked(api, src, code, tmp_path / "in")
+    url = f"sqlite:///{(folder / bundle.DATABASE).as_posix()}"
+    migrate.downgrade(url, "0044_meetings")
+    assert migrate.current(url) == "0044_meetings"
+    done = finish(api, upload(api, _resealed(folder, tmp_path)), password=PASSWORD)
+    assert done["state"] == "done", done
+    copy = state.core.brains.get(done["brain_id"])
+    assert migrate.current(copy.paths.db_url) == migrate.current(state.paths.db_url)
+    with copy.db.session() as session:
+        assert session.scalar(sa.select(TeamTurn.model)) is None
+        assert session.scalar(sa.select(TeamTurn.agent)) == "an"
 
 
 HOSTILE = {

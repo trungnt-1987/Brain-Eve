@@ -49,7 +49,7 @@ from eve.mcp.hub import McpHub
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, ToolContext
 from eve.projects.scope import ALL_PROJECTS, ProjectScope, ProjectView, project_ref, work_ref
 from eve.providers import catalog
-from eve.providers.base import Message, ProviderRequest, Role, ToolCall
+from eve.providers.base import Completion, Message, ProviderRequest, Role, ToolCall
 from eve.teams.docs import TeamDocs, flat_line
 from eve.teams.judge import (
     ASK_PEER_PER_TURN,
@@ -907,7 +907,7 @@ class TeamRunner:
             if gate is None:
                 completion, used = await self.providers.complete(request, steps)
                 answered.append((used, completion.model))
-                await asyncio.to_thread(self._usage, turn_id, completion.usage)
+                await asyncio.to_thread(self._usage, turn_id, completion, used)
                 text = str(completion.text or "")
             else:
                 text = await self._with_tools(request, steps, gate, turn_id, answered)
@@ -921,8 +921,10 @@ class TeamRunner:
             )
             return f"{text.rstrip()}\n\n{note}" if note else text
 
-    def _usage(self, turn_id: int, usage: Any) -> None:
-        """Count one Model call of a turn and its tokens (4E usage view)."""
+    def _usage(self, turn_id: int, completion: Completion, used: Any) -> None:
+        """Count one Model call of a turn and its tokens (4E usage view), and keep which Model
+        answered ("Mức dùng" by Model). A turn that changed Models counts for the last one."""
+        usage = completion.usage
         with self._db.session() as session:
             turn = session.get(TeamTurn, turn_id)
             if turn is None:
@@ -932,6 +934,8 @@ class TeamRunner:
             turn.tokens_out += int(getattr(usage, "output_tokens", 0) or 0)
             if usage is None or getattr(usage, "estimated", False):
                 turn.estimated = True
+            turn.provider = str(getattr(used, "provider", "") or "")[:32] or None
+            turn.model = str(completion.model or "")[:128] or None
 
     async def _with_tools(
         self,
@@ -1005,7 +1009,7 @@ class TeamRunner:
             if answered is not None:
                 answered.append((used, completion.model))
             if turn_id is not None:
-                await asyncio.to_thread(self._usage, turn_id, completion.usage)
+                await asyncio.to_thread(self._usage, turn_id, completion, used)
             if completion.text.strip():
                 texts.append(completion.text.strip())
             if not completion.tool_calls:

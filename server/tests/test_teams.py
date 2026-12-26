@@ -230,6 +230,10 @@ def test_job_plans_works_and_synthesizes(brain: AppState) -> None:
     assert "Đã vẽ ảnh" in provider.requests[2].messages[0].content
     assert any(m.kind == "result" for m in brain.teams.messages(tid))
     assert any("xong việc" in i.title for i in brain.jobs.inbox.items())
+    # "Mức dùng" by Model reads these (QA3-12), with tools and without.
+    with brain.db.session() as session:
+        turns = session.query(TeamTurn).filter(TeamTurn.job_id == job.id).all()
+        assert [(t.provider, t.model) for t in turns] == [("fake", "fake-1")] * 3
 
 
 def test_outside_action_is_held_and_runs_once_after_approval(brain: AppState) -> None:

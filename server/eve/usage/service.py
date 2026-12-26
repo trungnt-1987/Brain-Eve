@@ -3,7 +3,7 @@
 """Usage statistics (v0.1.0, F12, Settings > "Mức dùng").
 
 Read-only sums over what Eve already stores: the tokens of each assistant message
-(``chat_messages``), of each turn of a Team (``team_turns``, no Model name kept) and of each
+(``chat_messages``), of each turn of a Team (``team_turns``) and of each
 learning pass (``learning_runs``, one total), plus the calls of customer chatbots and
 background jobs and the pictures drawn (``usage_events``, B7). No text of any message leaves
 this module, only counts and the title of a chat. Eve keeps no price list, so there is no
@@ -277,6 +277,8 @@ class UsageService:
                 TeamTurn.tokens_in,
                 TeamTurn.tokens_out,
                 TeamTurn.estimated,
+                TeamTurn.provider,
+                TeamTurn.model,
                 Team.name,
             )
             .join(Team, Team.id == TeamTurn.team_id, isouter=True)
@@ -287,15 +289,15 @@ class UsageService:
             )
             .limit(MAX_ROWS)
         ).all()
-        for at, agent, team_id, tin, tout, estimated, team_name in turns:
+        for at, agent, team_id, tin, tout, estimated, provider, model, team_name in turns:
             if not (tin or tout):
                 continue
             out.append(
                 {
                     "source": "team",
                     "at": _aware(at),
-                    "provider": "",
-                    "model": "",
+                    "provider": provider or "",
+                    "model": model or "",
                     "in": int(tin or 0),
                     "out": int(tout or 0),
                     "estimated": bool(estimated),

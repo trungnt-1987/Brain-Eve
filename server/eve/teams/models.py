@@ -99,7 +99,10 @@ class TeamMessage(Base):
 
 class TeamTurn(Base):
     __tablename__ = "team_turns"
-    __table_args__ = (Index("ix_team_turns_team", "team_id", "status"),)
+    __table_args__ = (
+        Index("ix_team_turns_team", "team_id", "status"),
+        Index("ix_team_turns_status", "status", "job_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     team_id: Mapped[str] = mapped_column(String(32))
@@ -126,11 +129,17 @@ class TeamTurn(Base):
     tokens_in: Mapped[int] = mapped_column(Integer, default=0)
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
     estimated: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: The Model that answered last in this turn (NULL: from before v0.1.34).
+    provider: Mapped[str | None] = mapped_column(String(32), default=None)
+    model: Mapped[str | None] = mapped_column(String(128), default=None)
 
 
 class TeamJob(Base):
     __tablename__ = "team_jobs"
-    __table_args__ = (Index("ix_team_jobs_team", "team_id", "status"),)
+    __table_args__ = (
+        Index("ix_team_jobs_team", "team_id", "status"),
+        Index("ix_team_jobs_status", "status", "blocked"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     team_id: Mapped[str] = mapped_column(String(32))
