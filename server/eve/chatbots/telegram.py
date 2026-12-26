@@ -29,6 +29,7 @@ from eve.chatbots.media import FILE_MAX_BYTES, Attachment
 from eve.chatbots.runtime import ChatbotRuntime, Incoming
 from eve.chatbots.store import AccountView, ChatbotStore
 from eve.core.errors import EveError, NotFoundError
+from eve.core.tls import shared_tls
 from eve.security.secrets import SecretStore
 
 logger = logging.getLogger("eve.chatbots.telegram")
@@ -99,6 +100,7 @@ class TelegramApi:
                 headers={"User-Agent": USER_AGENT},
                 transport=self._transport,
                 follow_redirects=False,
+                verify=shared_tls(),
             ) as client:
                 response = await client.post(f"{API}/bot{self._token}/{method}", json=body or {})
         except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
@@ -135,6 +137,7 @@ class TelegramApi:
                     headers={"User-Agent": USER_AGENT},
                     transport=self._transport,
                     follow_redirects=False,
+                    verify=shared_tls(),
                 ) as client,
                 client.stream("GET", f"{API}/file/bot{self._token}/{path}") as response,
             ):

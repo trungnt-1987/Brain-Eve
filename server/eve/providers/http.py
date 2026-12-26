@@ -18,6 +18,7 @@ import httpx
 
 from eve.core.errors import ConfigurationError
 from eve.core.log import redact_text
+from eve.core.tls import shared_tls
 from eve.providers.base import ProviderError
 from eve.providers.failover import (
     kind_from_status,
@@ -49,6 +50,7 @@ def make_client(timeout: float, transport: httpx.AsyncBaseTransport | None) -> h
         headers={"User-Agent": USER_AGENT},
         transport=transport,
         follow_redirects=False,
+        verify=shared_tls(),
     )
 
 

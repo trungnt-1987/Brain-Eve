@@ -54,6 +54,7 @@ from eve.chatbots.media import FILE_MAX_BYTES, MAX_FILES, SHAPES, Attachment
 from eve.chatbots.runtime import ChatbotRuntime, Incoming
 from eve.chatbots.store import AccountView, ChatbotStore
 from eve.core.errors import EveError, NotFoundError
+from eve.core.tls import shared_tls
 from eve.meta.pages import MetaPage, MetaPages
 from eve.security.secrets import SecretStore
 
@@ -217,6 +218,7 @@ class MessengerApi:
                     headers={"User-Agent": USER_AGENT, "Authorization": f"Bearer {self._token}"},
                     transport=self._transport,
                     follow_redirects=False,
+                    verify=shared_tls(),
                 ) as client:
                     response = await client.request(method, url, params=params, json=body)
             except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
@@ -422,6 +424,7 @@ class MessengerApi:
                         headers={"User-Agent": USER_AGENT},
                         transport=self._transport,
                         follow_redirects=False,
+                        verify=shared_tls(),
                     ) as client,
                     client.stream("GET", url) as response,
                 ):

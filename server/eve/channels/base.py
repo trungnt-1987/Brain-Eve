@@ -29,6 +29,7 @@ import httpx
 
 from eve.core.config import Settings
 from eve.core.errors import EveError, NotFoundError
+from eve.core.tls import shared_tls
 from eve.security.secrets import SecretStore
 
 logger = logging.getLogger("eve.channels")
@@ -288,6 +289,7 @@ class ChannelAdapter(ABC):
             headers={"User-Agent": USER_AGENT},
             transport=self._transport,
             follow_redirects=False,
+            verify=shared_tls(),
         )
 
     async def request_json(

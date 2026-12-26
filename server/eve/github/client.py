@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from eve.core.errors import EveError
+from eve.core.tls import shared_tls
 from eve.tools.web import ip_allowed
 
 API = "https://api.github.com"
@@ -84,7 +85,9 @@ class GitHubClient:
         self._clock = clock
 
     def _client(self) -> httpx.Client:
-        return httpx.Client(transport=self._transport, timeout=TIMEOUT, follow_redirects=False)
+        return httpx.Client(
+            transport=self._transport, timeout=TIMEOUT, follow_redirects=False, verify=shared_tls()
+        )
 
     def _headers(self, token: str | None) -> dict[str, str]:
         headers = {

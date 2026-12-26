@@ -34,6 +34,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 
 import httpx
 
+from eve.core.tls import shared_tls
 from eve.mcp.types import Level, Tool, ToolContext, ToolError
 
 logger = logging.getLogger(__name__)
@@ -192,6 +193,7 @@ class WebFetcher:
             timeout=self.timeout,
             trust_env=False,
             follow_redirects=False,
+            verify=shared_tls(trust_env=False),
         ) as client:
             current = url
             for _ in range(MAX_REDIRECTS + 1):
@@ -347,7 +349,9 @@ class WebSearch:
         if not sources:
             raise ToolError("web search is not configured")
         failed: list[str] = []
-        async with httpx.AsyncClient(transport=self._transport, timeout=self.timeout) as client:
+        async with httpx.AsyncClient(
+            transport=self._transport, timeout=self.timeout, verify=shared_tls()
+        ) as client:
             for name in sources:
                 try:
                     return await self._search(client, name, query, count)
