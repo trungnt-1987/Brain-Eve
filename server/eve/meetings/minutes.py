@@ -40,7 +40,6 @@ from eve.meetings.models import (
     MeetingTask,
 )
 from eve.meetings.paper import TEMPLATES, Block, Duty, Info, Minutes, Template, blocks, markdown
-from eve.meetings.paper_files import pdf_gaps
 from eve.meetings.speech import clean
 from eve.projects.models import Project
 from eve.projects.scope import PROJECTS_DIR
@@ -263,6 +262,8 @@ class MinutesDesk:
 
     def view(self, meeting_id: str, template: Template | None = None) -> MinutesView:
         """What the page shows."""
+        from eve.meetings.paper_files import pdf_gaps  # heavy: see paper_files
+
         with self._db.session() as session:
             row = self._open(session, meeting_id)
             minutes = self._minutes(session, row)

@@ -33,7 +33,6 @@ from eve.meetings.members import MemberStore, MemberView, ZaloFriend
 from eve.meetings.minutes import MinutesDesk
 from eve.meetings.models import Meeting, MeetingAttendee, MeetingDelivery, MeetingMailing
 from eve.meetings.paper import Template
-from eve.meetings.paper_files import DOCX, to_docx
 from eve.meetings.speech import clean
 from eve.security.audit import AuditLog
 
@@ -150,6 +149,8 @@ class _Letter:
 
 def letter(sender: str, to: str, subject: str, text: str, name: str, data: bytes) -> bytes:
     """One mail with the minutes. Raises ``ValueError`` for an address mail cannot go to."""
+    from eve.meetings.paper_files import DOCX  # heavy: see paper_files
+
     mail = EmailMessage()
     mail["From"], mail["To"] = Address(addr_spec=sender), Address(addr_spec=to)
     mail["Subject"] = subject
@@ -392,6 +393,8 @@ class Post:
 
     async def _send(self, job: _Letter) -> None:
         def prepare() -> tuple[MemberView | None, str, bytes]:
+            from eve.meetings.paper_files import to_docx  # heavy: see paper_files
+
             minutes, template = self._minutes.read(job.meeting, job.template)
             person = next((m for m in self._members.all() if m.id == job.member_id), None)
             data = to_docx(minutes, template, self._clock())
