@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
 from eve.core.errors import ConflictError, NotFoundError
+from eve.mcp.background import NO_ANSWER
 from eve.mcp.types import Level, Tool, ToolContext
 from eve.providers.base import ProviderEvent, ProviderRequest, ToolCall
 from eve.state import AppState
@@ -235,6 +236,43 @@ def test_job_plans_works_and_synthesizes(brain: AppState) -> None:
     with brain.db.session() as session:
         turns = session.query(TeamTurn).filter(TeamTurn.job_id == job.id).all()
         assert [(t.provider, t.model) for t in turns] == [("fake", "fake-1")] * 3
+
+
+def test_a_step_without_a_word_is_asked_once_more_then_fails(brain: AppState) -> None:
+    """RQA3-02: such a step was "Xong" with "(không có nội dung)" in the group."""
+    call = ToolCall(id="t1", name="brain_search", arguments={"query": "kho"})
+    provider = Play(["kế hoạch", call, "", "Kho còn 12 máy.", "tổng kết"])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    job_id = brain.teams.post(tid, "Kho?", client_msg_id="c-0000201", as_job=True, actor="t").job.id  # type: ignore[union-attr]
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert job.status == "done"
+    assert job.step_list[1].output == "Kho còn 12 máy."
+    asked = provider.requests[3]
+    assert not asked.tools
+    assert "## brain_search" in asked.messages[-1].content
+
+    silent: list[list[Any]] = [["kế hoạch", call, "", ""], [""], ["kế hoạch", "ok", ""]]
+    for number, answers in enumerate(silent):
+        provider.answers = list(answers)
+        job_id = brain.teams.post(
+            tid, "Kho?", client_msg_id=f"c-000021{number}", as_job=True, actor="t"
+        ).job.id  # type: ignore[union-attr]
+        drain(brain)
+        job = brain.teams.job(tid, job_id)
+        assert (job.status, job.blocked) == ("blocked", "error")
+        assert NO_ANSWER in job.blocked_note
+        assert job.step_list[-1].status == "error"
+    assert not [m for m in brain.teams.messages(tid) if "không có nội dung" in m.text]
+
+
+def test_a_reply_without_a_word_says_so(brain: AppState) -> None:
+    tid, _ = team_with(brain, Play([""]), "Bán hàng")
+    brain.teams.post(tid, "Chào", client_msg_id="c-0000220", actor="t")
+    drain(brain)
+    assert brain.teams.messages(tid)[-1].text.endswith(f"chưa trả lời được: {NO_ANSWER}")
+    with brain.db.session() as session:
+        assert session.query(TeamTurn).one().status == "error"
 
 
 def test_outside_action_is_held_and_runs_once_after_approval(brain: AppState) -> None:
@@ -486,6 +524,60 @@ def test_restart_gives_back_or_resumes(brain: AppState) -> None:
         step = session.query(TeamStep).one()
         assert (step.status, step.resumes) == ("pending", 1)
         assert session.get(TeamJob, job_id).status == "queued"  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize("lost_step", ["_keep_lessons", "_finish_turn"])
+def test_a_database_error_after_a_reply_closes_the_turn(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch, lost_step: str
+) -> None:
+    """RQA3-01: the answer was in the group, the turn stayed "running" for ever."""
+    tid, _ = team_with(brain, Play(["Chào."]), "Bán hàng")
+    runner = brain.team_runner
+    real = getattr(runner, lost_step)
+    failed: list[int] = []
+
+    def flaky(*args: Any) -> Any:
+        if not failed:
+            failed.append(1)
+            raise OperationalError("x", None, Exception("database is locked"))
+        return real(*args)
+
+    monkeypatch.setattr(runner, lost_step, flaky)
+    brain.teams.post(tid, "Chào", client_msg_id="c-0000230", actor="t")
+    drain(brain)
+    with brain.db.session() as session:
+        assert [t.status for t in session.query(TeamTurn)] == ["done"]
+    assert failed
+
+
+def test_a_restart_never_answers_a_message_twice(brain: AppState) -> None:
+    """RQA3-01: the answer was posted but the end of its turn was not stored."""
+    provider = Play(["Chào."])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    brain.teams.post(tid, "Chào", client_msg_id="c-0000231", actor="t")
+    drain(brain)
+    with brain.db.session() as session:
+        session.query(TeamTurn).update({"status": "running", "finished_at": None})
+    assert brain.team_runner.recover() == {"requeued": 0, "resumed": 0, "stopped": 0}
+    drain(brain)
+    assert len(provider.requests) == 1
+    assert [m.text for m in brain.teams.messages(tid)][1:] == ["Chào", "Chào."]
+    with brain.db.session() as session:
+        assert session.query(TeamTurn).one().status == "done"
+
+
+def test_stop_closes_a_reply_nobody_writes(brain: AppState) -> None:
+    tid, _ = team_with(brain, FakeProvider(), "Bán hàng")
+    for number in range(2):
+        brain.teams.post(tid, f"Chào {number}", client_msg_id=f"c-000024{number}", actor="t")
+    with brain.db.session() as session:
+        session.query(TeamTurn).update({"status": "running"})
+        first, second = (t.id for t in session.query(TeamTurn).order_by(TeamTurn.id))
+    brain.team_runner._answering.add(second)  # this one is being written
+    assert brain.teams.stop_replies(tid, actor="t") == 1
+    with brain.db.session() as session:
+        assert session.get(TeamTurn, first).status == "cancelled"  # type: ignore[union-attr]
+        assert session.get(TeamTurn, second).status == "running"  # type: ignore[union-attr]
 
 
 def test_edit_voids_older_steps_and_cancel(brain: AppState) -> None:

@@ -161,8 +161,10 @@
       "error": "lỗi",
       "denied": "bị chặn",
       "timeout": "quá thời gian",
-      "cancelled": "đã huỷ"
+      "cancelled": "đã huỷ",
+      "stopped": "đã dừng, có thể đã chạy"
     },
+    "toolStopped": "Đã dừng khi công cụ \"{{names}}\" đang chạy: có thể nó đã chạy xong. Eve không tự chạy lại.",
     "confirm": {
       "title": "Cho phép Eve chạy \"{{name}}\"?",
       "serviceTitle": "{{service}} hỏi trước khi làm việc này",

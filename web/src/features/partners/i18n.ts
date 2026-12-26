@@ -177,7 +177,7 @@ const vi = {
     fromStore:
       'Trợ lý này cài từ Eve Store. Khi sửa tên, vai trò hoặc hướng dẫn rồi Lưu, nó thành bản của bạn: Eve Store không cập nhật và không gỡ nó nữa (muốn bỏ thì xoá ở trang này).',
     untrusted:
-      'Nội dung này đến từ bên ngoài (nhập từ gói chia sẻ, hoặc viết trong một cuộc trò chuyện có nội dung lạ). Hội thoại dùng nó sẽ hỏi trước khi gửi dữ liệu ra ngoài. Đọc lại rồi bấm Lưu để tin cậy.',
+      'Nội dung này đến từ bên ngoài (nhập từ gói chia sẻ, hoặc viết trong một cuộc trò chuyện có nội dung lạ). Hội thoại dùng nó sẽ hỏi trước khi gửi dữ liệu ra ngoài, trừ hội thoại đặt Toàn quyền (mức mặc định). Đọc lại rồi bấm Lưu để tin cậy.',
     trust: 'Lưu và tin cậy',
     welcomeAgent: 'Trò chuyện riêng với {{name}}. Trợ lý trả lời theo vai trò, hướng dẫn và bộ nhớ riêng.',
     welcomeWorkflow:
@@ -289,7 +289,7 @@ const vi = {
       failed: 'Không đọc được gói: {{message}}',
       notZip: 'Tệp này không phải gói .zip do Eve xuất. Chọn tệp .zip lấy từ nút Xuất của trợ lý hoặc quy trình.',
       tooLarge: 'Gói quá lớn (giới hạn 2 MB).',
-      note: 'Gói chia sẻ chỉ chứa ghi chú .md. Đọc kỹ nội dung trước khi thêm: mọi thứ nhập vào được coi là nội dung lạ (chat dùng nó sẽ hỏi trước khi gửi dữ liệu ra ngoài) cho tới khi bạn bấm Lưu trong form; tài liệu không được ghim sẵn; kỹ năng nhập vào ở trạng thái tắt.',
+      note: 'Gói chia sẻ chỉ chứa ghi chú .md. Đọc kỹ nội dung trước khi thêm: mọi thứ nhập vào được coi là nội dung lạ (chat dùng nó sẽ hỏi trước khi gửi dữ liệu ra ngoài, trừ chat đặt Toàn quyền, mức mặc định) cho tới khi bạn bấm Lưu trong form; tài liệu không được ghim sẵn; kỹ năng nhập vào ở trạng thái tắt.',
       read: 'Đọc nội dung',
       files: 'Tài liệu nó gắn: {{list}}',
       close: 'Đóng',
@@ -471,7 +471,7 @@ const en: typeof vi = {
     fromStore:
       'This assistant was installed from Eve Store. Once you change its name, role or instructions and save, it is yours: Eve Store no longer updates or removes it (delete it on this page when you no longer want it).',
     untrusted:
-      'This came from outside (a share package, or a chat with third-party text). Chats using it ask before sending data out. Read it, then save to trust it.',
+      'This came from outside (a share package, or a chat with third-party text). Chats using it ask before sending data out, except chats set to Full (the default). Read it, then save to trust it.',
     trust: 'Save and trust',
     welcomeAgent: "A private chat with {{name}}. The assistant answers by its role, instructions and own memory.",
     welcomeWorkflow:
@@ -583,7 +583,7 @@ const en: typeof vi = {
       failed: 'Cannot read the package: {{message}}',
       notZip: 'This file is not a .zip package exported by Eve. Choose a .zip from the Export button of an assistant or a workflow.',
       tooLarge: 'The package is too large (the limit is 2 MB).',
-      note: 'A share package holds only .md notes. Read it before adding: everything imported counts as third-party text (a chat using it asks before sending data out) until you press Save in its form; documents are not pinned; imported skills arrive switched off.',
+      note: 'A share package holds only .md notes. Read it before adding: everything imported counts as third-party text (a chat using it asks before sending data out, except one set to Full, the default) until you press Save in its form; documents are not pinned; imported skills arrive switched off.',
       read: 'Read the content',
       files: 'Documents it names: {{list}}',
       close: 'Close',

@@ -40,6 +40,8 @@ export interface SandboxStatus {
   ok: boolean;
   /** Why it does not answer, when ok is false. */
   detail: string;
+  /** The same as a code with a sentence in each language (``sandbox.reasons``). */
+  reason?: string;
   python: string;
   node: string;
   slots: number;

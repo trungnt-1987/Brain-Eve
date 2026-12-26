@@ -199,7 +199,8 @@ Confirmer = Callable[[ConfirmRequest], Awaitable[ConfirmDecision]]
 
 @dataclass(frozen=True)
 class Outcome:
-    """Result of one call as the model will see it. ``status`` is ok, error, denied, timeout."""
+    """Result of one call as the model will see it. ``status`` is ok, error, denied, timeout,
+    cancelled (stopped before it ran) or stopped (stopped while it ran: it may have acted)."""
 
     tool: str
     status: str

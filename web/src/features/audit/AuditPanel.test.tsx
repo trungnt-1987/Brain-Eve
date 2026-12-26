@@ -11,6 +11,7 @@ import i18n from '../../i18n';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import { SkillsPage } from '../skills/SkillsPage';
 import type { SkillSummary } from '../skills/api';
+import { SandboxLine } from './AuditPanel';
 import type { AuditWorkspace } from './api';
 
 const AUDIT: SkillSummary = {
@@ -88,6 +89,20 @@ describe('security-audit panel', () => {
     renderPage(false);
     await screen.findByText('Kiểm tra bảo mật mã nguồn');
     expect(screen.queryByRole('button', { name: /Mã cần kiểm tra/ })).toBeNull();
+  });
+
+  it('says why the sandbox is down in the language of the page (RQA1-03)', async () => {
+    const down = { ...READY, ok: false, detail: 'Hộp cát (eve-sandbox) chưa chạy trên máy chủ này', reason: 'not_started' };
+    await i18n.changeLanguage('en');
+    try {
+      render(<SandboxLine status={down} />);
+      expect(screen.getByRole('status').textContent).toBe(
+        'The sandbox is not running: code audits and skill scripts cannot run. ' +
+          '(the eve-sandbox service is not switched on on this server)',
+      );
+    } finally {
+      await i18n.changeLanguage('vi');
+    }
   });
 
   it('lists the code, the sandbox state, and starts the audit in the chat', async () => {

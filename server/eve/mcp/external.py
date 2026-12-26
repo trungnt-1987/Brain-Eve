@@ -448,7 +448,7 @@ class ExternalServers:
         self._redirect = oauth_redirect_url
         #: Since v0.1.0 the address may come from Remote access, known only at run time.
         self.redirect_source: Callable[[], str | None] | None = None
-        self._connector = connector or default_connector(log_dir)
+        self._connector = connector or default_connector(log_dir, timeout)
         self._connections: dict[str, _Connection] = {}
         #: Connections that take no new call but still finish one.
         self._leaving: set[_Connection] = set()
@@ -1039,6 +1039,8 @@ def problem_of(exc: BaseException) -> str:
     for _ in range(8):  # the MCP client wraps the cause in task groups
         if isinstance(leaf, BaseExceptionGroup) and leaf.exceptions:
             leaf = leaf.exceptions[0]
+        elif type(leaf).__name__ == "ConnectionClosedError" and leaf.__cause__ is not None:
+            leaf = leaf.__cause__  # the network error of the one call that failed
         else:
             break
     if isinstance(leaf, AddressRefusedError):
@@ -1102,8 +1104,9 @@ def render_result(result: Any) -> str:
     return "\n".join(parts)
 
 
-def default_connector(log_dir: Path) -> Connector:
-    """Real transports: stdio subprocess or Streamable HTTP via the ``mcp`` SDK."""
+def default_connector(log_dir: Path, timeout: float) -> Connector:
+    """Real transports: stdio subprocess or Streamable HTTP via the ``mcp`` SDK. ``timeout``:
+    the limit of one tool call, which always ends before the one of the HTTP client."""
 
     @asynccontextmanager
     async def connect(
@@ -1130,11 +1133,16 @@ def default_connector(log_dir: Path) -> Connector:
         if not cfg.url:
             raise McpServerError(f"MCP server {server_id!r} has no URL")
         hooks = {"request": [sign_in_guard(cfg.url)]} if auth is not None else None
+        limits = httpx2.Timeout(30.0, read=max(300.0, timeout + 30.0))
         async with (
             httpx2.AsyncClient(
-                headers=cfg.headers, auth=auth, timeout=60.0, event_hooks=hooks
+                headers=cfg.headers, auth=auth, timeout=limits, event_hooks=hooks
             ) as http,
-            Client(streamable_http_client(cfg.url, http_client=http)) as client,
+            # A network error on one call fails that call only: the calls of other chats on
+            # this connection go on (RQA2-02).
+            Client(
+                streamable_http_client(cfg.url, http_client=http, keep_open_on_network_error=True)
+            ) as client,
         ):
             yield client
 

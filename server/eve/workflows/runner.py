@@ -38,7 +38,7 @@ from eve.agents.models import WorkflowRun
 from eve.agents.persona import PersonaService, PersonaTurn
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError
-from eve.mcp.background import BackgroundTools
+from eve.mcp.background import NO_ANSWER, BackgroundTools
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode, Outcome, ToolContext
 from eve.projects.scope import ProjectScope
 from eve.providers.base import CancelToken, Message, ProviderError, ProviderRequest, Role, ToolCall
@@ -319,6 +319,7 @@ class WorkflowRunner:
         )
         if self.tools is None or mode is Mode.OFF:
             completion, used = await self.registry.complete(request, steps, cancel)
+            spoken(completion.text, cancel)
             note = self.registry.stand_in_note(turn.provider, used, completion.model)
             return _with_note(str(completion.text).strip(), note)
 
@@ -357,11 +358,19 @@ class WorkflowRunner:
             )
 
         result = await self.tools.complete(
-            self.registry, steps, request, guard.ctx, mode=mode, confirm=approve, on_call=seen
+            self.registry,
+            steps,
+            request,
+            guard.ctx,
+            mode=mode,
+            confirm=approve,
+            on_call=seen,
+            stop=cancel,
         )
         receipts.extend(result.receipts)
         # A tool read third-party text in this turn: the rest of the run is guarded too.
         await self._taint_if(guard, await asyncio.to_thread(self.tools.hub.tainted, guard.ctx))
+        spoken(result.text, cancel)
         note = await asyncio.to_thread(
             self.registry.stand_in_note, turn.provider, result.step, result.model
         )
@@ -491,6 +500,10 @@ class WorkflowRunner:
                     }
                     status, error, failed = "error", error or record.error, record.i
                     break
+                if cancel.cancelled:  # also in the last step: half an answer is not a result
+                    record.status = "stopped"
+                    status, error, failed = "stopped", stopped_text(record), record.i
+                    break
                 record.status = "done"
                 prev = output
                 yield {
@@ -562,6 +575,9 @@ class WorkflowRunner:
                 record=record,
                 receipts=receipts,
             )
+            if cancel.cancelled:
+                record.output = raw
+                return raw
             learned = await asyncio.to_thread(
                 self.persona.learn,
                 turn,
@@ -615,13 +631,28 @@ class WorkflowRunner:
         return output
 
 
+def spoken(text: str, cancel: CancelToken) -> None:
+    """A step whose Model wrote nothing, also when asked again, failed (RQA3-02)."""
+    if not text.strip() and not cancel.cancelled:
+        raise EveError(NO_ANSWER)
+
+
+def stopped_text(record: StepRecord) -> str:
+    """Why a run ended at "Dừng", naming a tool that was running: it may have done its work."""
+    names = [str(c["tool"]) for c in record.calls if c.get("status") == "stopped"]
+    if not names:
+        return "Đã dừng"
+    return f"Đã dừng khi công cụ {names[-1]} đang chạy: có thể nó đã chạy xong"
+
+
 def done_message(result: RunResult, step_names: list[str]) -> str:
     """The answer a run leaves in the chat (a run never ends without one)."""
     if result.status == "done":
         body = result.output.strip() or "(quy trình xong nhưng không có nội dung)"
         return f"Lần chạy #{result.number} · {result.steps} bước · {result.seconds} giây\n\n{body}"
     if result.status == "stopped":
-        return f"Lần chạy #{result.number} đã dừng."
+        more = f" {result.error}." if result.error not in ("", "Đã dừng") else ""
+        return f"Lần chạy #{result.number} đã dừng.{more}"
     if result.failed_step is None:
         return f"Quy trình dừng vì lỗi: {result.error or 'không rõ lý do'}"
     name = step_names[result.failed_step] if result.failed_step < len(step_names) else ""

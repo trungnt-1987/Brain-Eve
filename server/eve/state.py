@@ -714,6 +714,7 @@ class AppState:
         # Trợ lý, Eve Core and Quy trình (v0.0.3 A1, A8).
         self.chat.persona = self.persona
         self.chat.workflows = self.workflow_runner
+        self.workflow_runner.registry = self.chat.registry.metered("workflow")
         self.chat.skill_command = self._skill_command
         self.persona.learning_on = lambda: not self.learning.prefs().paused
         # Task cards link notes and chats of this Brain (M9 PR6, C4).

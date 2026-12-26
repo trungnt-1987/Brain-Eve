@@ -15,7 +15,7 @@ from eve.usage.models import UsageEvent
 logger = logging.getLogger(__name__)
 
 #: What the ledger accepts; the Usage page names each.
-SOURCES = ("chatbot", "background", "image")
+SOURCES = ("chatbot", "background", "workflow", "image")
 KEEP = timedelta(days=366)
 #: Prune about once per this many writes (cheap and enough).
 PRUNE_EVERY = 500

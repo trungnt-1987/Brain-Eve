@@ -36,6 +36,20 @@ describe('MessageFooter and MessageError', () => {
     await i18n.changeLanguage('vi');
   });
 
+  it('says that a tool stopped while it ran may have done its work', () => {
+    both({
+      ...BASE,
+      status: 'cancelled',
+      meta: {
+        tools: [
+          { name: 'web_fetch', status: 'ok' },
+          { name: 'm__mail__send', status: 'stopped' },
+        ],
+      },
+    });
+    expect(screen.getByRole('note')).toHaveTextContent('Đã dừng khi công cụ "m__mail__send" đang chạy');
+  });
+
   it('says why an answer failed and shows its status', () => {
     const { container } = both({ ...BASE, meta: { error: 'provider_unavailable' } });
     expect(screen.getByRole('note')).toHaveTextContent('Model này chưa được kết nối: chưa có khoá API hoặc địa chỉ.');

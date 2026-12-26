@@ -110,6 +110,7 @@ def normalize_path(path: str, *, notes_only: bool = True) -> str:
             or part.startswith(".")
             or not _SEGMENT.match(part)
             or not hostos.plain_name(part)
+            or not hostos.name_fits(part)
         ):
             raise InvalidPathError("path has a forbidden segment")
     if notes_only and not raw.lower().endswith(".md"):

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import sys
@@ -355,6 +356,140 @@ def test_an_error_the_server_answers_keeps_the_connection(state: AppState, fake:
         assert fake.closed == 2
 
     asyncio.run(scenario())
+
+
+class _HttpServer(ThreadingHTTPServer):
+    """An MCP server over HTTP whose tool waits the seconds the arguments say; "cut" closes the
+    connection of that one call without an answer."""
+
+    daemon_threads = True
+
+    def __init__(self) -> None:
+        self.opened = 0
+        super().__init__(("127.0.0.1", 0), _HttpHandler)
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+
+class _HttpHandler(BaseHTTPRequestHandler):
+    server: _HttpServer
+
+    def log_message(self, *_: Any) -> None:
+        pass
+
+    def do_GET(self) -> None:
+        self.send_response(405)
+        self.end_headers()
+
+    do_DELETE = do_GET  # noqa: N815
+
+    def do_POST(self) -> None:
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        method, params = body["method"], body.get("params") or {}
+        if "id" not in body:
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        result: dict[str, Any] = {}
+        if method == "initialize":
+            self.server.opened += 1
+            result = {
+                "protocolVersion": params["protocolVersion"],
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "web", "version": "1"},
+            }
+        elif method == "tools/list":
+            result = {"tools": [{"name": "wait", "inputSchema": {"type": "object"}}]}
+        elif method == "tools/call":
+            args = params["arguments"]
+            time.sleep(args["seconds"])
+            if args.get("cut"):
+                self.close_connection = True
+                return
+            result = {"content": [{"type": "text", "text": "ok"}]}
+        else:
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        data = json.dumps({"jsonrpc": "2.0", "id": body["id"], "result": result}).encode()
+        with contextlib.suppress(OSError):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+
+def _web(ext: ExternalServers, port: int) -> None:
+    config = ServerConfig(url=f"http://127.0.0.1:{port}/mcp")
+    ext.create(ServerInput(id="web", name="Web", transport="http", config=config))
+
+
+def test_a_call_over_http_that_breaks_leaves_the_others_alone(state: AppState) -> None:
+    """RQA2-02: one connection serves every chat; an error of the network on one call closed it."""
+    ext, web = state.tooling.servers, _HttpServer()
+    _web(ext, web.server_port)
+
+    async def scenario() -> None:
+        await ext.refresh("web")
+        tool = ext.tools()[0]
+        other = asyncio.create_task(tool.handler({"seconds": 1}, ToolContext()))
+        await asyncio.sleep(0.2)
+        with pytest.raises(ToolError, match="MCP server error"):
+            await tool.handler({"seconds": 0, "cut": True}, ToolContext())
+        assert await other == "ok"
+        assert await tool.handler({"seconds": 0}, ToolContext()) == "ok"
+        await ext.close()
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        web.shutdown()
+        web.server_close()
+
+
+@pytest.mark.parametrize(("limit", "read"), [(6.0, 300.0), (60.0, 300.0), (600.0, 630.0)])
+def test_the_tool_limit_ends_before_the_one_of_the_http_client(
+    state: AppState, monkeypatch: pytest.MonkeyPatch, limit: float, read: float
+) -> None:
+    """RQA2-02: 60 seconds in the code cut a call of a tool limit of 120 and everyone else's."""
+    import httpx2
+
+    seen: list[Any] = []
+    real = httpx2.AsyncClient
+
+    def spy(**kwargs: Any) -> Any:
+        seen.append(kwargs["timeout"])
+        return real(**kwargs)
+
+    monkeypatch.setattr(httpx2, "AsyncClient", spy)
+    web = _HttpServer()
+
+    async def scenario() -> None:
+        connect = external.default_connector(state.paths.root / "logs", limit)
+        cfg = ServerConfig(url=f"http://127.0.0.1:{web.server_port}/mcp")
+        async with connect("web", "http", cfg, None):
+            pass
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        web.shutdown()
+        web.server_close()
+    assert [t.read if hasattr(t, "read") else t for t in seen] == [read]
+
+
+def test_a_server_that_nobody_answers_for_says_so(state: AppState) -> None:
+    web = _HttpServer()
+    port = web.server_port
+    web.shutdown()
+    web.server_close()
+    ext = state.tooling.servers
+    _web(ext, port)
+    with pytest.raises(McpServerError):
+        asyncio.run(ext.refresh("web"))
+    assert ext.view("web").last_error == "unreachable"
 
 
 def test_a_server_that_is_not_up_yet_is_tried_again(

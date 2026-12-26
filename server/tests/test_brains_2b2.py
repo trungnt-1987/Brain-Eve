@@ -273,6 +273,22 @@ def test_export_knowledge_and_import(api: TestClient, state: AppState) -> None:
         assert [r.path for r in session.query(LearnedMemory)] == ["memory/so-thich.md"]
 
 
+def test_a_project_without_files_travels_too(api: TestClient, state: AppState) -> None:
+    """RQA1-01: its folder is made with the first file, so the import dropped the project."""
+    src = new_brain(api, "Nguồn")
+    state.core.brains.get(src).brain.write("notes/a.md", "x", actor="test")
+    made = api.post(f"/api/b/{src}/projects", json={"name": "Cửa hàng"}).json()
+    link = f"/api/b/{src}/projects/{made['id']}/documents/notes"
+    assert api.post(link, json={"path": "notes/a.md"}).status_code in (200, 201)
+    done = finish(api, upload(api, export(api, src)[1]))
+    assert done["state"] == "done", done
+    base = f"/api/b/{done['brain_id']}/projects"
+    [project] = api.get(base).json()
+    assert project["name"] == "Cửa hàng"
+    docs = api.get(f"{base}/{project['id']}/documents").json()
+    assert [d["note_path"] for d in docs] == ["notes/a.md"]
+
+
 def test_export_download_is_audited_once_with_the_address(api: TestClient, state: AppState) -> None:
     """A download manager asks for a file many times (pieces, retries): one event for each
     session. Events made while serving a request carry the client address (A.8.15)."""

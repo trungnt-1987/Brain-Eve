@@ -9,6 +9,7 @@ import base64
 import json
 import os
 import time
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -203,6 +204,37 @@ def test_wake_ups_reach_the_chatbots_with_the_owner_channel_off(
         with pytest.raises(AuthenticationError):
             post(event, secret, token)
     assert len(seen) == 1
+
+
+def test_a_wake_up_ends_the_pause_after_a_long_outage(
+    full: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The sidecar was away: Eve reads again after 5, 10, 20… up to 300 seconds, and sat that
+    out although the sidecar had come back and said there was news."""
+    state, _, _ = full
+    feed = state.chatbots.zalo
+    assert feed is not None
+    account = SimpleNamespace(id="1", external_id="chinh")
+    reads: list[float] = []
+
+    async def read_once(_: Any) -> int:
+        reads.append(time.monotonic())
+        raise EveError("sidecar away")
+
+    monkeypatch.setattr(feed, "read_once", read_once)
+    monkeypatch.setattr(feed.store, "account", lambda _: account)
+    monkeypatch.setattr(feed.store, "account_state", lambda *_, **__: None)
+
+    async def scenario() -> None:
+        pump = asyncio.create_task(feed._pump("1"))
+        await asyncio.sleep(0.2)
+        assert len(reads) == 1
+        feed._on_feed({"account": "chinh", "kinds": ["message"], "cursor": 5})
+        await asyncio.sleep(0.2)
+        assert len(reads) == 2  # at once; the next pause runs again
+        pump.cancel()
+
+    asyncio.run(scenario())
 
 
 def test_tool_set_levels_and_reads(full: Any) -> None:

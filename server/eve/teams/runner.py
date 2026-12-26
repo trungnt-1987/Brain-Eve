@@ -44,6 +44,7 @@ from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.core.log import redact_text
+from eve.mcp.background import NO_ANSWER, final_ask
 from eve.mcp.finder import unwrap
 from eve.mcp.hub import McpHub
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, ToolContext
@@ -362,6 +363,9 @@ class TeamRunner:
         self.tools_enabled: Callable[[], bool] = lambda: True
         self.max_tokens: Callable[[], int] = lambda: 4096
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        #: Replies being written now; "Dừng" closes any other one left "running".
+        self._answering: set[int] = set()
+        self.teams.answering = lambda: set(self._answering)
         self._locks: dict[tuple[str, str], asyncio.Lock] = {}
         self._slots: dict[str, asyncio.Semaphore] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -626,6 +630,10 @@ class TeamRunner:
                         turn.status = "queued"
                         out["requeued"] += 1
                         continue
+                    if self._answered(session, turn):
+                        # Only the end of the turn was not stored: the answer stands (RQA3-01).
+                        turn.status, turn.finished_at = "done", now
+                        continue
                     turn.status, turn.finished_at = "interrupted", now
                     # A judge batch cut short is not asked again (its decisions may be stored).
                     if turn.resumes < RESUME_MAX and turn.role not in JUDGE_ROLES:
@@ -664,6 +672,37 @@ class TeamRunner:
                 update(TeamJob).where(TeamJob.status == "running").values(status="queued")
             )
         return out
+
+    @staticmethod
+    def _answered(session: Any, turn: TeamTurn) -> bool:
+        """Whether the answer of a chat turn is in the group already."""
+        if turn.message_id is None or turn.role in JUDGE_ROLES:
+            return False
+        rows = session.scalars(
+            select(TeamMessage.meta).where(
+                TeamMessage.team_id == turn.team_id,
+                TeamMessage.id > turn.message_id,
+                TeamMessage.author == f"agent:{turn.agent}",
+            )
+        )
+        return any((meta or {}).get("reply_to") == turn.message_id for meta in rows)
+
+    async def _until_stored(self, what: str, func: Callable[..., None], *args: Any) -> None:
+        """Run ``func``, again and again with growing pauses while the database fails: a row
+        left "running" is never picked up again."""
+        delay = 0.0
+        while True:
+            await asyncio.sleep(delay)
+            try:
+                await asyncio.to_thread(func, *args)
+                return
+            except Exception:
+                logger.warning("%s could not be stored", what, exc_info=True)
+                delay = min(60.0, delay * 2 + 1)
+
+    async def _close_turn(self, turn_id: int, status: str, error: str = "") -> None:
+        what = "the end of a team turn"
+        await self._until_stored(what, self._finish_turn, turn_id, status, error)
 
     # ------------------------------------------------------------------ prompts
     def _agent(self, slug: str) -> Agent | None:
@@ -961,8 +1000,15 @@ class TeamRunner:
             raise EveError("tools are not available")
         specs = tuple(hub.specs(Mode.FULL))
 
+        said: list[str] = []  # what the Model read back from each call
+
         async def run(call: ToolCall) -> tuple[str, str]:
             call = unwrap(call)  # the gate looks at the tool inside, as the Hub does
+            text, status = await gated(call)
+            said.append(f"## {call.name}\n{text}")
+            return text, status
+
+        async def gated(call: ToolCall) -> tuple[str, str]:
             tool = await asyncio.to_thread(hub.find, call.name)
             tainted = gate.tainted or await asyncio.to_thread(hub.tainted, gate.ctx)
             outside = gate.outside(tool, tainted)
@@ -1007,21 +1053,28 @@ class TeamRunner:
 
         messages = list(request.messages)
         texts: list[str] = []
-        for round_no in range(WORK_ROUNDS + 1):
-            attempt = replace(
-                request,
-                messages=messages,
-                tools=specs if round_no < WORK_ROUNDS else (),
-                tool_runner=run,
-                max_tool_rounds=WORK_ROUNDS,
-            )
-            completion, used = await self.providers.complete(attempt, steps)
+
+        async def ask(attempt: ProviderRequest) -> Completion:
+            got: tuple[Completion, Any] = await self.providers.complete(attempt, steps)
+            completion, used = got
             if answered is not None:
                 answered.append((used, completion.model))
             if turn_id is not None:
                 await asyncio.to_thread(self._usage, turn_id, completion, used)
             if completion.text.strip():
                 texts.append(completion.text.strip())
+            return completion
+
+        for round_no in range(WORK_ROUNDS + 1):
+            completion = await ask(
+                replace(
+                    request,
+                    messages=messages,
+                    tools=specs if round_no < WORK_ROUNDS else (),
+                    tool_runner=run,
+                    max_tool_rounds=WORK_ROUNDS,
+                )
+            )
             if not completion.tool_calls:
                 break
             messages.append(
@@ -1030,6 +1083,8 @@ class TeamRunner:
             for call in completion.tool_calls:
                 text, _ = await run(call)
                 messages.append(Message(Role.TOOL, text, tool_call_id=call.id, name=call.name))
+        if said and not texts and not gate.held and await asyncio.to_thread(gate.alive):
+            await ask(final_ask(request, said))  # asked once more, as reminders do (RQA3-02)
         return "\n\n".join(texts)
 
     # ------------------------------------------------------------------ replies
@@ -1095,6 +1150,13 @@ class TeamRunner:
     async def reply(self, turn_id: int) -> str:
         """One assistant answers one of the owner's messages, or speaks up by itself when the
         judge chose it (4D). Returns the turn's status."""
+        self._answering.add(turn_id)
+        try:
+            return await self._reply(turn_id)
+        finally:
+            self._answering.discard(turn_id)
+
+    async def _reply(self, turn_id: int) -> str:
         turn = await asyncio.to_thread(self._start_turn, turn_id)
         if turn is None:
             return "skipped"
@@ -1157,13 +1219,15 @@ class TeamRunner:
             tainted = tainted or docs_untrusted
             text = await self._call(turn_id, team_id, agent, system, prompt)
             text, lessons = self._take_lessons(text)
+            if not text.strip() and volunteer is None:
+                raise EveError(NO_ANSWER)  # somebody waits for it (RQA3-02)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             message = exc.message if isinstance(exc, EveError) else (str(exc) or "lỗi")
             if not isinstance(exc, EveError):
                 logger.warning("team reply failed", exc_info=True)
-            await asyncio.to_thread(self._finish_turn, turn_id, "error", message)
+            await self._close_turn(turn_id, "error", message)
             if turn.judge_id:
                 await asyncio.to_thread(self.teams.judge.demote, turn.judge_id, "turn_blocked")
             await asyncio.to_thread(
@@ -1187,23 +1251,26 @@ class TeamRunner:
             raise
         except Exception:
             logger.warning("team reply could not be stored", exc_info=True)
-            await asyncio.to_thread(self._finish_turn, turn_id, "error", "lỗi khi lưu trả lời")
+            await self._close_turn(turn_id, "error", "lỗi khi lưu trả lời")
             return "error"
-        await asyncio.to_thread(
-            self._keep_lessons,
-            team_id,
-            agent.slug,
-            lessons,
-            [f"team-turn:{turn_id}"],
-            bool(untrusted or tainted),
-        )
-        await asyncio.to_thread(self._peers_seen, team_id, agent.slug, turn_id)
-        if volunteer is not None:
-            if posted is not None:
-                await asyncio.to_thread(self.teams.judge.note_message, volunteer.id, posted)
-            else:
-                await asyncio.to_thread(self.teams.judge.demote, volunteer.id, "turn_blocked")
-        await asyncio.to_thread(self._finish_turn, turn_id, "done")
+        try:
+            await asyncio.to_thread(
+                self._keep_lessons,
+                team_id,
+                agent.slug,
+                lessons,
+                [f"team-turn:{turn_id}"],
+                bool(untrusted or tainted),
+            )
+            await asyncio.to_thread(self._peers_seen, team_id, agent.slug, turn_id)
+            if volunteer is not None:
+                if posted is not None:
+                    await asyncio.to_thread(self.teams.judge.note_message, volunteer.id, posted)
+                else:
+                    await asyncio.to_thread(self.teams.judge.demote, volunteer.id, "turn_blocked")
+        except Exception:  # the answer is in the group: the turn is done all the same (RQA3-01)
+            logger.warning("a team reply was only partly noted", exc_info=True)
+        await self._close_turn(turn_id, "done")
         return "done"
 
     async def _apply_reply(
@@ -1723,9 +1790,9 @@ class TeamRunner:
             raise
         except Exception as exc:
             logger.warning("team judge failed", exc_info=True)
-            await asyncio.to_thread(self._finish_turn, turn.id, "error", str(exc)[:300])
+            await self._close_turn(turn.id, "error", str(exc)[:300])
             return "error"
-        await asyncio.to_thread(self._finish_turn, turn.id, "done")
+        await self._close_turn(turn.id, "done")
         return "done"
 
     def _judge_after(self, batch: Batch, decisions: list[DecisionView]) -> None:
@@ -2351,17 +2418,9 @@ class TeamRunner:
         except Exception:
             # Between two steps, most often the database (DEV5-10).
             logger.warning("team job failed between steps", exc_info=True)
-        delay = 0.0
-        while True:
-            # A job left "running" is never picked up again: stop it so that the owner has
-            # "Thử lại", however long the database stays away.
-            await asyncio.sleep(delay)
-            try:
-                await asyncio.to_thread(self._stop_broken, job_id)
-                return "blocked"
-            except Exception:
-                logger.warning("team job could not be stopped", exc_info=True)
-                delay = min(60.0, delay * 2 + 1)
+        # Stopped so that the owner has "Thử lại", however long the database stays away.
+        await self._until_stored("a stopped team job", self._stop_broken, job_id)
+        return "blocked"
 
     def _stop_broken(self, job_id: int) -> None:
         """Stop a job whose run ended in an error of Eve itself: what was at work is an error
@@ -2561,6 +2620,11 @@ class TeamRunner:
         if untrusted and not state.get("untrusted"):
             await asyncio.to_thread(self._taint_job, job_id)
         text, lessons = self._take_lessons(text)
+        waits = gate is not None and bool(gate.held)  # a card for the owner is an answer too
+        if not (text.strip() or waits) and await asyncio.to_thread(
+            self._still_running, job_id, step.id
+        ):
+            raise EveError(NO_ANSWER)
         result = await asyncio.to_thread(
             self._after_step, step, turn_id, state, text, gate, untrusted
         )

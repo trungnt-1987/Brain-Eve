@@ -710,7 +710,7 @@ class ProjectService:
         """Re-create projects from a Brain file (an empty, just-made Brain). Returns how many.
 
         Every value comes from an uploaded file, so each one is checked as the API would:
-        names and look are cleaned, folders must already be in the vault, notes must exist and
+        names and look are cleaned, a folder is a plain name inside the vault, notes must exist and
         uploaded files must pass the type check and are indexed again from their own text.
         Anything that does not pass is skipped.
         """
@@ -730,7 +730,8 @@ class ProjectService:
         if not isinstance(folder, str) or not _FOLDER.match(folder) or not name:
             return False
         base = self.brain.root / PROJECTS_DIR / folder
-        if base.is_symlink() or not base.is_dir():
+        # A project without files has no folder yet: it is made with the first file (RQA1-01).
+        if base.is_symlink() or (base.exists() and not base.is_dir()):
             return False
         icon = item.get("icon") if item.get("icon") in ICONS else "folder"
         color = item.get("color") if item.get("color") in COLORS else "blue"

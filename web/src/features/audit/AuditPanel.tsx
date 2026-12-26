@@ -5,6 +5,7 @@
 // itself after a few days), see the shared sandbox's state, delete a workspace, or start the
 // audit: that opens the chat with "/security-audit ..." written, and the owner presses Send.
 // ma_nguon-mau has no such panel: its audit reads a repository already on the computer.
+import type { TFunction } from 'i18next';
 import { FileArchive, Play, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -36,6 +37,11 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function whyDown(t: TFunction, status: SandboxStatus): string {
+  const detail = status.detail || '?';
+  return status.reason ? t(`sandbox.reasons.${status.reason}`, { defaultValue: detail }) : detail;
+}
+
 /** One line on the shared sandbox: ready (with versions) or why it is not. */
 export function SandboxLine({ status }: { status: SandboxStatus | null | undefined }) {
   const { t } = useTranslation();
@@ -43,14 +49,14 @@ export function SandboxLine({ status }: { status: SandboxStatus | null | undefin
   if (phone) {
     // Phone (v0.1.29): one line, and only when something is wrong.
     if (!status || status.ok) return null;
-    return <PhoneWarn text={t('sandbox.downShort')}>{t('sandbox.down', { detail: status.detail || '?' })}</PhoneWarn>;
+    return <PhoneWarn text={t('sandbox.downShort')}>{t('sandbox.down', { detail: whyDown(t, status) })}</PhoneWarn>;
   }
   if (status === undefined) return <p className="muted sbx-line">{t('sandbox.checking')}</p>;
   if (status === null) return null;
   if (!status.ok) {
     return (
       <p className="sbx-line sbx-down" role="status">
-        {t('sandbox.down', { detail: status.detail || '?' })}
+        {t('sandbox.down', { detail: whyDown(t, status) })}
       </p>
     );
   }

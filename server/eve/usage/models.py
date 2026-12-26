@@ -22,7 +22,7 @@ class UsageEvent(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
-    #: ``chatbot``, ``background`` or ``image``.
+    #: ``chatbot``, ``background``, ``workflow`` or ``image``.
     source: Mapped[str] = mapped_column(String(12))
     provider: Mapped[str] = mapped_column(String(32), default="")
     model: Mapped[str] = mapped_column(String(100), default="")
