@@ -34,7 +34,7 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level, error_text
 from eve.loops.models import LoopRun, LoopState
 from eve.loops.store import Loop, LoopMode, LoopStore, in_quiet
-from eve.mcp.background import BackgroundTools, unattended_confirm
+from eve.mcp.background import NO_ANSWER, BackgroundTools, unattended_confirm
 from eve.mcp.types import Mode, ToolContext
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.security.audit import AuditLog
@@ -485,6 +485,19 @@ class LoopService:
             return await asyncio.to_thread(
                 self._close, loop, run_id, "error", "", None, "", error, ""
             )
+        if not output:
+            return await asyncio.to_thread(
+                self._close,
+                loop,
+                run_id,
+                "error",
+                "",
+                None,
+                "",
+                NO_ANSWER,
+                ", ".join(sorted(set(refused))),
+                untrusted,
+            )
         return await asyncio.to_thread(
             self._close,
             loop,
@@ -501,7 +514,7 @@ class LoopService:
     async def _checked(self, loop: Loop) -> tuple[str, list[str], bool, str | None, str]:
         """The round and the check of its result: "Dừng vòng" stops either."""
         output, refused, untrusted = await self._round(loop)
-        if loop.mode is LoopMode.SUGGEST or output.lstrip().startswith(NOTHING_NEW):
+        if not output or loop.mode is LoopMode.SUGGEST or output.lstrip().startswith(NOTHING_NEW):
             return output, refused, untrusted, None, ""
         ok, reason = await self._verify(loop, output, untrusted)
         return output, refused, untrusted, "pass" if ok else "fail", reason

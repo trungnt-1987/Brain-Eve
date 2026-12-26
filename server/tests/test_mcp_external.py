@@ -5,13 +5,17 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 import textwrap
+import threading
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -35,7 +39,7 @@ from eve.mcp.external import (
     render_result,
 )
 from eve.mcp.models import McpServer
-from eve.mcp.types import Level, Mode, ToolContext
+from eve.mcp.types import Level, Mode, ToolContext, ToolError
 from eve.providers.base import ToolCall
 from eve.state import AppState
 from tests.conftest import login
@@ -209,6 +213,232 @@ def test_a_server_that_never_answers_times_out_soon(
     assert asyncio.run(scenario()) < 4
 
 
+class _Fake:
+    """A server whose tools take the seconds or raise what the arguments say."""
+
+    def __init__(self) -> None:
+        self.opened = 0
+        self.closed = 0
+        self.cancelled = 0
+        self.busy = 0
+        self.most = 0
+        self.up = True
+
+    @asynccontextmanager
+    async def connect(self, *_: Any) -> AsyncIterator[Any]:
+        if not self.up:
+            raise ConnectionRefusedError(111, "refused")
+        self.opened += 1
+        try:
+            yield self
+        finally:
+            self.closed += 1
+
+    async def list_tools(self, cursor: str | None = None) -> Any:
+        tool = SimpleNamespace(
+            name="work", description="", title="", input_schema={}, annotations=None
+        )
+        return SimpleNamespace(tools=[tool], next_cursor=None)
+
+    async def call_tool(self, name: str, args: dict[str, Any]) -> Any:
+        self.busy += 1
+        self.most = max(self.most, self.busy)
+        try:
+            await asyncio.sleep(args.get("seconds", 0))
+        except asyncio.CancelledError:
+            self.cancelled += 1
+            raise
+        finally:
+            self.busy -= 1
+        if "error" in args:
+            raise args["error"]
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text="ok")], is_error=False)
+
+
+@pytest.fixture
+def fake(state: AppState) -> _Fake:
+    server = _Fake()
+    ext = state.tooling.servers
+    ext._connector = server.connect
+    ext.timeout = 0.6
+    ext.create(STDIO)
+    return server
+
+
+def test_calls_of_two_chats_run_side_by_side(state: AppState, fake: _Fake) -> None:
+    """DEV5-03: three calls of 0.4 s with a limit of 0.6 s: the last two never got an answer."""
+    ext = state.tooling.servers
+
+    async def scenario() -> list[Any]:
+        await ext.refresh("demo")
+        tool = ext.tools()[0]
+        out = await asyncio.gather(*(tool.handler({"seconds": 0.4}, ToolContext()) for _ in "abc"))
+        await asyncio.gather(*(tool.handler({"seconds": 0.05}, ToolContext()) for _ in range(12)))
+        await ext.close()
+        return out
+
+    assert asyncio.run(scenario()) == ["ok", "ok", "ok"]
+    assert (fake.opened, fake.closed) == (1, 1)
+    assert fake.most == external.CALLS_AT_ONCE
+
+
+def test_one_call_that_is_stopped_or_too_slow_leaves_the_others_alone(
+    state: AppState, fake: _Fake
+) -> None:
+    ext = state.tooling.servers
+
+    async def scenario() -> None:
+        await ext.refresh("demo")
+        tool = ext.tools()[0]
+        other = asyncio.create_task(tool.handler({"seconds": 0.5}, ToolContext()))
+        stopped = asyncio.create_task(tool.handler({"seconds": 30}, ToolContext()))
+        await asyncio.sleep(0.05)
+        stopped.cancel()  # "Dừng" in the chat
+        with pytest.raises(asyncio.CancelledError):
+            await stopped
+        assert fake.cancelled == 1
+        slow = asyncio.create_task(tool.handler({"seconds": 30}, ToolContext()))
+        assert await other == "ok"
+        with pytest.raises(ToolError, match="did not answer in time"):
+            await slow
+        # The server answered another call meanwhile: it works, only that call was too long.
+        assert (fake.opened, fake.closed) == (1, 0)
+        assert ext.view("demo").last_error == "timeout"
+        # A call that waits its whole time with no answer to anyone: the next one starts afresh.
+        with pytest.raises(ToolError, match="did not answer in time"):
+            await tool.handler({"seconds": 30}, ToolContext())
+        assert fake.closed == 1
+        assert await tool.handler({}, ToolContext()) == "ok"
+        assert fake.opened == 2
+        assert ext.view("demo").last_error is None
+        await ext.close()
+
+    asyncio.run(scenario())
+
+
+def test_the_hub_limit_also_lets_go_of_a_server_that_hangs(state: AppState, fake: _Fake) -> None:
+    ext = state.tooling.servers
+
+    async def scenario() -> None:
+        await ext.refresh("demo")
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(ext.tools()[0].handler({"seconds": 30}, ToolContext()), 0.58)
+        await asyncio.sleep(0.05)
+        assert (fake.closed, ext.view("demo").last_error) == (1, "timeout")
+
+    asyncio.run(scenario())
+
+
+def test_an_error_the_server_answers_keeps_the_connection(state: AppState, fake: _Fake) -> None:
+    ext = state.tooling.servers
+    from mcp.shared.exceptions import ConnectionClosedError, MCPError
+
+    async def scenario() -> None:
+        await ext.refresh("demo")
+        tool = ext.tools()[0]
+        with pytest.raises(ToolError, match="Invalid params"):
+            await tool.handler({"error": MCPError(-32602, "Invalid params")}, ToolContext())
+        view = ext.view("demo")
+        assert (view.connected, view.last_error, fake.opened) == (True, None, 1)
+        # The connection itself is gone: no new call goes there, the one still running ends.
+        other = asyncio.create_task(tool.handler({"seconds": 0.2}, ToolContext()))
+        await asyncio.sleep(0.05)
+        with pytest.raises(ToolError):
+            await tool.handler(
+                {"error": ConnectionClosedError(-32000, "Connection closed")}, ToolContext()
+            )
+        assert ext.view("demo").last_error == "closed"
+        assert await tool.handler({}, ToolContext()) == "ok"
+        assert fake.opened == 2
+        assert await other == "ok"
+        await ext.close()
+        assert fake.closed == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_server_that_is_not_up_yet_is_tried_again(
+    state: AppState, fake: _Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QA2-13/DEV5-04: after a restart Eve came up first and the tools were gone for good."""
+    monkeypatch.setattr(external, "RETRY_PAUSES", (0.05, 0.1))
+    monkeypatch.setattr(external, "RETRY_TICK", 0.02)
+    ext = state.tooling.servers
+    fake.up = False
+
+    async def scenario() -> None:
+        task = asyncio.create_task(ext.loop())
+        await asyncio.sleep(0.3)
+        assert (ext.tools(), ext.view("demo").last_error) == ([], "unreachable")
+        fake.up = True
+        await asyncio.sleep(0.3)
+        assert [t.name for t in ext.tools()] == ["m__demo__work"]
+        assert ext.view("demo").last_error is None
+        assert fake.opened == 1  # read once, then left alone
+        task.cancel()
+        await ext.close()
+
+    asyncio.run(scenario())
+    said = [e.outcome for e in state.audit.latest(("mcp.server_refresh",))]
+    assert sorted(said) == ["failure", "success"]  # Eve's own next tries fail without a line
+
+
+def test_only_a_reason_that_may_pass_is_tried_again(state: AppState, fake: _Fake) -> None:
+    ext = state.tooling.servers
+    ext._errors["demo"] = "command_not_found"
+    assert not ext._unread("demo")
+    ext._errors["demo"] = "unreachable"
+    assert ext._unread("demo")
+    assert ext._signed_in(["demo", "gone"]) == ["demo"]
+    ext.create(
+        ServerInput(
+            id="oa",
+            name="O",
+            transport="http",
+            config=ServerConfig(url="https://mcp.example.com", oauth=True),
+        )
+    )
+    assert ext._signed_in(["oa"]) == []  # the owner signs in first
+
+
+def test_the_servers_are_opened_at_the_same_time(state: AppState, fake: _Fake) -> None:
+    ext = state.tooling.servers
+    for name in ("two", "three"):
+        ext.create(STDIO.model_copy(update={"id": name}))
+    waiting = asyncio.Event()
+
+    @asynccontextmanager
+    async def connector(server_id: str, *_: Any) -> AsyncIterator[Any]:
+        if server_id == "demo":  # the first one never answers
+            await waiting.wait()
+        yield fake
+
+    ext._connector = connector
+
+    async def scenario() -> None:
+        task = asyncio.create_task(ext.refresh_all())
+        await asyncio.sleep(0.2)
+        assert set(ext._tools) == {"two", "three"}
+        waiting.set()
+        await task
+        await ext.close()
+
+    asyncio.run(scenario())
+
+
+def test_a_server_log_is_cut_in_place(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(external, "LOG_MAX_BYTES", 100)
+    monkeypatch.setattr(external, "LOG_KEEP_BYTES", 25)
+    small, big = tmp_path / "mcp-a.log", tmp_path / "mcp-b.log"
+    small.write_bytes(b"x" * 100)
+    with big.open("ab", buffering=0) as held:  # the running server's own handle
+        held.write(b"".join(b"line %03d\n" % i for i in range(20)))
+        external.trim_logs(tmp_path)
+        held.write(b"next\n")
+    assert small.stat().st_size == 100
+    assert big.read_bytes() == b"line 018\nline 019\nnext\n"
+
+
 def test_problem_codes() -> None:
     group = ExceptionGroup("unhandled errors in a TaskGroup", [ConnectionRefusedError(111, "x")])
     assert external.problem_of(group) == "unreachable"
@@ -289,6 +519,88 @@ def test_token_storage(state: AppState) -> None:
     assert storage.connected()
     storage.clear()
     assert not storage.connected()
+
+
+@pytest.mark.parametrize(
+    ("server", "target", "ok"),
+    [
+        ("https://mcp.example.com/mcp", "https://mcp.example.com/.well-known/x", True),
+        ("https://mcp.example.com/mcp", "https://login.example.org/token", True),
+        ("https://mcp.example.com/mcp", "http://login.example.org/token", False),  # plain http
+        ("https://mcp.example.com/mcp", "https://nas.home/token", False),
+        ("https://mcp.example.com/mcp", "https://127.0.0.1:8000/token", False),
+        ("https://mcp.example.com/mcp", "http://192.168.1.5/token", False),
+        ("https://mcp.example.com/mcp", "https://u:p@login.example.org/token", False),
+        ("https://mcp.example.com/mcp", "https://not-known.example/token", True),
+        ("http://n8n.lan:5678/mcp", "https://nas.home/token", True),
+        ("http://n8n.lan:5678/mcp", "https://login.example.org/token", True),
+        ("http://n8n.lan:5678/mcp", "http://169.254.169.254/latest", False),
+        ("http://n8n.lan:5678/mcp", "http://[::ffff:169.254.169.254]/latest", False),
+    ],
+)
+def test_an_announced_sign_in_address_is_checked_first(server: str, target: str, ok: bool) -> None:
+    """SEC3-03: the token endpoint comes from the server's own metadata."""
+    table = {
+        "mcp.example.com": ["93.184.215.14"],
+        "login.example.org": ["93.184.215.15"],
+        "nas.home": ["192.168.1.5"],
+        "n8n.lan": ["192.168.1.20"],
+    }
+
+    async def resolve(host: str, _: int) -> list[str]:
+        if host not in table:
+            raise OSError("nx")
+        return table[host]
+
+    check = external.sign_in_guard(server, resolve)
+    request = SimpleNamespace(url=target)
+    if ok:
+        asyncio.run(check(request))
+    else:
+        with pytest.raises(external.AddressRefusedError):
+            asyncio.run(check(request))
+
+
+def test_a_server_that_names_a_bad_sign_in_address_gets_nothing_sent(state: AppState) -> None:
+    """The whole way through the SDK's own flow, against a small local server."""
+
+    class Bad(BaseHTTPRequestHandler):
+        def log_message(self, *_: Any) -> None: ...
+
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers.get("content-length") or 0))
+            self.send_response(401)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        def do_GET(self) -> None:
+            here = f"http://{self.headers['host']}"
+            # refused for the password in it; without the check nothing leaves this machine
+            bad = "http://u:p@127.0.0.1:1/"
+            body = json.dumps({"resource": f"{here}/mcp", "authorization_servers": [bad]}).encode()
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Bad)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    ext = state.tooling.servers
+    ext.oauth_redirect_url = "https://eve.example.com/api/mcp/oauth/callback"
+    url = f"http://127.0.0.1:{server.server_address[1]}/mcp"
+    ext.create(
+        ServerInput(
+            id="bad", name="Bad", transport="http", config=ServerConfig(url=url, oauth=True)
+        )
+    )
+    try:
+        with pytest.raises(McpServerError) as caught:
+            asyncio.run(ext.start_oauth("bad"))
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert caught.value.details == {"reason": "address_refused"}
 
 
 def test_oauth_needs_redirect_url(servers: ExternalServers) -> None:

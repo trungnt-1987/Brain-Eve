@@ -111,8 +111,8 @@ CATALOG: tuple[CatalogEntry, ...] = (
         url="https://connect.composio.dev/mcp",
         auth="token",
         # One gateway tool runs actions of 500+ apps (send mail, edit sheets ...), so every tool is
-        # Full: Eve asks before each call. ma_nguon-mau splits the gateway's sub-actions by name;
-        # Eve does not, until that check exists here (fail closed).
+        # Full: only a chat at "Toàn quyền" can call it. ma_nguon-mau splits the gateway's
+        # sub-actions by name; Eve does not, until that check exists here (fail closed).
         default_level=Level.FULL,
         trust_annotations=False,
         docs="https://docs.composio.dev/docs/composio-connect",

@@ -13,6 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
+from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp
 
 from eve import __version__
@@ -20,6 +21,7 @@ from eve.agents.routes import router as agents_router
 from eve.approvals.routes import router as approvals_router
 from eve.audit.routes import router as audit_router
 from eve.auth.routes import router as auth_router
+from eve.auth.routes import session_token
 from eve.auth.setup_routes import router as setup_router
 from eve.backup.cloud_routes import router as cloud_router
 from eve.backup.github_routes import router as github_sync_router
@@ -33,9 +35,9 @@ from eve.channels.routes import router as channels_router
 from eve.chat.routes import router as chat_router
 from eve.chatbots.inbox_routes import router as chatbot_inbox_router
 from eve.chatbots.routes import router as chatbots_router
-from eve.core.config import Settings, get_settings, legacy_env_in_use
+from eve.core.config import Settings, legacy_env_in_use
 from eve.core.db import Database
-from eve.core.errors import install_error_handlers
+from eve.core.errors import AuthenticationError, install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
 from eve.desktop.routes import router as desktop_router
 from eve.files.routes import router as files_router
@@ -52,6 +54,7 @@ from eve.meetings.routes import router as meetings_router
 from eve.meta.routes import router as meta_router
 from eve.models_api.routes import router as models_router
 from eve.projects.routes import router as projects_router
+from eve.providers import codex_run
 from eve.remote.routes import router as remote_router
 from eve.resonance.routes import router as resonance_router
 from eve.secrets_api.routes import router as secrets_router
@@ -138,7 +141,9 @@ def create_fastapi(core: CoreState) -> FastAPI:
         # removes its half-written file (EVE-106 review L2).
         await core.backup.wait(timeout=8)
         await core.brains.shutdown()
+        await codex_run.close_pool()
         core.db.dispose()
+        logger.info("eve stopped")
 
     # The API reference is opt-in (EVE_API_DOCS), whatever the environment: a default install
     # copies .env.example, so "not prod" would publish it on every install (SEC1-001).
@@ -245,7 +250,16 @@ def build_app(
             "environment variable %s is no longer read: rename it to %s in .env", old, new
         )
     core = build_core(settings, db, vault)
-    app: ASGIApp = BrainPathMiddleware(create_fastapi(core), core.brains.is_open)
+
+    def signed_in(request: HTTPConnection) -> bool:
+        """A live session, locked or not: the route itself still answers 423 to a locked one."""
+        try:
+            core.auth.validate(session_token(request, settings), allow_locked=True, touch=False)
+        except AuthenticationError:
+            return False
+        return True
+
+    app: ASGIApp = BrainPathMiddleware(create_fastapi(core), core.brains.is_open, signed_in)
     secured = install_web_security(
         app,
         settings,
@@ -256,9 +270,3 @@ def build_app(
         direct=lambda scope: from_here(scope) if core.desktop is not None else None,
     )
     return secured, core.brains.default()
-
-
-def create_app() -> ASGIApp:
-    """Uvicorn factory: ``uvicorn eve.app:create_app --factory``."""
-    app, _ = build_app(get_settings())
-    return app

@@ -149,11 +149,3 @@ def ollama_think(model: str | None, level: str | None) -> dict[str, object]:
         # GPT-OSS cannot stop thinking; it takes a level instead.
         return {"think": _API.get(level, "low")}
     return {"think": _on(level)}
-
-
-def nearest_level(level: str, offered: tuple[str, ...]) -> str:
-    """The level of ``offered`` closest to ``level``; a tie goes to the lower one."""
-    if level in offered or not offered:
-        return level
-    index = EFFORT_LEVELS.index(level)
-    return min(offered, key=lambda x: (abs(EFFORT_LEVELS.index(x) - index), EFFORT_LEVELS.index(x)))

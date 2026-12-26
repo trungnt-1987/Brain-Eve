@@ -289,6 +289,15 @@ describe('ModelsPage', () => {
     await user.click(within(form).getByRole('checkbox', { name: 'Tôi đã hiểu' }));
     await user.click(within(form).getByRole('button', { name: 'Kiểm tra và lưu' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Key sai, hết hạn hoặc đã bị thu hồi.');
+
+    api.queue(
+      'POST /api/models/deepseek/accounts',
+      jsonResponse(400, {
+        error: { code: 'invalid_models_setting', message: 'on the card', details: { reason: 'key_on_card' } },
+      }),
+    );
+    await user.click(within(form).getByRole('button', { name: 'Kiểm tra và lưu' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Key này đã có trên thẻ.'));
   });
 
   it('shows the Claude Code ways as radios and a token key with its expiry', async () => {
@@ -507,6 +516,18 @@ describe('ModelsPage', () => {
     await user.click(screen.getByRole('radio', { name: 'Chọn cố định' }));
     await waitFor(() => expect(calls('PUT /api/models/background')).toHaveLength(1));
     expect(body('PUT /api/models/background')).toEqual({ auto: false, provider: 'anthropic', model: null, effort: 'off' });
+  });
+
+  it('names the model picked on the card as the default of a fixed background card (QA1-06)', async () => {
+    const page = {
+      ...PAGE,
+      cards: PAGE.cards.map((c) => (c.id === 'anthropic' ? { ...c, model: 'claude-haiku-5-5' } : c)),
+      background: { ...PAGE.background, auto: false, provider: 'anthropic', model: null },
+    };
+    api.queue('GET /api/models/page', jsonResponse(200, page));
+    renderPage();
+    const block = (await screen.findByText('Model việc nền', { selector: 'h3' })).closest('section') as HTMLElement;
+    expect(within(block).getByText('mặc định (claude-haiku-5-5)')).toBeInTheDocument();
   });
 
   it('has an Ollama tab that takes the address first', async () => {

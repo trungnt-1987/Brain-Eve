@@ -15,6 +15,7 @@ import re
 import tempfile
 import threading
 import time
+import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -116,6 +117,20 @@ def normalize_path(path: str, *, notes_only: bool = True) -> str:
     return "/".join(parts)
 
 
+def settled(root: Path, rel: str) -> str:
+    """``rel`` with composed (NFC) names for what is new; a file or folder that is there under a
+    decomposed name (from a Mac: "e" and its accent as two characters) keeps it. Without this
+    the same Vietnamese name typed on two computers gives two notes that look alike (QA2-19)."""
+    if unicodedata.is_normalized("NFC", rel):
+        return rel
+    at, parts = root, []
+    for part in rel.split("/"):
+        name = part if (at / part).exists() else unicodedata.normalize("NFC", part)
+        parts.append(name)
+        at = at / name
+    return "/".join(parts)
+
+
 class BrainStore:
     """Read, write, list and version notes in one vault folder."""
 
@@ -204,7 +219,7 @@ class BrainStore:
 
     # ----------------------------------------------------------------- reads
     def _file(self, path: str, *, notes_only: bool = True) -> tuple[str, Path]:
-        rel = normalize_path(path, notes_only=notes_only)
+        rel = settled(self.root, normalize_path(path, notes_only=notes_only))
         full = self.root / rel
         root = self.root.resolve()
         for parent in [full, *full.parents]:

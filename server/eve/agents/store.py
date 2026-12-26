@@ -363,7 +363,7 @@ class AgentStore:
 
     @staticmethod
     def base_slug(name: str) -> str:
-        return slugify(name, 50).strip("-") or "tro-ly"
+        return slugify(name, 50, empty="tro-ly")
 
     def free_slug(self, name: str) -> str:
         base = self.base_slug(name)

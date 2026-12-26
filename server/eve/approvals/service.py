@@ -337,10 +337,13 @@ class ApprovalService:
             rows = session.scalars(query.limit(max(1, min(limit, 500)))).all()
             return [self._view(row) for row in rows]
 
-    def pending_count(self) -> int:
-        self.expire()
+    def pending_count(self, *, fresh: bool = False) -> int:
+        """How many wait. ``fresh``: :meth:`listing` has just closed what ran out."""
+        if not fresh:
+            self.expire()
         with self._db.session() as session:
-            return len(session.scalars(select(Approval.id).where(Approval.status.in_(OPEN))).all())
+            query = select(func.count(Approval.id)).where(Approval.status.in_(OPEN))
+            return int(session.scalar(query) or 0)
 
     # ------------------------------------------------------------------ deciding
     def _set(

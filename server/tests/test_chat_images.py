@@ -10,8 +10,10 @@ import io
 import json
 import os
 import subprocess  # nosec B404  # git check-ignore in a test
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -335,6 +337,21 @@ def _painter(state: AppState, cards: list[_Painting], cap: int = 30) -> Painter:
         settings,
         state.audit,
     )
+
+
+def test_the_day_of_the_limit_is_the_owners(state: AppState) -> None:
+    """DEV5-11: "30 ảnh mỗi ngày" started again at 07:00 in Vietnam (midnight UTC)."""
+    painter = _painter(state, [_Painting()])
+    assert state.painter.zone() == state.jobs.tasks.tz
+    painter.zone = lambda: ZoneInfo("Asia/Ho_Chi_Minh")
+    painter.clock = lambda: datetime(2026, 12, 26, 16, 59, tzinfo=UTC)  # 23:59
+    painter._take_one()
+    assert painter.used_today() == 1
+    painter.clock = lambda: datetime(2026, 12, 26, 17, 1, tzinfo=UTC)  # 00:01 the next day
+    assert painter.used_today() == 0
+    painter._take_one()
+    painter.clock = lambda: datetime(2026, 12, 27, 0, 30, tzinfo=UTC)  # 07:30, the same day
+    assert painter.used_today() == 1
 
 
 def test_drawing_saves_a_png_counts_it_and_moves_on_after_a_limit(state: AppState) -> None:

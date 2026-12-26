@@ -432,6 +432,24 @@ def test_ws_chat_flow(
         assert ws.receive_json()["code"] == "frame_too_large"
 
 
+def test_ws_left_or_fed_bytes_ends_without_an_error(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """A tab closed before its hello (SEC1-01), a binary frame before or after it (DEV1-05)."""
+    csrf = login(client, owner_secret)
+    with client.websocket_connect(WS_URL, headers=ws_headers(client)):
+        pass
+    for hello, code in ((False, 1008), (True, 1003)):
+        with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
+            if hello:
+                ws.send_json({"type": "hello", "csrf": csrf})
+                assert ws.receive_json()["type"] == "ready"
+            ws.send_bytes(b"\x00\x01")
+            with pytest.raises(WebSocketDisconnect) as info:
+                ws.receive_json()
+        assert info.value.code == code
+
+
 def test_ws_busy_and_rate_limit(client: TestClient, state: AppState, owner_secret: str) -> None:
     state.chat.registry.override("fake", lambda: FakeProvider(chunks=["a"] * 30, delay=0.02))
     state.chat_limiter.limit = 1

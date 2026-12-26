@@ -46,7 +46,7 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level, error_text
 from eve.jobs.models import JobRun, ScheduledJob
 from eve.jobs.schedule import Schedule, ScheduleKind
-from eve.mcp.background import BackgroundTools, unattended_confirm
+from eve.mcp.background import NO_ANSWER, BackgroundTools, unattended_confirm
 from eve.mcp.types import Mode, ToolContext
 from eve.projects.models import Project
 from eve.providers.base import Message, ProviderRequest, Role
@@ -925,7 +925,7 @@ class JobsService:
         )
         if tools is None:
             completion, _ = await self.providers.complete(request, steps)
-            return completion.text.strip() or "(trống)"
+            return _spoken(completion.text)
         # Work on a card from a webhook holds third-party text: no egress or lasting writes
         # without the owner (security review 2A, M2). The last report is part of the request,
         # as in ma_nguon-mau (2C keep/remove table K3, 05/12).
@@ -956,13 +956,17 @@ class JobsService:
                 level=Level.WARNING,
                 source_ref=f"job:{job.id}",
             )
-        return result.text or "(trống)"
+        return _spoken(result.text)
 
     def _last_report(self, job_id: str) -> str:
         with self._db.session() as session:
             output = session.scalar(
                 select(JobRun.output)
-                .where(JobRun.job_id == job_id, JobRun.status == RunStatus.OK.value)
+                .where(
+                    JobRun.job_id == job_id,
+                    JobRun.status == RunStatus.OK.value,
+                    JobRun.output != "(trống)",  # how v0.1.33 kept a run without an answer
+                )
                 .order_by(JobRun.started_at.desc(), JobRun.id.desc())
                 .limit(1)
             )
@@ -1123,6 +1127,13 @@ class JobsService:
         from eve.jobs.schedule import zone
 
         return self._clock().astimezone(zone(self.default_timezone))
+
+
+def _spoken(text: str) -> str:
+    """The answer of a run. None at all is a failed run, never a result (QA3-02)."""
+    if not text.strip():
+        raise EveError(NO_ANSWER)
+    return text.strip()
 
 
 def utc(value: datetime) -> datetime:

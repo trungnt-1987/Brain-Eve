@@ -7,12 +7,14 @@ from __future__ import annotations
 import io
 import time
 import zipfile
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from eve.agents.lessons import SCOPE_ACTIVE_CAP, split_markers
+from eve.agents.models import WorkflowRun
 from eve.agents.store import InvalidAgentError, merge_bullets, read_share
 from eve.chat.commands import find_command
 from eve.chat.models import Conversation
@@ -51,6 +53,13 @@ def make_agent(state: AppState, name: str = "Chuyên viên email", **kw: Any) ->
 
 
 # -- store ---------------------------------------------------------------------------------
+
+
+def test_a_name_of_emoji_only_gets_the_word_of_its_kind(state: AppState) -> None:
+    """QA2-11: skills, assistants, workflows and loops all fell back to "memory"."""
+    assert state.agents.free_slug("🙂🙂") == "tro-ly"
+    assert state.workflows.free_slug("🙂🙂") == "quy-trinh"
+    assert state.loops.store.free_slug("🙂🙂") == "viec-lap"
 
 
 def test_agent_note_round_trip(brain: AppState) -> None:
@@ -318,6 +327,52 @@ def test_workflow_runs_steps_with_input_and_prev(brain: AppState, owner_id: int)
     provider.answers = ["r2", "w2"]
     reply(brain, owner_id, "viết ngắn hơn", conversation_id=conv)
     assert "# Kết quả lần trước" in provider.requests[2].messages[0].content
+
+
+def test_a_run_cut_by_a_restart_closes_its_step_and_keeps_its_time(brain: AppState) -> None:
+    """QA3-03: the step stayed "Đang chạy" and the run said 0 seconds."""
+    with brain.db.session() as session:
+        session.add(
+            WorkflowRun(
+                id="a" * 32,
+                slug="wf",
+                status="running",
+                steps=[{"i": 0, "status": "done"}, {"i": 1, "status": "running"}, {"i": 2}],
+                started_at=datetime.now(UTC) - timedelta(seconds=18),
+            )
+        )
+    assert brain.workflow_runner.recover() == 1
+    [run] = brain.workflow_runner.runs("wf")
+    assert (run.status, run.error) == ("stopped", "Eve khởi động lại giữa chừng")
+    assert [s.get("status") for s in run.steps] == ["done", "stopped", None]
+    assert 18 <= run.seconds < 60
+
+
+def test_a_workflow_that_misses_an_assistant_does_not_start(brain: AppState, owner_id: int) -> None:
+    """QA3-04: the steps before the missing assistant used the Model for nothing."""
+    provider = Script(["bước 1"])
+    brain.chat.registry.override("fake", lambda: provider)
+    kept = make_agent(brain, "Researcher", provider="fake")
+    gone = make_agent(brain, "Người soát", provider="fake")
+    brain.workflows.save(
+        "wf",
+        name="W",
+        description="",
+        group="",
+        steps=[Step(kept, "Tìm {{input}}"), Step(kept, "Viết", verify_agent=gone)],
+        actor="t",
+        agent_exists=brain.agents.exists,
+    )
+    brain.agents.delete(gone, actor="t")
+    events = reply(brain, owner_id, "x", persona="workflow:wf")
+    answer = brain.chat.messages(owner_id, events[-1]["conversation_id"])[-1]
+    assert answer.content == (
+        f"Quy trình không chạy được: trợ lý của bước 2 ({gone}) không còn nữa. Sửa quy trình, "
+        "chọn trợ lý khác rồi gửi lại."
+    )
+    assert (answer.meta or {})["error"] == "workflow_missing_agents"
+    assert provider.requests == []
+    assert brain.workflow_runner.runs("wf") == []
 
 
 def test_verifier_is_fail_closed(brain: AppState, owner_id: int) -> None:

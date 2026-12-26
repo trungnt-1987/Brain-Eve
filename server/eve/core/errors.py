@@ -128,6 +128,26 @@ def install_error_handlers(app: FastAPI) -> None:
             status_code=422,
         )
 
+    def _unusable(reason: str) -> JSONResponse:
+        return JSONResponse(
+            error_body("validation_error", "invalid request", {"reason": reason}), status_code=422
+        )
+
+    # Two values that pass every type check and only fail where they are used, on any of about
+    # 60 routes (QA2-08, QA3-13, QA1-12): one answer here instead of a traceback each. Anything
+    # else of these classes goes on to the handler below.
+    @app.exception_handler(OverflowError)
+    async def _too_large(_: Request, exc: OverflowError) -> JSONResponse:
+        if "SQLite INTEGER" not in str(exc):
+            raise exc
+        return _unusable("number_too_large")
+
+    @app.exception_handler(ValueError)
+    async def _null_character(_: Request, exc: ValueError) -> JSONResponse:
+        if "embedded null" not in str(exc) and "null byte" not in str(exc):
+            raise exc
+        return _unusable("null_character")
+
     @app.exception_handler(Exception)
     async def _unexpected(_: Request, exc: Exception) -> JSONResponse:
         logger.exception("unhandled error", exc_info=exc)

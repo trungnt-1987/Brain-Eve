@@ -158,6 +158,11 @@ class JobsModule:
             self.jobs.start()
             self._pruner = asyncio.create_task(self._prune_loop())
 
+    def ending(self) -> None:
+        """The server was told to stop: end the live streams and start no scheduled job."""
+        self.hub.end()
+        self.jobs.shutdown()
+
     def shutdown(self) -> None:
         """Called when the app stops."""
         self.jobs.shutdown()

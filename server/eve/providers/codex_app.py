@@ -374,7 +374,6 @@ class CodexPool:
 
     async def close_all(self) -> None:
         idle, self._idle = self._idle, []
-        for proc in idle:
-            await self._close(proc)
+        await asyncio.gather(*(self._close(proc) for proc in idle))
         if self._reaper is not None:
             self._reaper.cancel()

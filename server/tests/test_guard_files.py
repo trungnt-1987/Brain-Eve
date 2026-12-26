@@ -95,6 +95,16 @@ def call(tools: FileTools, name: str, **args: object) -> str:
     return str(asyncio.run(tool.handler(dict(args), ToolContext())))
 
 
+def test_a_file_read_in_part_says_so(files: FileTools, monkeypatch: pytest.MonkeyPatch) -> None:
+    """DEV5-14: the length of the first 2 MB was given as the length of the whole file."""
+    monkeypatch.setattr("eve.tools.files.MAX_READ_BYTES", 10)
+    (files.roots[0] / "big.txt").write_text("0123456789abc")
+    (files.roots[0] / "fits.txt").write_text("0123456789")
+    out = call(files, "files_read", path="big.txt")
+    assert "the first 10 characters: the file has 13 bytes" in out
+    assert "(10 characters)" in call(files, "files_read", path="fits.txt")
+
+
 def test_file_tools(files: FileTools) -> None:
     listing = call(files, "files_list")
     assert "a.md" in listing

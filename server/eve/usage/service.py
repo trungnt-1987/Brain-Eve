@@ -329,9 +329,10 @@ class UsageService:
                     "in": int(tin or 0),
                     "out": int(tout or 0),
                     "estimated": bool(estimated),
-                    # Not tied to one assistant or chat: the group shows the kind of work.
-                    "assistant": "",
-                    "chat": "",
+                    # Not tied to one assistant or chat: "@" and the kind of work, which the page
+                    # names (it called the empty key "Eve", beside the real one; QA1-13).
+                    "assistant": f"@{source}",
+                    "chat": f"@{source}",
                     "title": "",
                 }
             )
@@ -356,7 +357,8 @@ def _group_of(event: dict[str, Any], group: str) -> tuple[str, str | None]:
     if group == "provider":
         return event["provider"] or "", event["provider"] or None
     if group == "assistant":
-        return event["assistant"], None if event["assistant"] == CORE_KEY else event["assistant"]
+        key = event["assistant"]
+        return key, None if key == CORE_KEY or key.startswith("@") else key
     if group == "chat":
         return event["chat"], event["title"] or None
     return event["source"], None

@@ -24,6 +24,7 @@ export function modelsError(err: unknown, t: TFunction): string {
   if (err.code === 'rate_limited') return t('models.error.rateLimited', { seconds: err.retryAfter ?? 60 });
   if (err.code === 'invalid_models_setting') {
     if (err.details.reason === 'key_again') return t('models.error.keyAgain');
+    if (err.details.reason === 'key_on_card') return t('models.error.keyOnCard');
     return t('models.error.setting', { message: err.message });
   }
   if (err.code === 'program_missing') return t('chat.error.program_missing');

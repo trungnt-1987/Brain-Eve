@@ -2,11 +2,13 @@
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from eve.app import create_fastapi
 from eve.core.errors import NotFoundError
 from eve.state import AppState
+from tests.conftest import login
 
 
 def test_error_envelope(client: TestClient) -> None:
@@ -35,6 +37,48 @@ def test_unexpected_errors_do_not_leak(state: AppState) -> None:
         assert "secret" not in response.text
         assert response.json()["error"]["code"] == "internal_error"
         assert client.get("/api/gone").json()["error"]["message"] == "thing not found"
+
+
+def test_values_no_type_check_stops_are_refused_without_a_traceback(
+    client: TestClient, owner_secret: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """QA2-08, QA3-13: a number over 64 bits; QA1-12: a NUL character in a path. About 60
+    routes answered 500 with a traceback of 180 lines each."""
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+    big = "99999999999999999999"
+    for method, path in (
+        ("GET", f"/api/learning/memories/{big}"),
+        ("GET", f"/api/chat/conversations?offset={big}"),
+        ("GET", f"/api/inbox?before_id={big}"),
+        ("GET", f"/api/chatbot-inbox/{big}"),
+        ("DELETE", f"/api/inbox/{big}"),
+        ("GET", "/api/brain/notes?folder=%00"),
+        ("GET", "/api/brain/mdindex?path=%00"),
+    ):
+        response = client.request(method, path, headers=headers)
+        assert response.status_code == 422, (method, path, response.text)
+        error = response.json()["error"]
+        assert error["code"] == "validation_error"
+        assert error["details"]["reason"] in {"number_too_large", "null_character"}
+    assert "Traceback" not in caplog.text
+
+
+def test_other_errors_of_the_same_kind_still_say_what_broke(state: AppState) -> None:
+    app = create_fastapi(state.core)
+
+    @app.get("/api/overflow")
+    def overflow() -> None:
+        raise OverflowError("date value out of range")
+
+    @app.get("/api/value")
+    def value() -> None:
+        raise ValueError("a bug")
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert client.get("/api/overflow").status_code == 500
+        assert client.get("/api/value").json()["error"]["code"] == "internal_error"
+    with TestClient(app) as client, pytest.raises(ValueError, match="a bug"):
+        client.get("/api/value")
 
 
 def test_api_docs_are_served_only_when_switched_on(state: AppState) -> None:

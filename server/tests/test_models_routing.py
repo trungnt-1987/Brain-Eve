@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +35,6 @@ from eve.providers.effort import (
     deepseek_thinking,
     gemini_thinking,
     groq_effort,
-    nearest_level,
     ollama_think,
     openai_effort,
 )
@@ -245,8 +245,6 @@ def test_effort_mappings() -> None:
     assert ollama_think("qwen3:4b", "off") == {"think": False}
     assert ollama_think("gpt-oss:20b", "high") == {"think": "high"}
     assert ollama_think("gemma3:4b", "high") == {}
-    assert nearest_level("xhigh", ("off", "low", "medium", "high")) == "high"
-    assert nearest_level("medium", ("low", "high")) == "low"  # a tie goes down
 
 
 # -- DeepSeek ------------------------------------------------------------------------------
@@ -368,11 +366,10 @@ def test_connect_tests_first_and_saves_only_on_success(models: ModelsService) ->
     assert len(second.id) == 8
     assert [a.id for a in models.accounts("openai")] == ["main", second.id]
     assert models.order()[-1] == "openai"
-    # The same key twice is taken, and there is no cap on keys (table (a) A3, as in the sample).
-    again = asyncio.run(models.connect("openai", "sk-good-key-2222", actor="trung"))
+    # There is no cap on keys (table (a) A3, as in the sample).
     more = [asyncio.run(models.connect("openai", f"sk-more-key-{n:04d}")) for n in range(10)]
-    assert len(models.accounts("openai")) == 13
-    for extra in [again, *more]:
+    assert len(models.accounts("openai")) == 12
+    for extra in more:
         models.remove_account("openai", extra.id, actor="trung")
     models.order_accounts("openai", [second.id, "main"], actor="trung")
     assert [a for a, _ in models.usable("openai")] == [second.id, "main"]
@@ -381,6 +378,41 @@ def test_connect_tests_first_and_saves_only_on_success(models: ModelsService) ->
     models.remove_account("openai", "main", actor="trung")
     assert "openai" not in models.connected()
     assert "openai" not in models.doc().order
+
+
+def test_a_key_is_on_a_card_once(
+    models: ModelsService, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """QA2-016 of v0.1.28 (owner, 23/12/2026): added or changed to, on the same card only."""
+    asyncio.run(models.connect("openai", "sk-good-key-1111"))
+    second = asyncio.run(models.connect("openai", "sk-good-key-2222"))
+    models.update_account("openai", second.id, enabled=False)  # switched off is still there
+
+    async def untested(self: ModelsService, provider: str, **_: Any) -> list[dict[str, str]]:
+        raise AssertionError("a key that is refused is not tried")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ModelsService, "check", untested)
+        for call in (
+            models.connect("openai", " sk-good-key-2222 "),
+            models.change_key("openai", "main", "sk-good-key-2222"),
+            models.change_key("openai", second.id, "sk-good-key-2222"),
+        ):
+            with pytest.raises(ModelsSettingError) as refused:
+                asyncio.run(call)
+            assert refused.value.details["reason"] == "key_on_card"
+            assert "2222" not in refused.value.message
+    assert "sk-good-key" not in caplog.text
+    # Saved meanwhile by another request: looked at again under the lock.
+    with pytest.raises(ModelsSettingError):
+        models._save_account("openai", "sk-good-key-1111", "", None, False, None)
+    assert len(models.accounts("openai")) == 2
+    # The same token with a new day it runs out, another key and another card are fine.
+    until = date(2027, 6, 1)
+    kept = asyncio.run(models.change_key("openai", "main", "sk-good-key-1111", expires_at=until))
+    assert kept.expires_at == until
+    asyncio.run(models.change_key("openai", "main", "sk-good-key-3333"))
+    asyncio.run(models.connect("openrouter", "sk-good-key-2222"))
 
 
 def test_deepseek_needs_the_notice_acknowledged(models: ModelsService, state: AppState) -> None:
@@ -741,7 +773,7 @@ def test_the_ollama_address_is_filled_in_from_the_docker_host(
     assert listed["ollama"]["down"] is True
     assert listed["openai"]["down"] is False
     asyncio.run(models.set_endpoint("ollama", "http://192.168.1.20:11434", actor="trung"))
-    assert not models.is_down("ollama")
+    assert "ollama" not in models.doc().down
 
 
 def test_models_api_needs_a_session(client: TestClient) -> None:
@@ -910,7 +942,7 @@ def test_a_failed_local_chat_asks_then_offers_the_way_back(
     question, failed = state.chat.messages(owner_id, conv.id)[-2:]
     assert failed.meta
     assert failed.meta["local"] == "ollama"
-    assert models.is_down("ollama")
+    assert "ollama" in models.doc().down
 
     # "Có", then a cloud Model: the question is asked again there, and the chat remembers.
     events = _reply(
@@ -944,7 +976,7 @@ def test_a_failed_local_chat_asks_then_offers_the_way_back(
         assert asyncio.run(models.watch_local()) == []
     assert asyncio.run(models.watch_local()) == ["ollama"]
     assert seen == ["ollama"]
-    assert not models.is_down("ollama")
+    assert "ollama" not in models.doc().down
     notice = state.jobs.inbox.items(limit=5)[0]
     assert notice.title == "Ollama đã kết nối lại"
     assert notice.source_ref == f"chat:{conv.id}"
@@ -961,10 +993,10 @@ def test_leaving_a_local_card_that_works_offers_nothing(state: AppState, owner_i
     conv = state.chat.create(owner_id, provider="ollama")
     assert _reply(state, owner_id, "Chào", conversation_id=conv.id)[-1]["type"] == "done"
     assert state.chat.update(owner_id, conv.id, provider="second").left_local is None
-    assert not state.core.models.is_down("ollama")
+    assert "ollama" not in state.core.models.doc().down
     # A failure that is not on a local card does not mark anything down either.
     state.core.models.mark_down("second")
-    assert not state.core.models.is_down("second")
+    assert "second" not in state.core.models.doc().down
 
 
 class _ToolTrouble(FakeProvider):
@@ -983,7 +1015,7 @@ def test_an_error_that_is_not_ollamas_does_not_mark_it_down(state: AppState, own
     events = _reply(state, owner_id, "Dữ liệu nội bộ", conversation_id=conv.id)
     assert events[-1]["type"] == "error"
     assert "local" not in events[-1]
-    assert not state.core.models.is_down("ollama")
+    assert "ollama" not in state.core.models.doc().down
 
 
 def test_a_local_chat_is_learned_on_the_local_card_whatever_the_setting(
@@ -1245,6 +1277,7 @@ def _gemini_with_live_list(
 
     monkeypatch.setattr(ModelsService, "models", listing)
     monkeypatch.setattr(ModelsService, "_answers_on", answers_on)
+    monkeypatch.setattr(models._settings, "gemini_model", "gemini-2.5-flash")
     asyncio.run(models.connect("gemini", "AIza-good-key-1111", actor="trung"))
     return asked
 
@@ -1309,6 +1342,41 @@ def test_a_missing_model_does_not_rest_the_whole_key(models: ModelsService) -> N
     limit = ProviderError("rate limit", kind="limit", status=429)
     models.note_failure("gemini", "main", limit, model="gemini-3.5-flash-lite")
     assert models.usable_keys("gemini")[0][1] > 0
+
+
+def test_background_work_pinned_to_a_card_runs_the_model_picked_on_it(
+    state: AppState, models: ModelsService
+) -> None:
+    """QA1-06: "Dùng cho việc nền" stores no model of its own; Eve then asked the built-in
+    default (gone for new keys) instead of the model on the card."""
+    asyncio.run(models.connect("gemini", "AIza-good-key-1111", actor="trung"))
+    models.set_card("gemini", model="gemini-of-the-card", effort=None, actor="trung")
+    models.set_background(auto=False, provider="gemini", actor="trung")
+    registry = state.chat.registry
+    first = registry.background("mid")[0]
+    assert (first.provider, first.model, first.role) == (
+        "gemini",
+        "gemini-of-the-card",
+        "background",
+    )
+    # A job pinned to the card without a model, and a background model with its own.
+    assert registry.background("mid", pin="gemini")[0].model == "gemini-of-the-card"
+    models.set_background(auto=False, provider="gemini", model="gemini-own", actor="trung")
+    assert registry.background("mid")[0].model == "gemini-own"
+
+
+def test_a_failure_rests_only_the_model_that_was_asked(models: ModelsService) -> None:
+    """QA1-06: a step without a model asked the default; the card's model is fine and awake."""
+    asyncio.run(models.connect("gemini", "AIza-good-key-1111", actor="trung"))
+    provider = FakeProvider(chunks=[], fail=True, kind="model", name="gemini")
+    provider.default_model = "gemini-gone"
+    with pytest.raises(ProviderError) as caught:
+        asyncio.run(provider.complete(ProviderRequest(messages=[Message(Role.USER, "a")])))
+    assert caught.value.model == "gemini-gone"
+    models.set_card("gemini", model="gemini-of-the-card", effort=None, actor="trung")
+    assert models.note_failure("gemini", "main", caught.value) > 0
+    assert models.usable("gemini") == [("main", 0.0)]
+    assert models.usable("gemini", model="gemini-gone")[0][1] > 0
 
 
 def test_a_pinned_model_is_never_replaced_silently(state: AppState) -> None:

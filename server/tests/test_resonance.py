@@ -87,6 +87,16 @@ def test_one_heart_holds_and_many_hearts_speed_up_but_not_past_hourly() -> None:
     assert pulse.decide(3, T0, "down", hearts, T0 + timedelta(days=2)).reason == "hysteresis"
 
 
+def test_a_wake_that_looked_and_has_nothing_to_say_is_quiet(brain: AppState) -> None:
+    """Only work that owes an answer is asked again for one (QA3-02)."""
+    provider = FakeProvider(chunks=(), tool=ToolCall("t1", "brain_search", {"query": "đơn"}))
+    brain.chat.registry.override("fake", lambda: provider)
+    slug = make_agent(brain, "Bán hàng", provider="fake")
+    brain.auto.set_auto(slug, True, confirmed=True, actor="t")
+    assert asyncio.run(brain.auto.wake(slug, "rhythm", [])) == "silent"
+    assert len(provider.requests) == 2
+
+
 def test_complaints_slow_down() -> None:
     bad = [pulse.Signal(-0.6, 1.0, T0 + timedelta(minutes=m)) for m in range(1, 7)]
     d = pulse.decide(3, T0, "hold", bad, T0 + timedelta(days=2))

@@ -392,7 +392,7 @@ class SkillStore:
     @staticmethod
     def base_slug(name: str) -> str:
         """The slug a name gives before any "-2" (what an import would replace)."""
-        stem = slugify(name, 50).strip("-") or "ky-nang"
+        stem = slugify(name, 50, empty="ky-nang").strip("-")
         return re.sub(r"[^a-z0-9-]", "-", stem).strip("-") or "ky-nang"
 
     def age_days(self, skill: Skill) -> float:
@@ -510,7 +510,7 @@ class SkillStore:
             note = parse_note(
                 f"skills/{old.name}", old.read_text(encoding="utf-8", errors="replace")
             )
-            slug = re.sub(r"[^a-z0-9-]", "-", slugify(old.stem, 60)).strip("-") or "ky-nang"
+            slug = re.sub(r"[^a-z0-9-]", "-", slugify(old.stem, 60, empty="ky-nang")).strip("-")
             stem, n = slug, 2
             while slug in taken:
                 slug, n = f"{stem}-{n}", n + 1

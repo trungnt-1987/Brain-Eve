@@ -234,7 +234,7 @@
       "modeHelp": {
         "off": "Eve only answers and runs no tools.",
         "readonly": "Only tools that read data, never change anything.",
-        "safe": "Safe tools only; high-risk tools ask you first.",
+        "safe": "Eve reads and creates, but does not change, delete or send: tools at Full cannot be used here.",
         "full": "Every enabled tool runs at once without asking, including changing, deleting and sending outside."
       },
       "usedHere": "Used in this chat",
@@ -595,7 +595,7 @@
   "tools": {
     "open": "Tools",
     "title": "Tools",
-    "levelsHelp": "Read only: looks at data. Safe: small changes, runs on its own. Full: asks first, except in a chat you set to Full (never asks).",
+    "levelsHelp": "Read only: looks at data. Safe: small changes, runs on its own. Full: only in a chat set to Full, where it runs without asking.",
     "loadFailed": "Could not load tools.",
     "name": "Name",
     "source": "Source",
@@ -648,7 +648,7 @@
     },
     "totp": {
       "title": "Allow \"{{name}}\" to run at Full",
-      "help": "At this level Eve may use the tool to write, change or delete data (it asks before each run, except in a chat you set to Full). Enter your password or PIN to confirm.",
+      "help": "At this level Eve may use the tool to write, change or delete data (only in a chat set to Full, where it runs without asking). Enter your password or PIN to confirm.",
       "confirm": "Confirm"
     }
   },
@@ -1143,7 +1143,7 @@
   },
 
   "google": {
-    "desc": "Google's own servers: Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Chat and Contacts with one sign-in. Reading, drafting, creating and editing run right away; sending and deleting ask first, except in a chat set to Full access. For sensitive actions Google also asks you itself.",
+    "desc": "Google's own servers: Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Chat and Contacts with one sign-in. Reading, drafting, creating and editing run right away; sending and deleting work only in a chat set to Full. For sensitive actions Google also asks you itself.",
     "connect": "Connect",
     "addAccount": "Add a Google account",
     "signIn": "Sign in with Google",
@@ -1192,7 +1192,7 @@
   "meta": {
     "title": "Meta connection",
     "category": "Social",
-    "desc": "Connect Facebook Pages once for two jobs: chat with Eve to see numbers, publish and schedule posts; Chatbots answering customers' messages and comments. Eve asks before it posts, edits, deletes or answers in public, except in a chat set to Full access.",
+    "desc": "Connect Facebook Pages once for two jobs: chat with Eve to see numbers, publish and schedule posts; Chatbots answering customers' messages and comments. Eve posts, edits, deletes or answers in public only in a chat set to Full.",
     "connect": "Connect",
     "addPage": "Add Pages",
     "relogin": "Sign in to Facebook again",
@@ -1384,6 +1384,7 @@
       "command_not_found": "The command that starts this server was not found on the machine Eve runs on. Check the path of the command.",
       "command_not_allowed": "Eve is not allowed to run this server's command. Check that the file may be executed.",
       "unreachable": "The server's address cannot be reached. Check the address, the network and that the server is running.",
+      "address_refused": "The server names an unsafe sign-in address (a private network, or plain http on the internet), so Eve sent nothing there.",
       "http_status": "The server refused the request. Check the address and the token, or sign in again.",
       "closed": "The server closed the connection right after it opened. The command may have exited early, or this is not an MCP server.",
       "no_authorization": "The server did not ask for a sign-in. Press Connect again to retry.",
@@ -1400,7 +1401,7 @@
     },
     "level": "Default: {{level}}",
     "trusted": "Read-only",
-    "trustedHelp": "The server declares which tools are read-only and Eve trusts that label: read-only tools run without asking, the others still ask you, except in a chat you set to Full.",
+    "trustedHelp": "The server declares which tools are read-only and Eve trusts that label: read-only tools run without asking, those that may change or delete work only in a chat set to Full.",
     "secrets": "Stored secret values",
     "isSet": "set",
     "oauthNeeded": "Not signed in with OAuth yet.",
@@ -1443,7 +1444,7 @@
     "keepHint": "Leave a value blank to keep the stored one. If you change the address or command, enter it again.",
     "useOauth": "Sign in with OAuth 2.1",
     "defaultLevel": "Default level for its tools",
-    "levelHelp": "Full: Eve asks before running, except in a chat you set to Full (never asks). Choosing Full, or trusting the server's hints, needs your password or PIN.",
+    "levelHelp": "Full: only in a chat set to Full, where it runs without asking. Choosing Full, or trusting the server's hints, needs your password or PIN.",
     "trust": "Trust the server's readOnly/destructive hints",
     "enabled": "On",
     "save": "Save",
@@ -1452,7 +1453,7 @@
     "totpStdio": "The stdio command runs on the Eve server. Enter your password or PIN to confirm.",
     "totpWiden": "This change widens what the server's tools may do (Full or trusting the server's read-only labels). Enter your password or PIN to confirm.",
     "totpAdd": "Add the connection \"{{name}}\"",
-    "totpHelp": "This connection lets Eve use tools that can change your data (Eve asks before each run, except in a chat you set to Full). Enter your password or PIN to confirm.",
+    "totpHelp": "This connection lets Eve use tools that can change your data (tools at Full work only in a chat set to Full, where they run without asking). Enter your password or PIN to confirm.",
     "oauthLater": "After adding, press Sign in on the connection card. This kind of sign-in needs a public address of Eve: turn on Settings > Remote access first.",
     "catalog": {
       "mslearn": {
@@ -1487,7 +1488,7 @@
         ]
       },
       "composio": {
-        "desc": "Composio's multi-app gateway: one connection opens 500+ apps (Gmail, Google Sheets, Notion, GitHub, Slack, Facebook...). Every tool is Full, so Eve asks you before each call, except in a chat you set to Full.",
+        "desc": "Composio's multi-app gateway: one connection opens 500+ apps (Gmail, Google Sheets, Notion, GitHub, Slack, Facebook...). Every tool is Full, so they work only in a chat set to Full, where they run without asking.",
         "steps": [
           "Sign in to Composio, open Connect my agent and choose an MCP client.",
           "Copy the consumer key that starts with ck_... (not a Project API key ak_...).",
@@ -1497,7 +1498,7 @@
         "token": "Consumer API key (ck_...)"
       },
       "meta_ads": {
-        "desc": "Meta's official MCP server for Facebook and Instagram ads: read insights and manage campaigns. It can change campaigns and spend real money, so Eve asks you before each call, except in a chat you set to Full.",
+        "desc": "Meta's official MCP server for Facebook and Instagram ads: read insights and manage campaigns. It can change campaigns and spend real money: tools at Full work only in a chat set to Full, where they run without asking.",
         "steps": [
           "Open Meta's Graph API Explorer and pick your app (a Meta app with Ads access).",
           "Grant ads_read; add ads_management only if Eve should change campaigns. Click Generate Access Token.",

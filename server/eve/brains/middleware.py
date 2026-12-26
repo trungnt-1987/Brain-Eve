@@ -9,6 +9,11 @@ Brain; otherwise the answer is the same 404 whatever the reason, so the URL tell
 about which ids exist or are in the trash. Server-wide API groups are refused with an id, so
 there is only one URL for them.
 
+A request to ``/api/b/...`` without a live session is answered 401 here, before the id is
+looked at (SEC1-02, v0.1.34): 404 for one id and 401 for another told a stranger which exist.
+Every route behind such a URL needs a session; the public ones (sign-in callbacks, the desktop
+window, webhooks) are never called with ``/api/b/<id>``.
+
 This sits inside the Host, header, rate-limit and Origin/CSRF middleware, which therefore see
 the original path; their rules match ``/api/``, ``/ws`` and ``/webhooks/`` prefixes, which the
 prefixed paths keep.
@@ -16,13 +21,16 @@ prefixed paths keep.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable
 
+from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from eve.brains.layout import valid_brain_id
 from eve.brains.manager import SCOPE_BRAIN, SCOPE_LEGACY_WEBHOOK
+from eve.core.errors import AuthenticationError, error_body
 
 ROOTS: tuple[str, ...] = ("/api", "/ws", "/webhooks")
 
@@ -37,9 +45,8 @@ CORE_API: tuple[str, ...] = (
     "/api/backup",
 )
 
-_NOT_FOUND = json.dumps(
-    {"error": {"code": "brain_not_found", "message": "Brain not found"}}
-).encode()
+_NOT_FOUND = json.dumps(error_body("brain_not_found", "Brain not found")).encode()
+_SIGNED_OUT = json.dumps(error_body(AuthenticationError.code, "not signed in")).encode()
 
 
 def is_core_api(path: str) -> bool:
@@ -50,9 +57,15 @@ def is_core_api(path: str) -> bool:
 class BrainPathMiddleware:
     """Rewrite Brain-prefixed paths and remember the Brain id for the request."""
 
-    def __init__(self, app: ASGIApp, is_open: Callable[[str], bool]) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        is_open: Callable[[str], bool],
+        signed_in: Callable[[HTTPConnection], bool],
+    ) -> None:
         self.app = app
         self.is_open = is_open
+        self.signed_in = signed_in
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in {"http", "websocket"}:
@@ -63,6 +76,13 @@ class BrainPathMiddleware:
             prefix = f"{root}/b/"
             if not path.startswith(prefix):
                 continue
+            if (
+                root == "/api"
+                and scope["type"] == "http"
+                and not await asyncio.to_thread(self.signed_in, HTTPConnection(scope))
+            ):
+                await _answer(send, 401, _SIGNED_OUT)
+                return
             brain_id, _, tail = path[len(prefix) :].partition("/")
             new_path = f"{root}/{tail}"
             if (
@@ -95,14 +115,18 @@ async def _not_found(scope: Scope, send: Send) -> None:
         # Closing before accept makes the server answer the handshake with HTTP 403.
         await send({"type": "websocket.close", "code": 1008})
         return
+    await _answer(send, 404, _NOT_FOUND)
+
+
+async def _answer(send: Send, status: int, body: bytes) -> None:
     await send(
         {
             "type": "http.response.start",
-            "status": 404,
+            "status": status,
             "headers": [
                 (b"content-type", b"application/json"),
-                (b"content-length", str(len(_NOT_FOUND)).encode()),
+                (b"content-length", str(len(body)).encode()),
             ],
         }
     )
-    await send({"type": "http.response.body", "body": _NOT_FOUND})
+    await send({"type": "http.response.body", "body": body})

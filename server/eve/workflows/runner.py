@@ -37,7 +37,7 @@ from sqlalchemy import func, select
 from eve.agents.models import WorkflowRun
 from eve.agents.persona import PersonaService, PersonaTurn
 from eve.core.db import Database, utcnow
-from eve.core.errors import EveError
+from eve.core.errors import ConflictError, EveError
 from eve.mcp.background import BackgroundTools
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode, Outcome, ToolContext
 from eve.projects.scope import ProjectScope
@@ -181,6 +181,22 @@ def error_text(exc: EveError) -> str:
     return exc.message
 
 
+def _cut(row: WorkflowRun, why: str) -> None:
+    """Close a run nobody runs any more, with the step it was in and the time it took (QA3-03)."""
+    row.status, row.error, row.finished_at = "stopped", why, utcnow()
+    row.seconds = float(int((row.finished_at - row.started_at).total_seconds()))
+    row.steps = [
+        {**step, "status": "stopped"} if step.get("status") == "running" else step
+        for step in row.steps
+    ]
+
+
+class MissingAgentsError(ConflictError):
+    """A step's assistant was deleted: the run does not start (QA3-04)."""
+
+    code = "workflow_missing_agents"
+
+
 class WorkflowRunner:
     """Runs the workflows of one Brain."""
 
@@ -259,7 +275,7 @@ class WorkflowRunner:
         with self._db.session() as session:
             row = session.get(WorkflowRun, run_id)
             if row is not None and row.status == "running":
-                row.status, row.error, row.finished_at = "stopped", "Bị ngắt giữa chừng", utcnow()
+                _cut(row, "Bị ngắt giữa chừng")
 
     def stop(self, run_id: str) -> bool:
         """The owner's "Dừng" for a run that is going on; False when it is not running."""
@@ -279,11 +295,7 @@ class WorkflowRunner:
         with self._db.session() as session:
             rows = session.scalars(select(WorkflowRun).where(WorkflowRun.status == "running")).all()
             for row in rows:
-                row.status, row.error, row.finished_at = (
-                    "stopped",
-                    "Eve khởi động lại giữa chừng",
-                    utcnow(),
-                )
+                _cut(row, "Eve khởi động lại giữa chừng")
             return len(rows)
 
     # ------------------------------------------------------------------- one call
@@ -405,6 +417,17 @@ class WorkflowRunner:
     ) -> AsyncIterator[dict[str, Any]]:
         """Run ``wf``; yields progress events and ends with ``{"type": "workflow_done", ...}``."""
         cancel = cancel or CancelToken()
+        names = {a.slug: a.name for a in await asyncio.to_thread(self.persona.agents.all)}
+        gone = [
+            f"bước {i} ({', '.join(missing)})"
+            for i, step in enumerate(wf.steps, 1)
+            if (missing := [a for a in (step.agent, step.verify_agent) if a and a not in names])
+        ]
+        if gone:  # said before a Model works for nothing
+            raise MissingAgentsError(
+                f"trợ lý của {', '.join(gone)} không còn nữa. Sửa quy trình, chọn trợ lý khác "
+                "rồi gửi lại."
+            )
         input_text = with_previous(message, previous)
         run_id, number = await asyncio.to_thread(
             self._open, wf, input_text, conversation_id, source
@@ -413,7 +436,6 @@ class WorkflowRunner:
         closed = False
         try:
             started = time.monotonic()
-            names = {a.slug: a.name for a in self.persona.agents.all()}
             records = [
                 StepRecord(i, s.agent, names.get(s.agent, s.agent), s.task)
                 for i, s in enumerate(wf.steps)

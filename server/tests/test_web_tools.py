@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 
 import httpx
 import pytest
@@ -90,6 +91,42 @@ def test_fetch_reads_text_and_pins_ip() -> None:
     assert seen[0].url.host == PUBLIC
     assert seen[0].headers["host"] == "example.com"
     assert seen[0].extensions["sni_hostname"] == "example.com"
+
+
+@pytest.mark.parametrize(
+    ("html", "title", "text"),
+    [
+        # HTML lets a page leave out </head>, <body> and more: all of these gave no text.
+        ("<head><title>Tin</title><body><p>Nội dung</p></body>", "Tin", "Nội dung"),
+        ("<head><title>Tin</title><meta charset=utf-8><p>Nội dung", "Tin", "Nội dung"),
+        ("<head><title>Tin</title>Nội dung", "Tin", "Nội dung"),
+        # What belongs to the head still stays out.
+        ("<head><style>x{}</style><script>a<b</script></head><p>Có", "", "Có"),
+        ("<head><noscript><img src=x>ẩn</noscript><title>T</title></head>Có", "T", "Có"),
+    ],
+)
+def test_a_page_without_a_closing_head_keeps_its_text(html: str, title: str, text: str) -> None:
+    """DEV5-05."""
+    assert html_to_text(html) == (title, text)
+
+
+def test_a_page_that_drips_is_given_up() -> None:
+    """DEV5-05: ``timeout`` is per piece, so one byte now and then held the call for ever."""
+
+    async def drip() -> AsyncIterator[bytes]:
+        while True:
+            yield b"x"
+            await asyncio.sleep(0.02)
+
+    slow = fetcher(lambda _: httpx.Response(200, content=drip()))
+    slow.total = 0.2
+
+    async def run() -> None:
+        async with asyncio.timeout(5):
+            await slow.fetch("https://example.com/")
+
+    with pytest.raises(ToolError, match="took too long"):
+        asyncio.run(run())
 
 
 @pytest.mark.parametrize(

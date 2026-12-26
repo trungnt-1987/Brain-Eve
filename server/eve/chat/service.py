@@ -24,7 +24,13 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import Integer, case, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
-from eve.auth.about import about_block, address_block
+from eve.auth.about import (
+    about_block,
+    address_block,
+    addressed,
+    claim_address_ask,
+    release_address_ask,
+)
 from eve.brain.notes import Note
 from eve.brain.store import BrainStore
 from eve.chat.attachments import (
@@ -2056,6 +2062,7 @@ class ChatService:
         provider_obj = None
         step: Step | None = None
         index = -1
+        asking = False  # this answer asks how to address the owner (once per install)
         try:
             if route_error is not None:
                 raise route_error
@@ -2080,7 +2087,9 @@ class ChatService:
             if self.about_of is not None and (project is None or project.include_brain_memory):
                 # H16: the user profile comes before the Brain's memory, which wins on conflict
                 profile = await asyncio.to_thread(self.about_of, user_id)
-                system += about_block(profile) + address_block(profile)
+                if not addressed(profile) and len(history) == 1:
+                    asking = await asyncio.to_thread(claim_address_ask, self._settings.data_dir)
+                system += about_block(profile) + address_block(profile, ask=asking)
             if self.memory_note is not None:
                 system += await asyncio.to_thread(self.memory_note)
             # Skills (v0.0.3 A8): a card with Eve's tools loads a skill itself (eve_use_skill);
@@ -2201,10 +2210,16 @@ class ChatService:
                     ToolSpec(MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS),
                 )
             # The folder tools exist only in a chat that has a working folder (v0.1.0).
-            work_info = self.work.info(conv.id) if self.work is not None else None
+            work_info = (
+                await asyncio.to_thread(self.work.info, conv.id) if self.work is not None else None
+            )
             if turn is not None and turn.repos and self.github is not None:
                 await asyncio.to_thread(self.github.seed, conv.id, turn.repos, actor=actor or "")
-            repos = self.github.attached(conv.id) if self.github is not None else []
+            repos = (
+                await asyncio.to_thread(self.github.attached, conv.id)
+                if self.github is not None
+                else []
+            )
             if not repos:
                 all_tools = tuple(s for s in all_tools if s.name != "eve_repo_read")
             elif all_tools:
@@ -2433,6 +2448,7 @@ class ChatService:
             )
             message_id = await asyncio.to_thread(self._finish_turn, conv.id, message)
             if status == "complete":
+                asking = False  # it had its turn
                 await self._answered(
                     conversation_id=conv.id,
                     persona=conv.persona,
@@ -2520,6 +2536,9 @@ class ChatService:
                 if left:
                     yield {"type": "steer_left", "texts": left}
             yield error
+        finally:
+            if asking:  # no answer reached the owner: the next one asks
+                release_address_ask(self._settings.data_dir)
 
 
 def _note_block(note: Note) -> str:

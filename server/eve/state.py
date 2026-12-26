@@ -686,6 +686,7 @@ class AppState:
             self.audit,
         )
         self.painter.ledger = self.chat.registry.ledger
+        self.painter.zone = lambda: self.jobs.tasks.tz
         self.tooling.hub.register(image_tool(self.painter, self.chat.image_file))
         self.learning.proposer = self.improvements.propose_learned
         self._wire_improvement()
@@ -1660,9 +1661,7 @@ class AppState:
             return
         settings = self.settings
         name = self.brain_id
-        self._tasks.append(
-            asyncio.create_task(self.tooling.servers.refresh_all(), name=f"eve-mcp-{name}")
-        )
+        self._tasks.append(asyncio.create_task(self.tooling.servers.loop(), name=f"eve-mcp-{name}"))
         self._tasks.append(asyncio.create_task(self.google.loop(), name=f"eve-google-{name}"))
         self._tasks.append(asyncio.create_task(self.meta.settle(), name=f"eve-meta-{name}"))
         self._tasks.append(asyncio.create_task(self.threads.loop(), name=f"eve-threads-{name}"))
