@@ -1723,6 +1723,7 @@
       "wrong_password": "Wrong file password, or the file is damaged.",
       "password_required": "This file is encrypted: type its password.",
       "bad_file": "The file cannot be read or breaks a safety rule (odd paths, links, unusual compression, no Markdown note).",
+      "newer_eve": "This file is from a newer version of Eve. Update Eve, then import it again.",
       "file_too_large": "The file is larger than the server allows (EVE_BRAIN_IMPORT_MAX_MB).",
       "upload_offset": "The file is not fully uploaded. Press Resume upload.",
       "backup_busy": "A backup is running and this Brain is in it. Wait until it ends (a few minutes) and delete again.",

@@ -1723,6 +1723,7 @@
       "wrong_password": "Sai mật khẩu tệp, hoặc tệp đã hỏng.",
       "password_required": "Tệp này đã mã hoá: nhập mật khẩu tệp.",
       "bad_file": "Tệp không đọc được hoặc vi phạm quy tắc an toàn (đường dẫn lạ, liên kết, nén bất thường, không có ghi chú Markdown).",
+      "newer_eve": "Tệp này của bản Eve mới hơn. Cập nhật Eve rồi nhập lại.",
       "file_too_large": "Tệp lớn hơn giới hạn của máy chủ (EVE_BRAIN_IMPORT_MAX_MB).",
       "upload_offset": "Tệp chưa tải lên đủ. Bấm Tải tiếp.",
       "backup_busy": "Đang sao lưu, bộ não này nằm trong bản sao lưu. Đợi sao lưu xong (vài phút) rồi xoá lại.",

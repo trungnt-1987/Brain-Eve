@@ -102,6 +102,12 @@ class BadBundleError(EveError):
     code = "bad_file"
 
 
+class NewerBundleError(BadBundleError):
+    """A Brain file written by a later version of Eve: nothing is wrong with the file."""
+
+    code = "newer_eve"
+
+
 def allowed(rel: str) -> bool:
     """Whether a vault-relative path may travel in a Brain file."""
     parts = PurePosixPath(rel).parts
@@ -281,8 +287,10 @@ def inspect(path: Path, *, sealed: bool, max_bytes: int) -> Inspection:
             kind = manifest.get("kind")
             if manifest.get("format") != FORMAT or kind not in KINDS:
                 raise BadBundleError("unknown Brain file format")
-            if not isinstance(manifest.get("version"), int) or manifest["version"] > VERSION:
-                raise BadBundleError("this Brain file is from a newer Eve", version=VERSION)
+            if not isinstance(manifest.get("version"), int):
+                raise BadBundleError("unknown Brain file format")
+            if manifest["version"] > VERSION:
+                raise NewerBundleError("this Brain file is from a newer Eve", version=VERSION)
             if kind == "full" and not sealed:
                 raise BadBundleError("a full Brain file must be sealed with a password")
             prefix = VAULT
