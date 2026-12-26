@@ -24,8 +24,9 @@ import logging
 import os
 import secrets
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from typing import Any, Literal
 
@@ -203,12 +204,16 @@ class Painter:
         self.sweeper: PictureSweeper | None = None
         #: Counts each picture for "Mức dùng" (v0.1.0, B7); pictures report no tokens.
         self.ledger: UsageLedger | None = None
+        #: Eve's time zone (the app state sets it) and the time now (tests).
+        self.zone: Callable[[], tzinfo] = lambda: UTC
+        self.clock: Callable[[], datetime] = lambda: datetime.now(UTC)
         self._lock = threading.Lock()
 
     # -- the daily allowance (K2) -------------------------------------------------------------
 
     def _today(self) -> str:
-        return datetime.now(UTC).astimezone().date().isoformat()
+        """The day in Eve's time zone: the container's own is UTC (DEV5-11)."""
+        return self.clock().astimezone(self.zone()).date().isoformat()
 
     def used_today(self) -> int:
         try:

@@ -678,6 +678,7 @@ class AppState:
             self.audit,
         )
         self.painter.ledger = self.chat.registry.ledger
+        self.painter.zone = lambda: self.jobs.tasks.tz
         self.tooling.hub.register(image_tool(self.painter, self.chat.image_file))
         self.learning.proposer = self.improvements.propose_learned
         self._wire_improvement()
