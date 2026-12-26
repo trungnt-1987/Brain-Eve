@@ -1650,9 +1650,7 @@ class AppState:
             return
         settings = self.settings
         name = self.brain_id
-        self._tasks.append(
-            asyncio.create_task(self.tooling.servers.refresh_all(), name=f"eve-mcp-{name}")
-        )
+        self._tasks.append(asyncio.create_task(self.tooling.servers.loop(), name=f"eve-mcp-{name}"))
         self._tasks.append(asyncio.create_task(self.google.loop(), name=f"eve-google-{name}"))
         self._tasks.append(asyncio.create_task(self.meta.settle(), name=f"eve-meta-{name}"))
         self._tasks.append(asyncio.create_task(self.threads.loop(), name=f"eve-threads-{name}"))
