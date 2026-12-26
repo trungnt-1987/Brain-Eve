@@ -6,12 +6,23 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy import event as sa_event
 
-from eve.channels.service import PAIRED_TEXT, POLL_IDLE_SECONDS, POLL_MIN_SECONDS, PollState
+from eve.channels.base import SeenCache
+from eve.channels.models import ChannelState
+from eve.channels.service import (
+    HELP_TEXT,
+    LATE_TEXT,
+    PAIRED_TEXT,
+    POLL_IDLE_SECONDS,
+    POLL_MIN_SECONDS,
+    PollState,
+)
 from eve.security.models import AuditEvent
 from eve.state import AppState
 from tests.test_channels import Recorder, set_secrets
@@ -187,6 +198,82 @@ def test_a_new_token_removes_the_webhook_again(state: AppState, platform: Platfo
     assert "456:def" in str(platform.recorder.requests[-1].url)
 
 
+def restart(state: AppState) -> PollState:
+    """What is left after eve-server starts again: the database, nothing in memory."""
+    state.channels.adapters["telegram"].poll_offset = None
+    state.channels._seen = SeenCache()
+    return PollState()
+
+
+def test_a_restart_keeps_what_the_owner_sent_meanwhile(state: AppState, platform: Platform) -> None:
+    """Only a channel just switched on, or a new token, drops what was sent before (v0.1.34)."""
+    set_secrets(state, "telegram", bot_token="123:abc")
+    state.channels.set_enabled("telegram", True, actor="t")
+    with state.db.session() as session:
+        row = session.get(ChannelState, "telegram")
+        assert row is not None
+        row.owner_ref = "111"
+    now = int(time.time())
+    first = tg_message(7, "/help")
+    first["message"]["date"] = now
+    platform.updates.append(httpx.Response(200, json={"ok": True, "result": [first]}))
+
+    async def poll_and_settle(poll: PollState) -> None:
+        await state.channels.poll_once("telegram", poll)
+        await settle(state)
+
+    asyncio.run(poll_and_settle(PollState()))
+    assert len(platform.bodies("sendMessage")) == 1
+    # Restart: Telegram is asked to keep the queue, from the first update not handled yet.
+    old, new = tg_message(8, "Xóa hết việc cũ"), tg_message(9, "/help")
+    old["message"]["date"], new["message"]["date"] = now - 7 * 3600, now - 600
+    platform.updates.append(httpx.Response(200, json={"ok": True, "result": [old, new]}))
+    asyncio.run(poll_and_settle(restart(state)))
+    assert platform.bodies("deleteWebhook") == [
+        {"drop_pending_updates": True},
+        {"drop_pending_updates": False},
+    ]
+    assert platform.bodies("getUpdates")[-1]["offset"] == 8
+    # The recent one is answered; the one of 7 hours ago only gets a note.
+    said = [b["text"] for b in platform.bodies("sendMessage")][1:]
+    assert said == [LATE_TEXT.format(count=1), HELP_TEXT]
+    # Switched off, seen by the loop, then on again: a fresh start.
+    state.channels.set_enabled("telegram", False, actor="t")
+    asyncio.run(poll_and_settle(PollState()))
+    state.channels.set_enabled("telegram", True, actor="t")
+    asyncio.run(poll_and_settle(restart(state)))
+    # Another token: a fresh start too.
+    set_secrets(state, "telegram", bot_token="456:def")
+    asyncio.run(poll_and_settle(restart(state)))
+    assert [b["drop_pending_updates"] for b in platform.bodies("deleteWebhook")[2:]] == [True] * 2
+
+
+def test_a_channel_that_is_off_does_not_ask_the_database(
+    state: AppState, platform: Platform
+) -> None:
+    set_secrets(state, "telegram", bot_token="123:abc")
+    poll = PollState()
+    for _ in range(2):  # the first look forgets the old place, which is a write itself
+        asyncio.run(state.channels.poll_once("telegram", poll))
+    asked: list[str] = []
+
+    def count(conn: Any, cursor: Any, statement: str, *args: Any) -> None:
+        asked.append(statement)
+
+    sa_event.listen(state.db.engine, "before_cursor_execute", count)
+    try:
+        for _ in range(5):
+            assert asyncio.run(state.channels.poll_once("telegram", poll)) == POLL_IDLE_SECONDS
+        assert asked == []
+    finally:
+        sa_event.remove(state.db.engine, "before_cursor_execute", count)
+    # Switched on with the ``eve`` command, another process: the very next look polls.
+    with state.db.session() as session:
+        state.channels._row(session, "telegram").enabled = True
+    asyncio.run(state.channels.poll_once("telegram", poll))
+    assert platform.methods() == ["deleteWebhook", "getUpdates"]
+
+
 def test_message_after_switch_off_is_dropped(state: AppState, platform: Platform) -> None:
     set_secrets(state, "telegram", bot_token="123:abc")
     state.channels.set_enabled("telegram", True, actor="t")
@@ -324,9 +411,9 @@ def test_outage_keeps_the_telegram_offset_and_zalo_start(
     set_secrets(state, "telegram", bot_token="123:abc")
     set_secrets(state, "zalo_bot", bot_token="z:tok")
     asyncio.run(telegram.start_polling())
-    telegram._offset = 42  # type: ignore[attr-defined]
+    telegram.poll_offset = 42
     asyncio.run(telegram.start_polling(fresh=False))
-    assert telegram._offset == 42  # type: ignore[attr-defined]
+    assert telegram.poll_offset == 42
     asyncio.run(zalo.start_polling())
     since = zalo._since_ms  # type: ignore[attr-defined]
     asyncio.run(zalo.start_polling(fresh=False))
