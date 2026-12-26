@@ -152,3 +152,6 @@ button.btn-link:hover:not(:disabled) { text-decoration: underline; }
 
 /* Small helper text. */
 .small { font-size: var(--fs-sm); }
+
+/* "Không chép được…" when the browser refused to copy (ui/copy.ts); above sheets and dialogs. */
+.copy-failed { position: fixed; left: 50%; bottom: calc(16px + var(--bottom-bar, 0px)); transform: translateX(-50%); z-index: 100; width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: var(--sp-2h) var(--sp-3h); border-radius: var(--r-md); background: var(--err-soft); color: var(--err); box-shadow: var(--shadow-pop); font-size: var(--fs-md); }

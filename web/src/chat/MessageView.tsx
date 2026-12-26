@@ -27,7 +27,7 @@ import { MessageResonance, type MessageResonanceProps, ReactCorner } from '../fe
 import { PursueMessage, type PursueMessageProps, usePursue } from '../features/resonance/PursueMessage';
 import { ReadAloud, useReadAloud } from '../features/voice/ReadAloud';
 import { EveSymbol } from '../shell/Logo';
-import { copyText } from './copy';
+import { copyOrSay } from '../ui/copy';
 import { Markdown } from './Markdown';
 import { MessageError, MessageFooter, MessageReroute } from './MessageFooter';
 import { type PlanItem, PlanCard } from './PlanCard';
@@ -235,7 +235,7 @@ export function MessageView({
   }, [editing]);
 
   async function copy() {
-    if (await copyText(message.content)) {
+    if (await copyOrSay(message.content)) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     }

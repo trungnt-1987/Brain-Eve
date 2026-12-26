@@ -11,7 +11,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { BarButton } from "../../shell/phone/PhoneBar";
 import { formatDate, formatDateTime, formatDayMonth, sameDay } from "../../ui/datetime";
 import { PhoneChips } from "../../ui/phoneKit";
-import { copyText } from "../../chat/copy";
+import { copyOrSay } from "../../ui/copy";
 import { ActionSheet, Sheet, type SheetEntry, type SheetItem, SheetRows } from "../../ui/Sheet";
 import { ChannelLogo } from "../channels/ChannelLogo";
 import type { Account, Conversation, ConversationDetail, InboxFilter, InboxMessage, Mode, Tag, Who } from "./api";
@@ -334,7 +334,7 @@ export function MessageSheet({
     items.push({
       icon: Copy,
       label: t("chatbots.phone.copy"),
-      onSelect: () => void copyText(message.text),
+      onSelect: () => void copyOrSay(message.text),
     });
   items.push({
     icon: message.pinned ? PinOff : Pin,

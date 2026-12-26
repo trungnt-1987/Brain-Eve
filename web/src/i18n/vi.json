@@ -60,6 +60,7 @@
     "screenError": {
       "body": "Màn hình này gặp lỗi khi hiển thị. Bạn mở màn hình khác ở menu bên trái, hoặc tải lại trang.",
       "reload": "Tải lại trang",
+      "updated": "Eve vừa được cập nhật. Trang đang tải lại để dùng bản mới.",
       "offline": "Chưa tải được màn hình này vì mất kết nối tới máy chủ Eve. Khi có kết nối lại, màn hình sẽ tự mở.",
       "retry": "Thử lại ngay"
     },
@@ -70,6 +71,7 @@
       "title": "Xác nhận thao tác",
       "ok": "Đồng ý"
     },
+    "copyFailed": "Không chép được. Hãy bôi đen chữ rồi chép.",
     "learnMore": "Tìm hiểu thêm"
   },
   "chat": {
@@ -174,6 +176,7 @@
     },
     "newShortcut": "Alt+N",
     "noChats": "Chưa có cuộc trò chuyện nào.",
+    "older": "Xem cuộc trò chuyện cũ hơn",
     "clearSearch": "Xoá tìm kiếm",
     "groups": {
       "pinned": "Đã ghim",

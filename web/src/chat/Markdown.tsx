@@ -32,7 +32,7 @@ import remarkGfm from 'remark-gfm';
 import { DataviewBlock } from '../notes/DataviewBlock';
 import { VaultEmbed } from '../notes/VaultEmbed';
 import { EMBED_HREF, remarkWikiLinks, WIKI_HREF } from '../notes/wikilinks';
-import { copyText } from './copy';
+import { copyOrSay } from '../ui/copy';
 import './markdown.css';
 
 /** Languages an IT admin asks about most; anything else is shown as plain code. */
@@ -103,7 +103,7 @@ function CodeBlock(props: FromMarkdown<'pre'>) {
   const language = /language-([\w-]+)/.exec(className)?.[1] ?? '';
 
   async function copy() {
-    if (await copyText(textOf(children).replace(/\n$/, ''))) {
+    if (await copyOrSay(textOf(children).replace(/\n$/, ''))) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     }

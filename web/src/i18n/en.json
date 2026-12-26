@@ -60,6 +60,7 @@
     "screenError": {
       "body": "This screen failed to display. Open another screen from the menu, or reload the page.",
       "reload": "Reload the page",
+      "updated": "Eve was just updated. The page is reloading to use the new version.",
       "offline": "This screen could not be loaded because the connection to the Eve server is lost. It opens by itself when the connection is back.",
       "retry": "Try again now"
     },
@@ -70,6 +71,7 @@
       "title": "Confirm",
       "ok": "Agree"
     },
+    "copyFailed": "Could not copy. Select the text and copy it.",
     "learnMore": "Learn more"
   },
   "chat": {
@@ -174,6 +176,7 @@
     },
     "newShortcut": "Alt+N",
     "noChats": "No chats yet.",
+    "older": "Show older chats",
     "clearSearch": "Clear search",
     "groups": {
       "pinned": "Pinned",

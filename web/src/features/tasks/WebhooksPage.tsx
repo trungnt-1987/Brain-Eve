@@ -23,6 +23,7 @@ import { Said, Sheet } from '../../ui/Sheet';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
+import { useCopy } from '../../ui/copy';
 
 /** The whole address a sending system needs: this page's own site and the webhook's path
  * (QA3-012: only the path was shown, the owner had to add the site by hand). */
@@ -31,20 +32,11 @@ const fullUrl = (path: string) => `${window.location.origin}${path}`;
 /** A value to paste elsewhere, with a "Chép" button (the secret is shown only once). */
 function CopyLine({ value, label }: { value: string; label: string }) {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-    } catch {
-      // No clipboard (http on a LAN address): the text is on screen to select.
-      setCopied(false);
-    }
-  }
+  const [copied, copy] = useCopy(0);
   return (
     <span className="wh-copy">
       <code>{value}</code>
-      <button type="button" className="secondary btn-sm" aria-label={label} onClick={() => void copy()}>
+      <button type="button" className="secondary btn-sm" aria-label={label} onClick={() => copy(value)}>
         {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
         {copied ? t('tasks.webhooks.copied') : t('tasks.webhooks.copy')}
       </button>
