@@ -27,7 +27,7 @@ import { ComposerTools, type ComposerToolsProps, contextTokens, type Effort, isE
 import '../../chat/chat.css';
 import { Markdown } from '../../chat/Markdown';
 import { errorReason, errorText, MessageError, MessageFooter } from '../../chat/MessageFooter';
-import { type Asked, useAsked } from '../../chat/lost';
+import { type Asked, keepUnsent, takeUnsent, useAsked } from '../../chat/lost';
 import { ChatSocket, type ConnectionState, type ServerEvent } from '../../chat/socket';
 import {
   chatsOutsideProjects,
@@ -103,9 +103,6 @@ export function ProjectChat({
   const socket = useRef<ChatSocket | null>(null);
   /** The question whose answer is awaited (RQA1-04). */
   const asked = useAsked();
-  /** Questions that never reached Eve while another chat was on screen: each goes back in the box
-   * when its own chat is open again (R3S-02). */
-  const unsent = useRef<Asked[]>([]);
   /** The project's chats have come at least once. */
   const listed = useRef(false);
   const activeRef = useRef<string | null>(activeId);
@@ -279,10 +276,8 @@ export function ProjectChat({
   );
 
   useEffect(() => {
-    const back = unsent.current.filter((q) => q.conversationId === activeId);
-    unsent.current = unsent.current.filter((q) => q.conversationId !== activeId);
-    back.forEach(putBack);
-  }, [activeId, putBack]);
+    takeUnsent(`project:${project.id}`, activeId).forEach(putBack);
+  }, [activeId, project.id, putBack]);
 
   /** Connected again after a drop mid-answer: show what the server has of it. */
   const recover = useCallback(
@@ -310,7 +305,7 @@ export function ProjectChat({
                 setLoaded((l) => ({ ...l, rows: l.rows.filter((m) => m.id > 0) }));
                 putBack(sent);
               } else {
-                unsent.current.push(sent);
+                keepUnsent(`project:${project.id}`, sent);
                 setError(t('chat.lost.elsewhere'));
               }
             } else if (!shown()) return;

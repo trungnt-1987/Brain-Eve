@@ -444,8 +444,12 @@ def test_an_answer_without_a_word_from_meta_is_settled_by_its_echo(brain: AppSta
     assert chat is not None
     said = brain.chatbots.inbox.messages(chat.id)[-1]
     assert said["error"] == UNKNOWN
+    # The echo of a later answer in the same words is not its echo (R4-03).
+    brain.chatbots.store.add_message(bot_id, account_id, PSID, "out", said["text"], msg_id="m.out8")
+    deliver(brain, body(echo("m.out8", said["text"], metadata=EVE_TAG)))
+    assert brain.chatbots.inbox.messages(chat.id)[-2]["error"] == UNKNOWN
     deliver(brain, body(echo("m.out9", said["text"], metadata=EVE_TAG)))
-    assert brain.chatbots.inbox.messages(chat.id)[-1]["error"] == ""
+    assert [m["error"] for m in brain.chatbots.inbox.messages(chat.id)] == ["", "", ""]
 
 
 def test_staff_answering_by_hand_makes_the_bot_yield(brain: AppState) -> None:

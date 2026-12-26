@@ -944,14 +944,18 @@ export class Bridge {
     return { status: 'sent', msg_id: msgId === undefined || msgId === null ? null : String(msgId) };
   }
 
-  /** Send something when its turn comes, which may be long after it was asked: nothing goes out for
-   * an account that was logged out or removed meanwhile (R3S-04). */
+  /** Send something when its turn comes, which may be long after it was asked: nothing goes out once
+   * the account was logged out or removed (R3S-04), or another Zalo account logged in here (R4-01).
+   * A login made again for the same account carries on. */
   inTurn(send, options) {
     const asked = this.api;
     const left = this.leftTimes;
     return this.limiter.schedule(() => {
-      if (left !== this.leftTimes) throw new SidecarError('not_logged_in', 'the account was logged out before its turn');
-      return send(this.api ?? asked);
+      const api = this.api ?? asked;
+      if (left !== this.leftTimes || (api !== asked && idOf(api) !== idOf(asked))) {
+        throw new SidecarError('account_changed', 'the account was logged out before its turn');
+      }
+      return send(api);
     }, options);
   }
 
@@ -1238,6 +1242,10 @@ function note(map, key, value, now) {
     if (at >= now - REPLY_WINDOW_MS && map.size <= MAX_RECENT) break;
     map.delete(id); // Map keeps insertion order: oldest first
   }
+}
+
+function idOf(api) {
+  return String(api.getOwnId?.() ?? '');
 }
 
 function isNoise(entry) {

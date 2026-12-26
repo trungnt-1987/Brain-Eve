@@ -841,7 +841,7 @@ def test_cancel_ends_a_running_tool_and_the_next_job_starts(
     calls = [
         ToolCall(id=f"t{n}", name="send_mail", arguments={"to": f"{n}@example.com"}) for n in (1, 2)
     ]
-    first = ["ok", *calls, "chờ duyệt"] if approved else ["ok", calls[0]]
+    first: list[str | ToolCall] = ["ok", *calls, "chờ duyệt"] if approved else ["ok", calls[0]]
     provider = Play([*first, "ok", "phần hai", "Xong việc hai."])
     tid, _ = team_with(brain, provider, "Bán hàng")
     brain.teams.post(tid, "Việc một", client_msg_id="c-0000031", as_job=True, actor="t")
@@ -870,6 +870,9 @@ def test_cancel_ends_a_running_tool_and_the_next_job_starts(
     assert (began, ended) == (["1@example.com"], ["1@example.com"])  # the second call never ran
     assert sorted(j.status for j in brain.teams.jobs(tid)) == ["cancelled", "done"]
     assert brain.team_runner._live == {}
+    with brain.db.session() as session:  # nothing of the cancelled job waits for ever (R4-05)
+        left = session.query(TeamStep).filter(TeamStep.status.in_(("pending", "running"))).all()
+        assert [(s.kind, s.status) for s in left] == []
 
 
 def test_click_key_of_another_team_is_not_found(brain: AppState) -> None:

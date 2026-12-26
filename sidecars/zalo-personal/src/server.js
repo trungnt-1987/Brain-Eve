@@ -60,6 +60,7 @@ const STATUS = {
   invalid_text: 400,
   busy: 409,
   logged_in: 409,
+  account_changed: 409,
   hourly_limit: 429,
   too_large: 413,
   not_found: 404,

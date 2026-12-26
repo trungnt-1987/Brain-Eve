@@ -2298,7 +2298,8 @@ class ChatbotRuntime:
         if account is None or self.senders.get(account.channel) is None:
             raise InboxActionError("the channel account is gone", reason="no_account")
         # After a restart only the text of the failed message itself is known.
-        item, parts, first = self._unsent.get(row_id) or (
+        kept = self._unsent.get(row_id)
+        item, parts, first = kept or (
             Incoming(
                 bot_id=bot.id,
                 account_id=account.id,
@@ -2313,10 +2314,14 @@ class ChatbotRuntime:
             False,
         )
         await asyncio.to_thread(self.store.send_again, row_id)
+        # The other parts are sent from here: the echo may come before the channel's answer, and
+        # would send them as well (``echoed``, R4-02).
+        self._unsent.pop(row_id, None)
         error, unsent = await self._send_row(account, item, parts[0], row_id, first=first)
         if error:
+            if kept:
+                self._unsent[row_id] = kept
             return error, unsent
-        self._unsent.pop(row_id, None)
         if parts[1:]:
             await self._send(bot, account, item, parts[1:], rest=True)
         return "", False

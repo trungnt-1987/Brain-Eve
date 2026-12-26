@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -341,7 +341,9 @@ describe('ChatPage', () => {
       expect(box()).toHaveValue('nháp B');
       expect(screen.getByText(/mở lại cuộc trò chuyện đó/)).toBeInTheDocument();
       await user.clear(box());
-      await user.click(screen.getByRole('button', { name: /Cuộc trò chuyện mới/ }));
+      // Also after another page of Eve (R4-04).
+      cleanup();
+      await connected();
       expect(box()).toHaveValue('Kể chuyện dài');
       expect(ws.sent.map((f) => (f as { type: string }).type)).toEqual(['hello']);
     });

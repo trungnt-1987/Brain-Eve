@@ -82,7 +82,7 @@ import { latestContext, latestHelp, notePathFor, toolsUsed } from '../chat/group
 import { type LiveTool, type MessageLook, MessageView } from '../chat/MessageView';
 import type { PlanItem } from '../chat/PlanCard';
 import type { RowAction } from '../chat/RowMenu';
-import { type Asked, useAsked } from '../chat/lost';
+import { type Asked, keepUnsent, takeUnsent, useAsked } from '../chat/lost';
 import { ChatSocket, type ConnectionState, type ServerEvent, type ToolMode } from '../chat/socket';
 import { useColumns } from '../chat/useColumns';
 import { useSuggest, useSuggestSwitch } from '../chat/useSuggest';
@@ -487,9 +487,6 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   const activityRef = useRef(onActivity);
   /** The question whose answer is awaited (RQA1-04). */
   const asked = useAsked<Sent>();
-  /** Questions that never reached Eve while another chat was on screen: each goes back in the box
-   * when its own chat is open again, not into the one the owner is in (R3S-02). */
-  const unsent = useRef<Sent[]>([]);
   /** The chats of this Trợ lý have come at least once. */
   const listed = useRef(false);
   /** Words added mid-answer that the answer could not take (5C): sent next. */
@@ -932,17 +929,16 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   const putBack = useCallback(
     (sent: Sent) => {
       if (sent.draft) setDraft((d) => (d ? `${sent.draft}\n\n${d}` : sent.draft));
-      setFiles((rows) => [...sent.files, ...rows]);
+      // The small pictures of a page that was left are gone; the files themselves are not.
+      const files = sent.files.map((f) => (f.preview && !previews.current.includes(f.preview) ? { ...f, preview: null } : f));
+      setFiles((rows) => [...files, ...rows]);
       setError(t('chat.lost.missing'));
     },
     [t],
   );
 
   useEffect(() => {
-    const here = (q: Sent) => q.conversationId === activeId && q.persona === persona;
-    const back = unsent.current.filter(here);
-    unsent.current = unsent.current.filter((q) => !here(q));
-    back.forEach(putBack);
+    takeUnsent<Sent>(persona ?? '', activeId).forEach(putBack);
   }, [activeId, persona, putBack]);
 
   /** Connected again after a drop mid-answer: show what the server has of it. */
@@ -973,7 +969,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
                 setMessages((rows) => rows.filter((m) => m.id > 0));
                 putBack(sent);
               } else if (sent.draft || sent.files.length) {
-                unsent.current.push(sent);
+                keepUnsent(sent.persona ?? '', sent);
                 setError(t('chat.lost.elsewhere'));
               } else setError(t('chat.lost.missing'));
             } else if (!shown()) return;

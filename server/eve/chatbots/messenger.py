@@ -251,7 +251,8 @@ class MessengerApi:
                 or f"Messenger: {path.split('/')[-1] or 'call'} was refused "
                 f"(HTTP {response.status_code}"
                 f"{f', Meta code {code}' if code else ''}{f'/{sub}' if sub else ''}"
-                f"{f': {said}' if said else ''})"
+                f"{f': {said}' if said else ''})",
+                unknown=response.status_code >= 500 and not code,  # not Meta's own answer
             )
         raise MessengerError("Messenger: Meta did not answer")  # pragma: no cover
 
@@ -903,6 +904,9 @@ class MessengerChatbots:
 
     async def _echo(self, account: AccountView, event: Event) -> None:
         """The Page wrote: Eve's own words are ignored; a person's words make the bot yield."""
+        ours = await asyncio.to_thread(self.store.sent_by_bot, account.id, event.mid)
+        if ours:
+            return
         if event.tagged:
             # One whose answer never came back from Meta did arrive (R3A-02).
             settled = await asyncio.to_thread(
@@ -915,9 +919,6 @@ class MessengerChatbots:
             )
             if settled:
                 self.runtime.spawn(self.runtime.echoed(settled))
-            return
-        ours = await asyncio.to_thread(self.store.sent_by_bot, account.id, event.mid)
-        if ours:
             return
         if not event.text:
             return

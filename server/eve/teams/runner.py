@@ -2352,7 +2352,9 @@ class TeamRunner:
             job = session.get(TeamJob, job_id)
             return work_ref(job.origin) if job is not None else None
 
-    async def _run_approved(self, job_id: int, team_id: str) -> None:
+    async def _run_approved(self, job_id: int, team_id: str) -> bool:
+        """Run what the owner approved; whether there was anything."""
+        ran = False
         untrusted = await asyncio.to_thread(self._job_untrusted, job_id)
         scope = await asyncio.to_thread(self._job_scope, job_id)
         while (held := await asyncio.to_thread(self._consume, job_id)) is not None:
@@ -2360,6 +2362,8 @@ class TeamRunner:
             with self._stoppable(lambda: self._job_running(job_id)) as stop:
                 results = await self._run_ops(ops, team_id, job_id, untrusted, scope, stop)
             await asyncio.to_thread(self._approved_results, approval_id, step_id, results)
+            ran = True
+        return ran
 
     async def _run_ops(
         self,
@@ -2497,7 +2501,8 @@ class TeamRunner:
             state = await asyncio.to_thread(self._job_state, job_id)
             if state is None or state["status"] != "running":
                 return state["status"] if state else "gone"
-            await self._run_approved(job_id, state["team_id"])
+            if await self._run_approved(job_id, state["team_id"]):
+                continue  # cancelled or edited meanwhile? Look again before the next step (R4-05)
             caps = state["caps"]
             if caps.get("task_turns") is not None and state["turns"] >= caps["task_turns"]:
                 await asyncio.to_thread(

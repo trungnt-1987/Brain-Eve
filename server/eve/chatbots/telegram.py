@@ -125,7 +125,10 @@ class TelegramApi:
                 raise TelegramError(
                     "Telegram: another program reads this bot's messages (webhook or poller)"
                 )
-            raise TelegramError(f"Telegram: {method} was refused (HTTP {status})")
+            raise TelegramError(
+                f"Telegram: {method} was refused (HTTP {status})",
+                unknown=status >= 500 and not isinstance(payload, dict),
+            )
         return payload.get("result")
 
     async def file(self, file_id: str) -> bytes:

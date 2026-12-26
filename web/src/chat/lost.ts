@@ -5,7 +5,7 @@
 // It only reads; a question that never reached Eve is handed back to its writer, not sent again.
 import { useMemo, useRef } from 'react';
 
-import { type ChatMessage, type Conversation, listMessages } from '../api';
+import { type ChatMessage, type Conversation, currentBrain, listMessages } from '../api';
 import { useTurn } from '../ui/useTurn';
 
 /** The question whose answer is awaited, and what was there before it. */
@@ -122,6 +122,29 @@ async function readLost(
     if (lost.state !== 'missing') return { lost, rows, chat: id };
   }
   return { lost: { state: 'missing' }, rows: [], chat: null };
+}
+
+interface Unsent {
+  brain: string | null;
+  place: string;
+  question: Asked;
+}
+
+/** Questions that never reached Eve while another chat was on screen (R3S-02). They stay while the
+ * app is open, also when its page is left. ``place``: the page or Trợ lý they were asked on. */
+const unsent: Unsent[] = [];
+
+export function keepUnsent(place: string, question: Asked): void {
+  unsent.push({ brain: currentBrain(), place, question });
+}
+
+/** The ones asked in this chat (null: in a new one), to go back in its box. */
+export function takeUnsent<T extends Asked>(place: string, conversationId: string | null): T[] {
+  const brain = currentBrain();
+  const here = (u: Unsent) => u.brain === brain && u.place === place && u.question.conversationId === conversationId;
+  const back = unsent.filter(here);
+  for (const one of back) unsent.splice(unsent.indexOf(one), 1);
+  return back.map((u) => u.question as T);
 }
 
 /** The question a chat page waits for, followed through a dropped connection. */

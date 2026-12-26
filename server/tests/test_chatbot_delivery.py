@@ -122,7 +122,8 @@ def test_the_place_moves_only_past_stored_messages(
 
     async def stopped() -> None:
         task = asyncio.create_task(read())
-        await asyncio.sleep(0.1)
+        while stop >= 0:  # three are stored, the fourth is being written
+            await asyncio.sleep(0.01)
         runtime.stop()
         with pytest.raises(asyncio.CancelledError):
             await task
@@ -142,8 +143,8 @@ def test_the_place_moves_only_past_stored_messages(
     asyncio.run(again())
     assert kept() == [f"tin {n}" for n in range(2, 8)]
     assert store.offsets(account.id)[place] == (8 if channel == "telegram" else 7)
-    # An answer cut off on its way out is not known to have gone: it waits for the owner.
-    assert len({s[0] for s in sender.sent}) == len(sender.sent) == 6 - cut_off
+    # An answer cut off on its way out may have gone or not: it waits for the owner.
+    assert 6 - cut_off <= len(sender.sent) == len({s[0] for s in sender.sent})
 
 
 def test_an_update_that_cannot_be_read_does_not_come_back(brain: AppState) -> None:
@@ -379,6 +380,23 @@ def test_an_answer_that_never_left_is_sent_a_moment_later(brain: AppState) -> No
     assert chat is not None
     assert (chat.waiting, chat.last_direction, chat.message_count) == (False, "out", 3)
     assert brain.chatbots.store.sent_by_bot(account_id, "m1")  # its echo is not the owner
+
+
+@pytest.mark.usefixtures("quick")
+def test_an_echo_before_the_answer_of_the_channel_sends_the_rest_once(brain: AppState) -> None:
+    """R4-02: sent again, both the echo and the send itself sent the other parts."""
+    bot_id, account_id, sender, _ = _bot(brain, ["Phần một\n[TACH_TIN]\nPhần hai"], True)
+    store, runtime, real = brain.chatbots.store, brain.chatbots.runtime, sender.send
+
+    async def send(account: Any, chat_id: str, chat_type: str, text: str, **kw: Any) -> str:
+        msg_id = await real(account, chat_id, chat_type, text, **kw)
+        if settled := store.settle_echo(bot_id, account_id, chat_id, text, msg_id):
+            await runtime.echoed(settled)
+        return msg_id
+
+    sender.send = send  # type: ignore[method-assign]
+    receive(brain, incoming(bot_id, account_id, "Alo"))
+    assert [text for _, text, _ in sender.sent] == ["Phần một", "Phần hai"]
 
 
 @pytest.mark.usefixtures("quick")

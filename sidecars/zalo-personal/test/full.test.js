@@ -302,6 +302,26 @@ test('R3A-01: a restart within seconds of the last heartbeat is caught up too', 
   assert.equal(api.asked, asked, 'later connects replay only after a drop');
 });
 
+test('R4-01: what waits goes on after a reconnect of the same account, never from another one', async () => {
+  const opened = [];
+  const login = (own) => Object.assign(fakeApi(), { getOwnId: () => own });
+  for (const [own, sent] of [['700', 1], ['900', 0]]) {
+    const bridge = await bridgeWith({});
+    bridge.limiter = new SendLimiter({ minIntervalMs: 1, jitterMs: 0, sleep: () => new Promise((resolve) => opened.push(resolve)) });
+    bridge.limiter.last = Date.now() + 60_000;
+    const [first, second] = [login('700'), login(own)];
+    bridge.attach(first);
+    const waiting = bridge.sendTo('42', 'Dạ còn', 'user', { purpose: 'owner' });
+    while (!opened.length) await new Promise((resolve) => setTimeout(resolve, 5));
+    bridge.api = null; // Zalo closed the session
+    bridge.attach(second);
+    opened.shift()();
+    if (sent) await waiting;
+    else await assert.rejects(waiting, { code: 'account_changed' });
+    assert.deepEqual([first.sent.length, second.sent.length], [0, sent]);
+  }
+});
+
 test('bridge: a read that is up to date comes from memory, the day files only when it must (v0.1.34)', async () => {
   let now = T0;
   const dir = await tmp('zm-');
@@ -888,7 +908,7 @@ test('RQA4-03: a named send says queued, sent or failed, and is never sent twice
     while (!opened.length) await new Promise((resolve) => setTimeout(resolve, 5));
     assert.equal((await call('/accounts/remove', {}))[0], 200);
     await turn();
-    await assert.rejects(waiting, { code: 'not_logged_in' });
+    await assert.rejects(waiting, { code: 'account_changed' });
     assert.equal(api.sent.length, out);
   } finally {
     server.close();
