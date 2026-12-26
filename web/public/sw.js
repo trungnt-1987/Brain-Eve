@@ -138,9 +138,9 @@ function framePaths(html) {
   return [...found];
 }
 
-/** Ask the server for index.html and keep it as the frame. */
+/** Ask the server for index.html and keep it as the frame ("no-cache": an unchanged page is a short 304). */
 async function refreshShell() {
-  await keepShell(await fetch(SHELL_PAGE, { cache: 'no-store', credentials: 'same-origin' }));
+  await keepShell(await fetch(SHELL_PAGE, { cache: 'no-cache', credentials: 'same-origin' }));
 }
 
 /** Keep Eve's index.html as the frame with the files it needs; drop everything else. */
