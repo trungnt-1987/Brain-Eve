@@ -36,7 +36,7 @@ import type { SheetEntry } from '../../ui/Sheet';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePoll } from '../../ui/usePoll';
 import { type BackupStatus, getBackup } from '../backup/api';
-import { type ChannelInfo, listChannels } from '../channels/api';
+import { type ChannelInfo, listChannels, namedChannels } from '../channels/api';
 import { matchesProject, ProjectFilter, ProjectLabel, useProjectNames } from '../projects/labels';
 import {
   type Card,
@@ -103,7 +103,8 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
   const [meta, setMeta] = useState<JobsMeta | null>(null);
   const [failed, setFailed] = useState<JobRun[]>([]);
   const [learning, setLearning] = useState<LearningStatus | null>(null);
-  const [channels, setChannels] = useState<ChannelInfo[] | null>(null);
+  const [readChannels, setChannels] = useState<ChannelInfo[] | null>(null);
+  const channels = useMemo(() => (readChannels ? namedChannels(readChannels, t) : null), [readChannels, t]);
   const [backup, setBackup] = useState<BackupStatus | 'error' | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());

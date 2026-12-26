@@ -803,6 +803,11 @@
     "prev": "Previous",
     "next": "Next"
   },
+  "channels": {
+    "name": {
+      "zalo_personal": "Personal Zalo"
+    }
+  },
   "overview": {
     "phone": {
       "show": "Choose what to show",
