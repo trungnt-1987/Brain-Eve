@@ -335,6 +335,10 @@ class ProgramMissingError(ProviderUnavailableError):
     code = "program_missing"
 
 
+#: The longest one answer may take while words keep coming (seconds; tools not counted).
+ANSWER_MAX_SECONDS = 3600.0
+
+
 class CancelToken:
     """Cooperative cancellation shared between the chat socket and a running provider."""
 
@@ -424,7 +428,9 @@ class Provider(ABC):
         output: list[str] = []
         stop_reason = "end_turn"
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + self.timeout
+        # ``timeout`` is how long a card may stay silent, before its first word as between two:
+        # an answer that is still coming is not cut (DEV1-06), up to a ceiling far above it.
+        ceiling = loop.time() + max(self.timeout, ANSWER_MAX_SECONDS)
         stream = self._stream(request)
         cancel_task = asyncio.ensure_future(cancel.wait())
         # A card that runs Eve's tools itself (B2) waits for them, sometimes for the owner's
@@ -432,7 +438,7 @@ class Provider(ABC):
         in_flight: dict[str, float] = {}
         try:
             while True:
-                remaining = deadline - loop.time()
+                remaining = min(self.timeout, ceiling - loop.time())
                 if remaining <= 0 and not in_flight:
                     raise ProviderError("the provider took too long to answer", kind="down")
                 next_task = asyncio.ensure_future(anext(stream))
@@ -469,7 +475,7 @@ class Provider(ABC):
                 elif isinstance(event, ToolDoneEvent):
                     started = in_flight.pop(event.call.id, None)
                     if started is not None:
-                        deadline += loop.time() - started
+                        ceiling += loop.time() - started
                 yield event
         except EveError:
             raise

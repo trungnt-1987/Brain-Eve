@@ -249,6 +249,7 @@ class Settings(BaseSettings):
         default=300.0,
         ge=10,
         le=3600,
+        description="Longest silence of a Model, before its first word or between two.",
     )
     anthropic_model: str = "claude-opus-5-5"
     anthropic_fallbacks: bool = Field(
