@@ -152,7 +152,7 @@ def test_an_update_that_cannot_be_read_does_not_come_back(brain: AppState) -> No
     odd = {**_update("x", {"id": 3, "type": "private"}, message_id=3), "update_id": 3}
     odd["message"]["voice"] = {"file_id": "f", "mime_type": ["a"]}
     asyncio.run(brain.chatbots.telegram._handle(store.account(account.id), [odd]))
-    assert store.account_state(account.id)["offset"] == 4
+    assert store.offsets(account.id)[0] == 4
 
 
 def test_a_message_that_cannot_be_stored_does_not_hold_the_others(
