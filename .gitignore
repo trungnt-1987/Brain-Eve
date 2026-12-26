@@ -16,6 +16,7 @@ htmlcov/
 # Node
 node_modules/
 web/dist/
+*.tsbuildinfo
 
 # Runtime data (never commit)
 .env
