@@ -329,6 +329,7 @@ class ZaloChatbots:
 
     async def _pump(self, account_id: str) -> None:
         delay = 5.0
+        event = asyncio.Event()
         while True:
             try:
                 account = await asyncio.to_thread(self.store.account, account_id)
@@ -358,7 +359,10 @@ class ZaloChatbots:
             except EveError as exc:
                 await asyncio.to_thread(self.store.account_state, account_id, error=exc.message)
                 logger.info("chatbot zalo read failed: %s", exc.message)
-                await asyncio.sleep(delay)
+                # A wake-up means the sidecar is there again: do not sit out the pause.
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(event.wait(), delay)
+                event.clear()
                 delay = min(delay * 2, 300.0)
 
     async def read_once(self, account: AccountView) -> int:
