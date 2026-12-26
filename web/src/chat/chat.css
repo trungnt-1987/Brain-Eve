@@ -129,6 +129,8 @@
 .cx-groups,
 .cx-hits { overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 var(--sp-1); }
 .cx-groups section + section { margin-top: var(--sp-2h); }
+.cx-older { display: block; width: 100%; margin-top: var(--sp-2); padding: var(--sp-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--brand-strong); font-size: var(--fs-sm); }
+.cx-older:hover { background: var(--surface); }
 .cx-groups h2 {
   margin: 0 0 var(--sp-1);
   padding: 0 var(--sp-2);

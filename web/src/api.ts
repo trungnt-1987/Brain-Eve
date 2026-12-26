@@ -597,12 +597,17 @@ export function listProviders(): Promise<ProviderList> {
 /** ``personaScope`` (an assistant's history filter, #15): null for every chat, 'none' for the
  * chats outside projects, else a project id; the server filters, so a project's chats are all
  * there even past the newest 100 (QA W4). */
+/** ``offset`` skips the chats before it: the server gives CHATS_PAGE at a time (QA2-04). */
+export const CHATS_PAGE = 100;
+
 export function listConversations(
   scope = 'none',
   archived = false,
   persona?: string,
   personaScope: string | null = null,
+  offset = 0,
 ): Promise<Conversation[]> {
+  const part = `?limit=${CHATS_PAGE}${offset ? `&offset=${offset}` : ''}`;
   if (persona) {
     const filter =
       personaScope === null
@@ -610,15 +615,15 @@ export function listConversations(
         : personaScope === 'none'
           ? '&outside_projects=true'
           : `&project_id=${encodeURIComponent(personaScope)}`;
-    const q = `?limit=100&persona=${encodeURIComponent(persona)}${archived ? '&archived=true' : ''}${filter}`;
+    const q = `${part}&persona=${encodeURIComponent(persona)}${archived ? '&archived=true' : ''}${filter}`;
     return request<Conversation[]>('GET', `/api/chat/conversations${q}`);
   }
   const query =
     scope === 'all'
-      ? '?limit=100'
+      ? part
       : scope === 'none'
-        ? '?limit=100&outside_projects=true'
-        : `?limit=100&project_id=${encodeURIComponent(scope)}`;
+        ? `${part}&outside_projects=true`
+        : `${part}&project_id=${encodeURIComponent(scope)}`;
   return request<Conversation[]>('GET', `/api/chat/conversations${query}${archived ? '&archived=true' : ''}`);
 }
 

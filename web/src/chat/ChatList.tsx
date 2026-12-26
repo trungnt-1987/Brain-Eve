@@ -46,8 +46,10 @@ interface Props {
   emptyText?: string;
   /** The list shows the archived chats; ``archivedCount`` is how many there are. */
   archivedView?: boolean;
-  archivedCount?: number;
+  archivedCount?: number | string;
   onArchivedView?: (open: boolean) => void;
+  /** Set while the server has older chats than the ones listed. */
+  onOlder?: () => void;
 }
 
 interface OpenMenu {
@@ -78,6 +80,7 @@ export function ChatList({
   archivedView = false,
   archivedCount = 0,
   onArchivedView,
+  onOlder,
 }: Props) {
   const { t } = useTranslation();
   const phone = usePhone();
@@ -188,11 +191,11 @@ export function ChatList({
             }}
           />
         </form>
-        {!hits && (scopeMenu || archivedCount > 0 || archivedView) && (
+        {!hits && (scopeMenu || archivedCount !== 0 || archivedView) && (
           <div className="ph-strip">
             <div className="ph-chips">
               {scopeMenu}
-              {(archivedCount > 0 || archivedView) && (
+              {(archivedCount !== 0 || archivedView) && (
                 <button type="button" className="ph-chip" aria-pressed={archivedView} onClick={() => onArchivedView?.(!archivedView)}>
                   <Archive aria-hidden="true" />
                   {t('chat.archived.row')} <em>{archivedCount}</em>
@@ -244,6 +247,11 @@ export function ChatList({
               </ul>
             </section>
           ))
+        )}
+        {onOlder && !hits && (
+          <button type="button" className="ph-more" onClick={onOlder}>
+            {t('chat.older')}
+          </button>
         )}
         {acting && (
           <ActionSheet title={acting.title || t('chat.untitled')} items={chatRows.rows(acting)} onClose={() => setActing(null)} />
@@ -420,9 +428,14 @@ export function ChatList({
               </ul>
             </section>
           ))}
+          {onOlder && (
+            <button type="button" className="cx-older" onClick={onOlder}>
+              {t('chat.older')}
+            </button>
+          )}
         </div>
       )}
-      {!archivedView && !hits && archivedCount > 0 && (
+      {!archivedView && !hits && archivedCount !== 0 && (
         <button type="button" className="cx-arch-row" onClick={() => onArchivedView?.(true)}>
           <Archive aria-hidden="true" />
           <span>{t('chat.archived.row')}</span>{' '}

@@ -1345,6 +1345,100 @@ describe('ChatPage pictures (v0.0.3 Đợt 5, 5D)', () => {
     expect(await dialog.findByRole('alert')).toHaveTextContent('Không tạo được ảnh. Lý do: not available on this plan');
     expect(screen.getByRole('dialog', { name: 'Tạo ảnh' })).toBeInTheDocument();
   });
+
+  it('keeps the chat that was opened last when an older one answers later (DEV4-05)', async () => {
+    const other = { ...CONV, id: 'c2', title: 'Tin B' };
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [CONV, other]));
+    let late: (r: Response) => void = () => undefined;
+    fetchApi.queue('GET /api/chat/conversations/c1/messages', new Promise<Response>((done) => (late = done)));
+    fetchApi.queue('GET /api/chat/conversations/c2/messages', jsonResponse(200, [message(9, 'user', 'Câu hỏi của B')]));
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    await user.click(screen.getByRole('button', { name: /^Tin B/ }));
+    expect(await screen.findByText('Câu hỏi của B')).toBeInTheDocument();
+    await act(async () => {
+      late(jsonResponse(200, [message(1, 'user', 'Câu hỏi của A')]));
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(screen.getByText('Câu hỏi của B')).toBeInTheDocument();
+    expect(screen.queryByText('Câu hỏi của A')).toBeNull();
+  });
+
+  it('lists older chats on request, each once and in its group (QA2-04)', async () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({ ...CONV, id: `n${i}`, title: `Mới ${i}` }));
+    const offsets: string[] = [];
+    fetchApi = routedFetch({
+      ...CHAT_DEFAULTS,
+      'GET /api/chat/conversations': () => jsonResponse(200, many),
+      'GET /api/chat/conversations?archived=true': () => jsonResponse(200, []),
+      // One chat moved down while the second page was read, one is unread.
+      'GET /api/chat/conversations?offset=100': () => {
+        offsets.push('100');
+        return jsonResponse(200, [many[99], { ...CONV, id: 'old', title: 'Cũ nhất', unread: true }]);
+      },
+    });
+    vi.stubGlobal('fetch', fetchApi.fn);
+    await connected();
+    const user = userEvent.setup();
+    expect(await screen.findByRole('button', { name: /^Mới 99/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cũ nhất/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Xem cuộc trò chuyện cũ hơn' }));
+    const unread = await screen.findByRole('region', { name: 'Chưa đọc' });
+    expect(within(unread).getByText('Cũ nhất')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Mới 99/ })).toHaveLength(1);
+    // That was the last page.
+    expect(screen.queryByRole('button', { name: 'Xem cuộc trò chuyện cũ hơn' })).toBeNull();
+    expect(offsets).toEqual(['100']);
+  });
+
+  it('searches the history after a short pause in typing and says when nothing is found (QA2-03)', async () => {
+    fetchApi.queue('GET /api/chat/search', jsonResponse(200, []));
+    await connected();
+    const user = userEvent.setup();
+    const calls = () => fetchApi.fn.mock.calls.filter(([url]) => String(url).includes('/chat/search'));
+    await user.type(screen.getByLabelText('Tìm trong lịch sử'), 'khong co');
+    expect(await screen.findByText('Không tìm thấy.', undefined, { timeout: 2000 })).toBeInTheDocument();
+    expect(calls()).toHaveLength(1); // not one for each key
+    expect(String(calls()[0]?.[0])).toContain('q=khong%20co');
+    await user.clear(screen.getByLabelText('Tìm trong lịch sử'));
+    expect(await screen.findByRole('button', { name: /^Kế hoạch backup/ })).toBeInTheDocument();
+  });
+
+  it('gives a refused file no place in the limit of one question (QA2-05)', async () => {
+    for (let i = 0; i < 3; i += 1) {
+      fetchApi.queue('POST /api/chat/attachments', jsonResponse(400, { error: { code: 'invalid_attachment', message: 'x', details: { reason: 'too_large' } } }));
+    }
+    await connected();
+    const user = userEvent.setup();
+    const file = (name: string) => new File(['x'], name);
+    await user.upload(screen.getByTestId('attach-input'), [file('a.pdf'), file('b.pdf'), file('c.pdf')]);
+    expect(await screen.findAllByText('Tệp quá lớn.')).toHaveLength(3);
+    const names = ['1.txt', '2.pdf', '3.docx', '4.xlsx'];
+    names.forEach((name, i) =>
+      fetchApi.queue('POST /api/chat/attachments', jsonResponse(201, { id: `f${i}`, name, chars: 1, truncated: false })),
+    );
+    await user.upload(screen.getByTestId('attach-input'), names.map(file));
+    for (const name of names) expect(await screen.findByText(name)).toBeInTheDocument();
+    expect(screen.queryByText('Mỗi câu hỏi gửi kèm tối đa 5 tệp.')).toBeNull();
+  });
+
+  it('reads the open chat again when the page is looked at again, not while an answer is written (QA2-07)', async () => {
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    expect(await screen.findByText('Chào bạn')).toBeInTheDocument();
+    fetchApi.queue('GET /api/chat/conversations/c1/messages', jsonResponse(200, [message(1, 'user', 'Xin chào'), message(3, 'user', 'Tin từ tab khác')]));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(await screen.findByText('Tin từ tab khác')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Hỏi{Enter}');
+    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', text: 'Hỏi' });
+    const read = () => fetchApi.fn.mock.calls.filter(([url]) => String(url).includes('/c1/messages')).length;
+    const before = read();
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(read()).toBe(before);
+    expect(screen.getByText('Hỏi')).toBeInTheDocument();
+  });
 });
 
 describe('Trò chuyện on a phone (v0.1.29)', () => {

@@ -616,4 +616,22 @@ describe('Second Brain on a phone (v0.1.29)', () => {
     await user.click(await screen.findByRole('button', { name: '1 ghi chú khớp. Xem trong danh sách' }));
     expect(await screen.findByRole('button', { name: /^Ngưỡng cảnh báo/ })).toBeInTheDocument();
   });
+
+  it('keeps the note that was opened last when an older one answers later (DEV4-05)', async () => {
+    let late: (r: Response) => void = () => undefined;
+    api.queue(`GET /api/brain/notes/${A.path}`, new Promise<Response>((done) => (late = done)));
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Danh sách' }));
+    const table = await screen.findByRole('table');
+    await user.click(within(table).getByRole('button', { name: /Ngưỡng/ }));
+    await user.click(within(table).getByRole('button', { name: /Kiểm tra/ }));
+    expect(await screen.findByRole('heading', { name: 'Kiểm tra hằng tuần' })).toBeInTheDocument();
+    await act(async () => {
+      late(jsonResponse(200, A));
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(screen.getByRole('heading', { name: 'Kiểm tra hằng tuần' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Ngưỡng cảnh báo' })).toBeNull();
+  });
 });

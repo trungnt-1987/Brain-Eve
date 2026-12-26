@@ -18,6 +18,7 @@ import { PhoneItem } from '../ui/phoneKit';
 import { Said, Sheet, SheetRows } from '../ui/Sheet';
 import { useKept } from '../ui/useKept';
 import { usePhone } from '../ui/usePhone';
+import { useTurn } from '../ui/useTurn';
 import { dropDraft, loadDraft, saveDraft } from './drafts';
 import { type LinkChoice, NoteEditor } from './NoteEditor';
 
@@ -83,6 +84,7 @@ export function NotePanel(props: Props) {
   const [tagging, setTagging] = useKept(`note.${note.path}.tagging`, false);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [version, setVersion] = useState<{ entry: HistoryEntry; note: Note } | null>(null);
+  const versionTurn = useTurn();
   const [problem, setProblem] = useState<string | null>(null);
 
   // What the server has: the hash to send with the next save, and the note's other fields.
@@ -279,11 +281,13 @@ export function NotePanel(props: Props) {
   }
 
   async function showVersion(entry: HistoryEntry) {
+    const mine = versionTurn();
     setProblem(null);
     try {
-      setVersion({ entry, note: await noteVersion(base.current.path, entry.sha) });
+      const note = await noteVersion(base.current.path, entry.sha);
+      if (mine()) setVersion({ entry, note });
     } catch {
-      setProblem(t('sb.history.versionFailed'));
+      if (mine()) setProblem(t('sb.history.versionFailed'));
     }
   }
 

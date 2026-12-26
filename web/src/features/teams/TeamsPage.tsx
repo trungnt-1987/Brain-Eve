@@ -51,7 +51,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ApiError } from '../../api';
-import { copyText } from '../../chat/copy';
+import { copyOrSay } from '../../ui/copy';
 
 import { filterSlash, SlashMenu, slashToken, useSlashItems } from '../../chat/SlashMenu';
 import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
@@ -64,6 +64,7 @@ import { useDismiss } from '../../ui/useDismiss';
 import { useLongPress } from '../../ui/useLongPress';
 import { useForget, useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
+import { useTurn } from '../../ui/useTurn';
 import { useDialogKeys } from '../learning/dialog';
 import { type FileEntry, rawUrl, searchFiles, uploadFile } from '../files/api';
 import { type AgentSummary, listAgents } from '../partners/api';
@@ -205,14 +206,18 @@ export function TeamsPage() {
   const [failed, setFailed] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
+  const listTurn = useTurn();
   const load = useCallback(async () => {
+    const mine = listTurn();
     try {
-      setList(await listTeams(archived));
+      const next = await listTeams(archived);
+      if (!mine()) return; // the other list was picked meanwhile
+      setList(next);
       setFailed(null);
     } catch (err) {
-      setFailed(t('teams.loadFailed', { message: message(err) }));
+      if (mine()) setFailed(t('teams.loadFailed', { message: message(err) }));
     }
-  }, [archived, t]);
+  }, [archived, listTurn, t]);
 
   usePoll(load, LIST_POLL);
 
@@ -1056,7 +1061,7 @@ function MessageSheet({
       <SheetRows
         onClose={onClose}
         items={[
-          { icon: Copy, label: t('teams.phone.copy'), onSelect: () => void copyText(msg.text) },
+          { icon: Copy, label: t('teams.phone.copy'), onSelect: () => void copyOrSay(msg.text) },
           {
             icon: Pin,
             label: msg.meta.pinnedHere ? t('teams.pinned') : t('teams.pin'),
@@ -2983,14 +2988,18 @@ function JudgePane({ team }: { team: Team }) {
   const [error, setError] = useState<string | null>(null);
   const archived = team.status === 'archived';
 
+  const pageTurn = useTurn();
   const load = useCallback(async () => {
+    const mine = pageTurn();
     try {
-      setPage(await getJudge(team.id, agent));
+      const next = await getJudge(team.id, agent);
+      if (!mine()) return; // another assistant was picked meanwhile
+      setPage(next);
       setError(null);
     } catch (err) {
-      setError(message(err));
+      if (mine()) setError(message(err));
     }
-  }, [team.id, agent]);
+  }, [team.id, agent, pageTurn]);
 
   usePoll(load, 10000);
 
