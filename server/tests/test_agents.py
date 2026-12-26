@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import time
 import zipfile
@@ -19,8 +20,8 @@ from eve.agents.store import InvalidAgentError, merge_bullets, read_share
 from eve.chat.commands import find_command
 from eve.chat.models import Conversation
 from eve.core.errors import ConflictError, NotFoundError
-from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Tool, ToolContext
-from eve.providers.base import ToolCall
+from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, Tool, ToolContext
+from eve.providers.base import CancelToken, ToolCall
 from eve.state import AppState
 from eve.workflows.runner import verdict
 from eve.workflows.store import InvalidWorkflowError, Step
@@ -327,6 +328,51 @@ def test_workflow_runs_steps_with_input_and_prev(brain: AppState, owner_id: int)
     provider.answers = ["r2", "w2"]
     reply(brain, owner_id, "viết ngắn hơn", conversation_id=conv)
     assert "# Kết quả lần trước" in provider.requests[2].messages[0].content
+
+
+@pytest.mark.parametrize("steps", [1, 2])
+def test_stop_ends_a_workflow_step_whose_tool_runs(
+    brain: AppState, owner_id: int, steps: int
+) -> None:
+    """RQA2-03: "Dừng" waited for the tool, for the rest of the step and its Model."""
+
+    async def slow(args: dict[str, Any], ctx: ToolContext) -> str:
+        await asyncio.sleep(10)
+        return "xong"
+
+    brain.tooling.hub.register(
+        Tool("slow", "Slow", {"type": "object"}, Level.SAFE, "builtin", slow)
+    )
+    provider = FakeProvider(chunks=[], tool=ToolCall("t1", "slow", {}))
+    brain.chat.registry.override("fake", lambda: provider)
+    agent = make_agent(brain, provider="fake")
+    brain.workflows.save(
+        "wf",
+        name="W",
+        description="",
+        group="",
+        steps=[Step(agent, "a"), Step(agent, "b")][:steps],
+        actor="t",
+        agent_exists=brain.agents.exists,
+    )
+    cancel = CancelToken()
+
+    async def scenario() -> float:
+        started = time.monotonic()
+        asyncio.get_running_loop().call_later(1, cancel.cancel)
+        async for _ in brain.chat.reply(
+            owner_id, "x", persona="workflow:wf", cancel=cancel, tool_mode=Mode.SAFE
+        ):
+            pass
+        return time.monotonic() - started
+
+    assert asyncio.run(scenario()) < 6
+    run = brain.workflow_runner.runs("wf")[0]
+    assert run.status == "stopped"
+    assert run.steps[0]["calls"][-1]["status"] == "stopped"
+    assert run.steps[0]["status"] == "stopped"
+    assert "có thể nó đã chạy xong" in run.error
+    assert len(provider.requests) == 1
 
 
 def test_a_run_cut_by_a_restart_closes_its_step_and_keeps_its_time(brain: AppState) -> None:

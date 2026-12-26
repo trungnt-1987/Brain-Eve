@@ -43,6 +43,7 @@ import json
 import os
 import re
 import secrets
+import select
 import shutil
 import signal
 import socket
@@ -77,6 +78,8 @@ COLLECT_TOTAL = 8 * 1024 * 1024
 QUEUE_WAIT = 60.0
 #: How long a job's leftover processes get to disappear after they were killed.
 SETTLE_WAIT = 5.0
+#: How often a running job looks whether its caller is still there ("Dừng" in a chat).
+GONE_CHECK = 0.5
 #: Processes and threads one job may have, and how many of the container's places stay free for
 #: the agent, whatever the jobs do (SEC2-01). deploy/docker-compose.yml: ``pids_limit``.
 JOB_PROCESSES = 128
@@ -303,7 +306,17 @@ def rel_path(raw: Any, what: str) -> str:
 
 
 # ------------------------------------------------------------------------------------ job
-def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots) -> dict[str, Any]:
+def hung_up(conn: socket.socket) -> bool:
+    """Whether the caller has closed its connection: nobody waits for this job any more."""
+    try:
+        ready, _, _ = select.select([conn], [], [], 0)
+        return bool(ready) and conn.recv(1, socket.MSG_PEEK) == b""
+    except (OSError, ValueError):
+        return True
+
+
+def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots,
+            gone: Callable[[], bool] = lambda: False) -> dict[str, Any]:
     argv = request.get("argv")
     if not (isinstance(argv, list) and 0 < len(argv) <= 64
             and all(isinstance(a, str) and len(a) <= 4096 and "\x00" not in a for a in argv)):
@@ -324,6 +337,8 @@ def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots) -> d
     collect = [rel_path(p, "collect path") for p in collect]
 
     with slots.take() as slot:
+        if gone():
+            raise JobError("the caller has gone")
         uid = slots.uid(slot)
         # The slot folder is root's and only this slot's group may pass (0710); the name is
         # random too (security review 2F, finding 1: another job guessed a timestamp name).
@@ -335,6 +350,8 @@ def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots) -> d
             src, work = job / "src", job / "work"
             src.mkdir(mode=0o755)
             unpack(blob, src)
+            while blob.read(64 * 1024):
+                pass  # the padding of the archive: after it only a closed connection is news
             work.mkdir(mode=0o700)
             (work / "tmp").mkdir(mode=0o700)
             if not slots.same_uid:
@@ -382,10 +399,14 @@ def run_job(request: dict[str, Any], blob: io.BufferedIOBase, slots: Slots) -> d
             reader = threading.Thread(target=pump, daemon=True)
             reader.start()
             timed_out = False
-            try:
-                proc.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                timed_out = True
+            deadline = time.monotonic() + timeout
+            while proc.poll() is None and not gone():
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    timed_out = True
+                    break
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    proc.wait(timeout=min(left, GONE_CHECK))
             kill_all(uid, slots.same_uid, group)
             proc.wait(timeout=10)
             reader.join(timeout=5)
@@ -494,7 +515,7 @@ class Server:
                     blob: io.BufferedIOBase = (
                         Limited(stream, size) if size else io.BytesIO(_empty_tar())
                     )
-                    reply = run_job(request, blob, self.slots)
+                    reply = run_job(request, blob, self.slots, lambda: hung_up(conn))
                 else:
                     raise JobError(f"unknown op {op!r}")
             except JobError as exc:

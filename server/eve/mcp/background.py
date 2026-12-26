@@ -17,7 +17,7 @@ from typing import Any
 from eve.mcp.finder import unwrap
 from eve.mcp.hub import McpHub
 from eve.mcp.types import ConfirmDecision, Confirmer, ConfirmRequest, Mode, Outcome, ToolContext
-from eve.providers.base import Message, ProviderRequest, Role, ToolCall
+from eve.providers.base import CancelToken, Message, ProviderRequest, Role, ToolCall
 
 #: Tool rounds one background answer may use.
 MAX_ROUNDS = 6
@@ -81,6 +81,7 @@ class BackgroundTools:
         on_call: Callable[[ToolCall, Outcome], None] | None = None,
         allow: frozenset[str] | None = None,
         must_answer: bool = True,
+        stop: CancelToken | None = None,
     ) -> BackgroundResult:
         """``providers.complete`` in a loop: run the tool calls, feed the results back.
 
@@ -88,7 +89,7 @@ class BackgroundTools:
         passes the run's own ``mode`` and ``confirm`` (v0.0.3 A8, K4), and ``on_call`` sees
         every call for the run history. ``allow`` limits the tools to those names. Tools used and
         not a word said: the model is asked once more, unless saying nothing is an answer
-        (``must_answer``)."""
+        (``must_answer``). ``stop`` ends the answer and a tool that runs at once."""
         specs = tuple(self.hub.specs(mode)) if mode is not Mode.OFF else ()
         if allow is not None:
             # A narrow helper (an audit hunter, PR 2F) sees and may call only these tools.
@@ -106,7 +107,7 @@ class BackgroundTools:
             if allow is not None and call.name not in allow:
                 result.refused.append(call.name)
                 return f"Tool {call.name} is not available in this task.", "denied"
-            outcome = await self.hub.call(call, ctx, mode, confirm)
+            outcome = await self.hub.call(call, ctx, mode, confirm, stop)
             (result.refused if outcome.status == "denied" else result.used).append(call.name)
             if outcome.receipt is not None:
                 result.receipts.append(
@@ -130,11 +131,11 @@ class BackgroundTools:
                 tool_runner=run,
                 max_tool_rounds=self.rounds,
             )
-            completion, result.step = await providers.complete(attempt, steps)
+            completion, result.step = await providers.complete(attempt, steps, stop)
             result.model = completion.model
             if completion.text.strip():
                 texts.append(completion.text.strip())
-            if not completion.tool_calls:
+            if not completion.tool_calls or (stop is not None and stop.cancelled):
                 break
             messages.append(
                 Message(Role.ASSISTANT, completion.text, tool_calls=completion.tool_calls)
@@ -142,7 +143,9 @@ class BackgroundTools:
             for call in completion.tool_calls:
                 text, _ = await run(call)
                 messages.append(Message(Role.TOOL, text, tool_call_id=call.id, name=call.name))
-        if must_answer and said and not texts:
+            if stop is not None and stop.cancelled:
+                break
+        if must_answer and said and not texts and not (stop is not None and stop.cancelled):
             question = request.messages[-1]
             results = "\n\n".join(said)
             ask = f"{question.content}\n\n{FINAL_ASK.format(results=results)}"

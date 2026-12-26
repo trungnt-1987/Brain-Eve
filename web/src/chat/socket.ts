@@ -55,7 +55,7 @@ export type ServerEvent =
       type: 'tool_result';
       id: string;
       name: string;
-      status: 'ok' | 'error' | 'denied' | 'timeout' | 'cancelled';
+      status: 'ok' | 'error' | 'denied' | 'timeout' | 'cancelled' | 'stopped';
       preview: string;
     }
   | { type: 'context'; items: ContextNote[] }

@@ -28,7 +28,7 @@ from eve.audit.workspace import AuditWorkspaces
 from eve.brain.store import BrainStore
 from eve.core.errors import EveError
 from eve.mcp.types import Level, Tool, ToolContext, ToolError
-from eve.sandbox.client import SandboxClient, SandboxError, SandboxJob
+from eve.sandbox.client import JobStop, SandboxClient, SandboxError, SandboxJob
 from eve.skills.store import SkillStore
 
 MAX_FILES = 20
@@ -147,10 +147,10 @@ class SandboxTools:
             collect=collect,
         )
 
-    def run(self, args: dict[str, Any], ctx: ToolContext) -> str:
+    def run(self, args: dict[str, Any], ctx: ToolContext, stop: JobStop | None = None) -> str:
         job = self.job(args)
         try:
-            result = self.client.run(job)
+            result = self.client.run(job, stop)
         except SandboxError as exc:
             raise ToolError(exc.message) from exc
         parts = [result.summary()]
@@ -169,7 +169,12 @@ class SandboxTools:
 
     def tool(self) -> Tool:
         async def handler(args: dict[str, Any], ctx: ToolContext) -> str:
-            return await asyncio.to_thread(self.run, args, ctx)
+            stop = JobStop()
+            try:
+                return await asyncio.to_thread(self.run, args, ctx, stop)
+            except asyncio.CancelledError:  # "Dừng", or the Hub's time limit
+                stop.stop()
+                raise
 
         text = {"type": "string"}
         return Tool(

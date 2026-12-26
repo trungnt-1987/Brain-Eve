@@ -161,8 +161,10 @@
       "error": "error",
       "denied": "blocked",
       "timeout": "timed out",
-      "cancelled": "cancelled"
+      "cancelled": "cancelled",
+      "stopped": "stopped, may have run"
     },
+    "toolStopped": "Stopped while the tool \"{{names}}\" was running: it may already have done its work. Eve does not run it again by itself.",
     "confirm": {
       "title": "Allow Eve to run \"{{name}}\"?",
       "serviceTitle": "{{service}} asks before doing this",

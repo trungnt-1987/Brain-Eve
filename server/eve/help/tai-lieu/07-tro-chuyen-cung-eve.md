@@ -10,7 +10,7 @@ Bên trái là danh sách cuộc trò chuyện (nút Cuộc trò chuyện mới,
 
 ### Cách gửi, dừng, sửa, tìm lại và quản lý cuộc trò chuyện?
 Từ khoá: gửi tin, Enter, Shift Enter, Dừng, sửa câu hỏi, ghim, đổi tên, xuất, lưu trữ, xoá, tìm trong lịch sử.
-Gõ rồi bấm Enter để gửi (Shift+Enter xuống dòng). Bấm Dừng để ngắt câu trả lời đang viết. Sửa câu đã gửi: rê chuột vào tin > Sửa > Gửi lại (câu trả lời và các tin sau đó bị xoá). Ghim, đổi tên, chuyển vào dự án, xuất, lưu trữ hoặc xoá: menu "..." của cuộc trò chuyện ở danh sách bên trái. Tìm lại cuộc cũ: ô Tìm trong lịch sử (tìm cả nội dung). Với thẻ ChatGPT, có thể gõ thêm khi Eve đang trả lời để câu đó đi vào câu trả lời đang chạy.
+Gõ rồi bấm Enter để gửi (Shift+Enter xuống dòng). Bấm Dừng để ngắt câu trả lời đang viết, cả khi một công cụ đang chạy: Eve dừng chờ nó ngay và ghi dưới câu trả lời rằng nó có thể đã chạy xong; Eve không tự chạy lại. Sửa câu đã gửi: rê chuột vào tin > Sửa > Gửi lại (câu trả lời và các tin sau đó bị xoá). Ghim, đổi tên, chuyển vào dự án, xuất, lưu trữ hoặc xoá: menu "..." của cuộc trò chuyện ở danh sách bên trái. Tìm lại cuộc cũ: ô Tìm trong lịch sử (tìm cả nội dung). Với thẻ ChatGPT, có thể gõ thêm khi Eve đang trả lời để câu đó đi vào câu trả lời đang chạy.
 
 ### Cuộc trò chuyện dài có bị mất ngữ cảnh không?
 Từ khoá: ngữ cảnh dài, tóm tắt phần cũ, giới hạn token, hội thoại dài, chi phí.

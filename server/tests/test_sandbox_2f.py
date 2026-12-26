@@ -34,7 +34,7 @@ from eve.audit.tools import AuditTools, _check_file
 from eve.audit.workspace import AuditWorkspaces, WorkspaceError, repo_name
 from eve.brain.store import BrainStore
 from eve.mcp.types import Receipt, ToolContext, ToolError
-from eve.sandbox.client import SandboxClient, SandboxError, SandboxJob, build_archive
+from eve.sandbox.client import JobStop, SandboxClient, SandboxError, SandboxJob, build_archive
 from eve.sandbox.tools import SandboxTools
 from eve.skills.store import SkillStore, read_import
 from eve.state import AppState
@@ -148,6 +148,33 @@ def test_timeout_kills_the_whole_group(agent: SandboxClient) -> None:
     result = agent.run(SandboxJob(argv=["sh", "-c", "sleep 60 & sleep 60"], timeout=2))
     assert result.timed_out
     assert time.monotonic() - started < 20
+
+
+def test_a_job_nobody_waits_for_is_ended(agent: SandboxClient) -> None:
+    """RQA2-03: "Dừng" closes the connection; the command ends and its place is free again."""
+    stop = JobStop()
+    failed: list[SandboxError] = []
+
+    def run() -> None:
+        try:
+            agent.run(SandboxJob(argv=["sleep", "25"], timeout=25), stop)
+        except SandboxError as exc:
+            failed.append(exc)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    for _ in range(100):
+        if agent.status().busy:
+            break
+        time.sleep(0.05)
+    started = time.monotonic()
+    stop.stop()
+    worker.join(timeout=5)
+    assert failed
+    while agent.status().busy and time.monotonic() - started < 10:
+        time.sleep(0.05)
+    assert time.monotonic() - started < 6
+    assert agent.run(SandboxJob(argv=["echo", "ok"])).output.strip() == "ok"
 
 
 def test_files_come_back_only_from_the_job_and_never_through_links(

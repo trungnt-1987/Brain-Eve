@@ -23,6 +23,7 @@ import socket
 import stat
 import tarfile
 import tempfile
+import threading
 from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -87,6 +88,32 @@ class SandboxJob:
     collect: list[str] = field(default_factory=list)
     #: Folder names never sent (version control, dependencies, caches).
     skip_dirs: frozenset[str] = frozenset({".git", ".hg", ".svn"})
+
+
+class JobStop:
+    """Lets another thread give up a job that runs: the closed connection tells the sandbox,
+    which then ends the command."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._sock: socket.socket | None = None
+        self._stopped = False
+
+    def watch(self, sock: socket.socket) -> None:
+        with self._lock:
+            self._sock = sock
+            if self._stopped:
+                self._shut()
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+            self._shut()
+
+    def _shut(self) -> None:
+        if self._sock is not None:
+            with suppress(OSError):  # the job has ended
+                self._sock.shutdown(socket.SHUT_RDWR)
 
 
 @dataclass(frozen=True)
@@ -254,7 +281,7 @@ class SandboxClient:
             max_timeout=int(reply.get("max_timeout") or 0),
         )
 
-    def run(self, job: SandboxJob) -> SandboxResult:
+    def run(self, job: SandboxJob, stop: JobStop | None = None) -> SandboxResult:
         timeout = max(1, min(int(job.timeout), self.max_timeout))
         header = {
             "op": "run",
@@ -271,6 +298,8 @@ class SandboxClient:
             archive.seek(0)
             # The sandbox may wait up to a minute for a free slot, then runs the command.
             with self._connect(timeout + 120) as sock:
+                if stop is not None:
+                    stop.watch(sock)
                 try:
                     # A refusal can come before the whole archive is sent: its reason is waiting.
                     with suppress(BrokenPipeError, ConnectionResetError):
