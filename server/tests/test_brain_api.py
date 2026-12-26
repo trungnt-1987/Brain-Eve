@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi.testclient import TestClient
 
 from eve.chat.service import ContextUsed
@@ -155,6 +157,32 @@ def test_editor_session_history_and_restore(
     fresh = client.put("/api/brain/notes/notes/moi.md", json={"body": "", "create": True},
                        headers=headers)  # fmt: skip
     assert fresh.status_code == 200
+
+
+def test_undo_says_why_it_is_not_possible(client: TestClient, owner_secret: str) -> None:
+    """QA2-09: it answered 500 with git's own words ("error: could not revert ... hint: ...")."""
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+
+    def write(text: str) -> str:
+        done = client.put("/api/brain/notes/notes/undo.md", json={"body": text}, headers=headers)
+        assert done.status_code == 200, done.text
+        return str(done.json()["commit"])
+
+    def undo(sha: str) -> Any:
+        return client.post("/api/brain/revert", json={"sha": sha}, headers=headers)
+
+    first, _, last = write("một"), write("hai"), write("ba")
+    changed = undo(first)
+    assert (changed.status_code, changed.json()["error"]["code"]) == (409, "conflict")
+    unknown = undo("0000000")
+    assert (unknown.status_code, unknown.json()["error"]["code"]) == (404, "not_found")
+    for answer in (changed, unknown):
+        assert "details" not in answer.json()["error"]
+        assert "git" not in answer.text
+    # The vault is clean after both, so the newest change can still be undone; not twice.
+    assert undo(last).status_code == 200
+    assert client.get("/api/brain/notes/notes/undo.md").json()["body"].strip() == "hai"
+    assert undo(last).status_code == 409
 
 
 def test_chat_context_hook_uses_vault(state: AppState) -> None:
