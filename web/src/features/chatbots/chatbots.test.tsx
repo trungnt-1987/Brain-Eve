@@ -1293,6 +1293,15 @@ describe("The open chat (v0.1.34)", () => {
     expect(screen.getByTestId("address")).toHaveTextContent("?tab=stats");
   });
 
+  it("fits a low window: a phone on its side does not scroll the page to reach the box", async () => {
+    const before = window.innerHeight;
+    window.innerHeight = 412;
+    page("/chatbots");
+    const list = await screen.findByRole("region", { name: "Hội thoại" });
+    expect((list.parentElement as HTMLElement).style.getPropertyValue("--ib-h")).toBe("410px");
+    window.innerHeight = before;
+  });
+
   it("stays at its end when a picture arrives late, and lets the person read further up", async () => {
     const watching = new Map<Element, () => void>();
     vi.stubGlobal(

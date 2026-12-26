@@ -1160,13 +1160,13 @@ export function InboxTab({
         : 0;
       el.style.setProperty(
         "--ib-h",
-        `${Math.max(440, Math.floor(window.innerHeight - top - below - 2))}px`,
+        `${Math.max(window.innerHeight <= 480 ? 200 : 440, Math.floor(window.innerHeight - top - below - 2))}px`,
       );
     };
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
-  }, []);
+  }, [open]);
 
   // The chat keeps at least 360px beside the list.
   const room = () => {
