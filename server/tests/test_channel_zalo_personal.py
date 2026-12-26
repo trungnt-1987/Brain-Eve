@@ -269,3 +269,25 @@ def test_account_avatar_tells_no_picture_from_not_ready() -> None:
         "content_type": "image/jpeg",
         "data": b"JPEG",
     }
+
+
+def test_account_messages_asks_for_the_oldest_and_hears_of_more() -> None:
+    adapter = object.__new__(ZaloPersonalAdapter)
+    asked: list[dict[str, Any]] = []
+    answers = [{"messages": [], "cursor": 7, "has_more": True}, {"messages": [], "cursor": 9}]
+
+    async def command(path: str, payload: dict[str, Any], timeout: float = 0) -> dict[str, Any]:
+        asked.append(payload)
+        return answers.pop(0)
+
+    adapter._command = command  # type: ignore[method-assign]
+    acc = "a" * 12
+    got = asyncio.run(adapter.account_messages(acc, None, 5, 100, oldest_first=True))
+    assert (got["cursor"], got["has_more"]) == (7, True)
+    # A sidecar from before v0.1.34 does not say whether there is more.
+    got = asyncio.run(adapter.account_messages(acc, None, 5, 100))
+    assert (got["cursor"], got["has_more"]) == (9, None)
+    assert asked == [
+        {"id": acc, "limit": 100, "since": 5, "oldest_first": True},
+        {"id": acc, "limit": 100, "since": 5},
+    ]

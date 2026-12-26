@@ -39,7 +39,7 @@ class FakeAdapter:
         self.listener = listener
 
     async def account_messages(
-        self, account_id: str, thread_id: str | None, since: int | None, limit: int
+        self, account_id: str, thread_id: str | None, since: int | None, limit: int, **_: Any
     ) -> dict[str, Any]:
         rows = [e for e in self.entries if e["seq"] > (since or 0)][:limit]
         return {"messages": rows, "cursor": rows[-1]["seq"] if rows else since or 0}

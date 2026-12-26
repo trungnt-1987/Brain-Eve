@@ -56,6 +56,12 @@ const THREAD_ID = /^[0-9]{1,40}$/;
 
 const RECEIVED_FRIEND_REQUEST = 2; // zca-js FriendRecommendationsType.ReceivedFriendRequest
 
+/** What a limit leaves of entries in order: the newest ones, or the oldest (``oldestFirst``). */
+function capped(entries, { limit, max = 100, oldestFirst = false }) {
+  const cap = Math.max(1, Math.min(Number(limit) || 50, max));
+  return { messages: oldestFirst ? entries.slice(0, cap) : entries.slice(-cap), more: entries.length > cap };
+}
+
 function clip(value, limit) {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit);
 }
@@ -570,15 +576,21 @@ export class Bridge {
   }
 
   /** Entries matching ``filter`` (see MessageHistory.query): from the history (30 days) when it
-   * is on, else from memory (2 hours). */
+   * is on, with what memory (2 hours) has and the files do not (the day's file is full, the disk
+   * refused a write), else from memory. */
   async select(filter) {
     this.prune();
-    return this.history?.enabled ? this.history.query(filter) : this.fromBuffer(filter);
+    const live = this.fromBuffer(filter);
+    if (!this.history?.enabled) return live;
+    const kept = await this.history.query(filter);
+    const seqs = new Set(kept.messages.map((m) => m.seq));
+    const extra = live.messages.filter((m) => !seqs.has(m.seq));
+    const { messages, more } = capped([...kept.messages, ...extra].sort((a, b) => a.seq - b.seq), filter);
+    return { messages, has_more: more || kept.has_more || live.has_more };
   }
 
   /** The same, from memory. */
   fromBuffer(filter) {
-    const cap = Math.max(1, Math.min(Number(filter.limit) || 50, filter.max ?? 100));
     const wanted = filter.text ? fold(filter.text).trim() : '';
     const below = filter.before ?? Infinity;
     const picked = this.buffer.filter(
@@ -594,7 +606,8 @@ export class Bridge {
         (filter.until == null || Date.parse(m.at) <= filter.until) &&
         (!wanted || fold(m.text).includes(wanted) || fold(m.sender_name).includes(wanted)),
     );
-    return { messages: picked.slice(-cap), has_more: picked.length > cap };
+    const { messages, more } = capped(picked, filter);
+    return { messages, has_more: more };
   }
 
   sync(from = null, to = null) {
@@ -602,26 +615,30 @@ export class Bridge {
   }
 
   /** New entries after ``since`` (a seq; without it: after the zalo_mark_read cursor), newest
-   * last; one thread when given. */
-  async messages({ threadId = null, since = null, limit = 50 } = {}) {
+   * last; one thread when given. More than ``limit``: the newest ones (Eve's Zalo tool), or with
+   * ``oldestFirst`` the oldest ones and a cursor right after them, so a reader that goes on while
+   * ``has_more`` gets every entry once (Eve's chatbots, v0.1.34). */
+  async messages({ threadId = null, since = null, limit = 50, oldestFirst = false } = {}) {
     const after = since === null || since === undefined ? this.readMark : Number(since) || 0;
-    const filter = { threadId, since: after, limit, noNoise: true };
+    const filter = { threadId, since: after, limit, noNoise: true, oldestFirst };
     this.prune();
     let { floor, seq } = this;
-    let messages;
+    let found;
     if (after >= floor) {
       // Eve is up to date but for the last messages: no day files to read and decrypt.
-      ({ messages } = this.fromBuffer(filter));
+      found = this.fromBuffer(filter);
     } else {
       await this.history?.chain; // what is in memory already is in the file too
+      // From here on: a message that comes during the read is for the next one.
       ({ floor, seq } = this);
-      ({ messages } = await this.select(filter));
+      found = await this.select({ ...filter, before: Math.max(seq, floor, after) + 1 });
       // Nothing there after ``after``: until a message leaves memory, the next read needs no file.
-      if (!messages.length && !threadId && floor === this.floor) this.floor = after;
+      if (!found.messages.length && !threadId && floor === this.floor) this.floor = after;
     }
+    const { messages, has_more } = found;
     const last = messages.at(-1)?.seq ?? 0;
-    // Not this.seq: a message that came during the read is for the next one.
-    return { messages, cursor: Math.max(seq, last, after), sync: this.sync() };
+    const cursor = oldestFirst && has_more ? last : Math.max(seq, last, after);
+    return { messages, cursor, has_more, sync: this.sync() };
   }
 
   /** zalo_mark_read: later reads without ``since`` start after ``cursor``; the memory buffer

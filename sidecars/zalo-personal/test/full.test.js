@@ -4,7 +4,7 @@
 // after a connect, sync log, search, labels, join requests, files, media, live feed).
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -331,6 +331,89 @@ test('bridge: a message that comes while the files are read is not skipped (v0.1
   const read = await bridge.messages({ since: 1 });
   assert.deepEqual(read.messages, []);
   assert.deepEqual((await bridge.messages({ since: read.cursor })).messages.map((m) => m.msg_id), ['9']);
+});
+
+test('server: chatbots read oldest first, every message once: a backlog, one during the read, a full day (v0.1.34)', async () => {
+  let clock = T0 - 86_400_000;
+  const dir = await tmp('zb-');
+  const id = 'a'.repeat(12);
+  await writeFile(join(dir, 'accounts.json'), JSON.stringify({ v: 1, accounts: [{ id }] }));
+  const run = async () => {
+    const accounts = new AccountManager({ dir, secret: SECRET, createZalo: () => ({}), eve: { async event() { return 200; } }, limiterFor: instant, now: () => clock });
+    await accounts.load();
+    const { bridge } = accounts.entry(id);
+    bridge.attach(fakeApi());
+    return { accounts, bridge };
+  };
+  const first = (await run()).bridge;
+  // Yesterday and today, before a restart of the sidecar, in a group and a private chat.
+  let next = 1;
+  const send = async (bridge) => {
+    clock += 1000;
+    await bridge.onMessage(text(next % 3 ? '42' : '7', String(next), `tin số ${next}`, { ts: clock, group: next % 3 === 0 }));
+    next += 1;
+  };
+  await send(first);
+  const start = first.seq;
+  for (let i = 0; i < 124; i += 1) await send(first);
+  clock = T0;
+  for (let i = 0; i < 126; i += 1) await send(first);
+
+  const { accounts, bridge } = await run();
+  const server = buildServer({ accounts, secret: SECRET });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const ask = async (extra) => {
+    const path = '/accounts/messages';
+    const body = JSON.stringify({ op: path, id, limit: 100, ...extra });
+    const res = await fetch(`http://127.0.0.1:${server.address().port}${path}`, { method: 'POST', headers: signedHeaders(SECRET, body), body });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  // The loop of eve.chatbots.zalo read_once.
+  let cursor = start;
+  const got = [];
+  const readOnce = async () => {
+    for (let page = 0; page < 20; page += 1) {
+      const data = await ask({ since: cursor, oldest_first: true });
+      got.push(...data.messages.map((m) => Number(m.msg_id)));
+      cursor = Math.max(cursor, data.cursor);
+      if (!data.has_more) return;
+    }
+  };
+  const all = () => Array.from({ length: next - 2 }, (_, i) => i + 2);
+  try {
+    // 250 are waiting, and one more comes during each read of the files.
+    const query = bridge.history.query.bind(bridge.history);
+    let reads = 0;
+    bridge.history.query = async (filter) => {
+      reads += 1;
+      const reading = query(filter);
+      await send(bridge);
+      return reading;
+    };
+    await readOnce();
+    assert.equal(got.length, 250 + reads - 1);
+    bridge.history.query = query;
+    await readOnce();
+    assert.deepEqual(got, all());
+    // The day's file is full: what comes is in memory only, here more than one page of it, and
+    // the last message the file took has left the memory already.
+    await send(bridge);
+    const file = join(dir, 'accounts', id, 'history', `${new Date(clock).toISOString().slice(0, 10)}.log`);
+    await appendFile(file, `${'A'.repeat(16 * 1024 * 1024)}\n`);
+    clock += 1.9 * 3_600_000;
+    for (let i = 0; i < 150; i += 1) await send(bridge);
+    clock += 0.15 * 3_600_000;
+    await readOnce();
+    assert.deepEqual(got, all());
+    // Eve's Zalo tool, and an Eve from before v0.1.34: the newest ones, as before.
+    const tool = await ask({ since: start });
+    assert.deepEqual(tool.messages.map((m) => Number(m.msg_id)), all().slice(-100));
+    assert.equal(tool.cursor, bridge.seq);
+    assert.equal(tool.has_more, true);
+  } finally {
+    server.close();
+  }
 });
 
 test('bridge: quote replies, styles, reactions, typing, files, all within the contact rules', async () => {

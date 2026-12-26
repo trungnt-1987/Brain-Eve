@@ -576,19 +576,31 @@ class ZaloPersonalAdapter(ChannelAdapter):
         return [view for view in views if view is not None]
 
     async def account_messages(
-        self, account_id: str, thread_id: str | None, since: int | None, limit: int
+        self,
+        account_id: str,
+        thread_id: str | None,
+        since: int | None,
+        limit: int,
+        *,
+        oldest_first: bool = False,
     ) -> dict[str, Any]:
-        """New entries after ``since`` (None: after the zalo_mark_read cursor)."""
+        """New entries after ``since`` (None: after the zalo_mark_read cursor). More than
+        ``limit``: the newest ones, or with ``oldest_first`` the oldest ones, and the cursor
+        stands right after them. ``has_more`` is None from a sidecar before v0.1.34, which
+        always gives the newest."""
         payload: dict[str, Any] = {"id": self._account_id(account_id), "limit": limit}
         if since is not None:
             payload["since"] = since
         if thread_id:
             payload["thread_id"] = self._thread(thread_id)
+        if oldest_first:
+            payload["oldest_first"] = True
         data = await self._command("/accounts/messages", payload)
-        cursor = data.get("cursor")
+        cursor, has_more = data.get("cursor"), data.get("has_more")
         return {
             "messages": self._entries(data),
             "cursor": cursor if isinstance(cursor, int) else (since or 0),
+            "has_more": has_more if isinstance(has_more, bool) else None,
             "sync": sync_view(data.get("sync")),
         }
 

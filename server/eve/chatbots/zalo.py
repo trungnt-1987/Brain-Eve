@@ -323,7 +323,9 @@ class ZaloChatbots:
             return 0
         handed = 0
         for _ in range(MAX_PAGES):
-            data = await self.adapter.account_messages(account.external_id, None, cursor, PAGE)
+            data = await self.adapter.account_messages(
+                account.external_id, None, cursor, PAGE, oldest_first=True
+            )
             entries = data.get("messages") or []
             new_cursor = data.get("cursor")
             for entry in entries:
@@ -337,8 +339,11 @@ class ZaloChatbots:
             if isinstance(new_cursor, int) and new_cursor > cursor:
                 cursor = new_cursor
                 await asyncio.to_thread(self.store.account_state, account.id, cursor=cursor)
-            if len(entries) < PAGE:
+            has_more = data.get("has_more")
+            if not (len(entries) >= PAGE if has_more is None else has_more):
                 break
+        else:  # a long backlog: the next round starts at once
+            self._wake.setdefault(account.external_id, asyncio.Event()).set()
         return handed
 
     async def title_round(self, account: AccountView) -> int:

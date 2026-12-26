@@ -829,7 +829,7 @@ class FakeZalo:
         self.listener = listener
 
     async def account_messages(
-        self, account_id: str, thread_id: str | None, since: int | None, limit: int
+        self, account_id: str, thread_id: str | None, since: int | None, limit: int, **_: Any
     ) -> dict[str, Any]:
         rows = [e for e in self.entries if e["seq"] > (since or 0)][:limit]
         return {"messages": rows, "cursor": rows[-1]["seq"] if rows else since or 0}
@@ -908,6 +908,63 @@ def test_zalo_bridge_filters(brain: AppState) -> None:
     chat = store.chat(bot.id, account.id, "u1")
     assert chat is not None
     assert chat.last_owner_at is not None
+
+
+def test_zalo_backlog_is_read_page_by_page(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV5-08: more than 100 new entries. The sidecar says ``has_more``; the count of a page
+    says nothing, an entry Eve cannot read is not in it."""
+    store = brain.chatbots.store
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    store.create(
+        {"name": "Nhi", "agent_slug": make_agent(brain), "account_ids": [account.id]}, actor="t"
+    )
+    store.account_state(account.id, cursor=1)
+    monkeypatch.setattr("eve.chatbots.zalo.PAGE", 10)
+    monkeypatch.setattr("eve.chatbots.zalo.MAX_PAGES", 2)
+    handed: list[str] = []
+
+    async def capture(item: Incoming) -> None:
+        handed.append(item.text)
+
+    brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
+
+    class Sidecar(FakeZalo):
+        async def account_messages(
+            self, account_id: str, thread_id: str | None, since: int | None, limit: int, **kw: Any
+        ) -> dict[str, Any]:
+            assert kw == {"oldest_first": True}
+            rows = [e for e in self.entries if e["seq"] > (since or 0)]
+            page = rows[:limit]
+            return {
+                "messages": page[1:],
+                "cursor": page[-1]["seq"] if page else since or 0,
+                "has_more": len(rows) > limit,
+            }
+
+    fake: FakeZalo = Sidecar([_entry(n, f"tin {n}") for n in range(2, 27)])
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+
+    async def rounds() -> list[bool]:
+        full = []
+        for _ in range(3):
+            await bridge.read_once(store.account(account.id))
+            await asyncio.sleep(0)
+            event = bridge._wake.setdefault("z1", asyncio.Event())
+            full.append(event.is_set())
+            event.clear()
+        return full
+
+    # After MAX_PAGES the next round starts at once instead of a minute later.
+    assert asyncio.run(rounds()) == [True, False, False]
+    assert handed == [f"tin {n}" for n in range(2, 27) if n not in (2, 12, 22)]
+    # A sidecar from before v0.1.34 does not say it: a full page means there may be more.
+    fake = FakeZalo([_entry(n, f"cũ {n}") for n in range(30, 55)])
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+    handed.clear()
+    assert asyncio.run(rounds()) == [True, False, False]
+    assert handed == [f"cũ {n}" for n in range(30, 55)]
 
 
 def test_zalo_group_title_comes_with_the_message_and_is_backfilled(brain: AppState) -> None:

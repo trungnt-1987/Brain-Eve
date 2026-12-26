@@ -94,7 +94,12 @@ function accountRoutes(accounts) {
     '/accounts/threads': (input) =>
       accounts.entry(input.id).bridge.threads(input.query, ['user', 'group'].includes(input.type) ? input.type : 'all'),
     '/accounts/messages': (input) =>
-      accounts.entry(input.id).bridge.messages({ threadId: input.thread_id, since: ms(input.since), limit: int(input.limit, 50, 1, 100) }),
+      accounts.entry(input.id).bridge.messages({
+        threadId: input.thread_id,
+        since: ms(input.since),
+        limit: int(input.limit, 50, 1, 100),
+        oldestFirst: input.oldest_first === true,
+      }),
     '/accounts/send': (input) =>
       accounts.entry(input.id).bridge.sendTo(input.thread_id, input.text, input.thread_type, {
         replyTo: input.reply_to ?? null,
