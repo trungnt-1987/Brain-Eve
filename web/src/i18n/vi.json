@@ -47,6 +47,7 @@
     "logout": "Đăng xuất"
   },
   "common": {
+    "restarting": "Eve đang khởi động lại, chờ một chút",
     "form": {
       "required": "Chưa nhập {{field}}.",
       "pick": "Chưa chọn {{field}}.",

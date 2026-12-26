@@ -47,6 +47,7 @@
     "logout": "Sign out"
   },
   "common": {
+    "restarting": "Eve is restarting, wait a moment",
     "form": {
       "required": "{{field}} is missing.",
       "pick": "Choose {{field}}.",

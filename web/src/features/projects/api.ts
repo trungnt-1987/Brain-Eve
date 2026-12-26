@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Client for /api/projects (EVE-095/096): projects, instructions, memory and documents.
-import { ApiError, brainPath, type Conversation, currentCsrfToken, notifyAuth, request } from '../../api';
+import { ApiError, brainPath, type Conversation, currentCsrfToken, notifyAuth, plainMessage, request } from '../../api';
 import { follow } from '../../sending';
 
 export type ToolModeSetting = 'off' | 'readonly' | 'safe' | 'full';
@@ -164,7 +164,7 @@ async function upload(id: string, file: File): Promise<ProjectDocument> {
   });
   if (!response.ok) {
     let code = 'http_error';
-    let message = response.statusText || `HTTP ${response.status}`;
+    let message = plainMessage(response);
     let details: Record<string, unknown> = {};
     try {
       const data = (await response.json()) as {

@@ -2,7 +2,9 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Minimal client for the Eve API. Cookies are HttpOnly and same-origin; state-changing
 // requests carry the per-session CSRF token returned by /api/auth/login and /session.
-import { reportFailure, reportResponse } from './pwa/connection';
+import i18next from 'i18next';
+
+import { isGatewayDown, reportFailure, reportResponse } from './pwa/connection';
 import { follow } from './sending';
 
 export interface SessionInfo {
@@ -147,12 +149,19 @@ export function setCsrfToken(token: string | null): void {
   csrfToken = token;
 }
 
+/** What to say of a refused answer that carries no words of Eve's. HTTP/2 has no status text, so an
+ * answer that is not Eve's own (a proxy or tunnel page) used to give an empty message and a banner
+ * that said only "Chưa làm được:" (v0.1.23). 502, 503 and 504 from a proxy mean that Eve behind it
+ * is stopped for a moment: an update, a restart. */
+export function plainMessage(response: Response): string {
+  if ([502, 503, 504].includes(response.status) && isGatewayDown(response)) return i18next.t('common.restarting');
+  return response.statusText || `HTTP ${response.status}`;
+}
+
 /** The ApiError for a refused answer; tells the shell when the session locked or ended. */
 async function toApiError(response: Response, path: string): Promise<ApiError> {
   let code = 'http_error';
-  // HTTP/2 has no status text, so an answer that is not Eve's own (a proxy or tunnel page) used to
-  // give an empty message and a banner that said only "Chưa làm được:" (v0.1.23).
-  let message = response.statusText || `HTTP ${response.status}`;
+  let message = plainMessage(response);
   let details: Record<string, unknown> = {};
   try {
     const data = (await response.json()) as {
