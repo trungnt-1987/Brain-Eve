@@ -41,6 +41,7 @@ from typing import Any
 import httpx
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from eve.auth.models import User
@@ -954,14 +955,6 @@ class ChannelService:
             messages = []
         return self._accept(channel_id, messages)
 
-    def spawn(self, channel_id: str, messages: list[Inbound]) -> None:
-        """Answer messages in the background (from inside the event loop)."""
-        for message in messages:
-            if self.reserve(channel_id):
-                task = asyncio.create_task(self.handle(channel_id, message))
-                self._tasks.add(task)
-                task.add_done_callback(self._tasks.discard)
-
     def _accept(self, channel_id: str, messages: list[Inbound]) -> list[Inbound]:
         """Drop repeats (by message id) and count what is new."""
         fresh = [
@@ -1141,15 +1134,42 @@ class ChannelService:
         if messages and await asyncio.to_thread(self._poll_token, channel_id) is not None:
             # Checked again: the owner may have switched the channel off during the wait.
             fresh = await asyncio.to_thread(self._accept, channel_id, messages)
+            if state.catching_up:
+                fresh = await self._leave_late(adapter, fresh)
+            await self._work_off(channel_id, fresh, state.mark)
             if adapter.poll_offset is not None:
-                # Before anything is answered: a message is never acted on twice after a restart.
                 await asyncio.to_thread(
                     self._save_place, channel_id, state.mark, adapter.poll_offset
                 )
-            if state.catching_up:
-                fresh = await self._leave_late(adapter, fresh)
-            self.spawn(channel_id, fresh)
         return 0.0
+
+    async def _work_off(self, channel_id: str, messages: list[Inbound], mark: str | None) -> None:
+        """Hand the messages of one poll over one by one; back when the last one has begun.
+
+        The place moves past a message at the moment work on it begins (RQA4-01): it is never
+        acted on twice after a restart, and those still waiting behind it are read again. The
+        next poll, which makes the platform forget them, comes only after this."""
+        for message in messages:
+            begun = asyncio.Event()
+
+            async def note(place: int | None = message.place, begun: asyncio.Event = begun) -> None:
+                try:
+                    if place is not None:
+                        await asyncio.to_thread(self._save_place, channel_id, mark, place)
+                except SQLAlchemyError:  # the message itself matters more than the note
+                    logger.warning("channel place not saved", extra={"channel": channel_id})
+                finally:
+                    begun.set()
+
+            def over(_: asyncio.Task[None], begun: asyncio.Event = begun) -> None:
+                begun.set()  # it may have failed before its turn
+
+            if self.reserve(channel_id):
+                task = asyncio.create_task(self.handle(channel_id, message, note))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
+                task.add_done_callback(over)
+                await begun.wait()
 
     async def _leave_late(self, adapter: ChannelAdapter, messages: list[Inbound]) -> list[Inbound]:
         """After a restart: the messages still worth an answer. An Eve that was off for long does
@@ -1245,14 +1265,22 @@ class ChannelService:
         self._pending[channel_id] = pending + 1
         return True
 
-    async def handle(self, channel_id: str, message: Inbound) -> None:
+    async def handle(
+        self,
+        channel_id: str,
+        message: Inbound,
+        begins: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
         """Process one verified message. Messages of a channel run one at a time, in order.
 
-        The caller must have claimed a slot with :meth:`reserve`.
+        The caller must have claimed a slot with :meth:`reserve`. ``begins`` runs when it is this
+        message's turn, before anything is done for it.
         """
         lock = self._locks.setdefault(channel_id, asyncio.Lock())
         try:
             async with lock:
+                if begins is not None:
+                    await begins()
                 await self._handle(channel_id, message)
         except Exception:
             logger.exception("channel message failed", extra={"channel": channel_id})

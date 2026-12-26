@@ -21,6 +21,7 @@ import json
 import re
 import secrets
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any, ClassVar
 
 from eve.channels.base import (
@@ -178,7 +179,7 @@ class TelegramAdapter(ChannelAdapter):
             if isinstance(update_id, int) and not isinstance(update_id, bool):
                 # Confirmed on the next call, so a message is never fetched twice.
                 self.poll_offset = max(self.poll_offset or 0, update_id + 1)
-            messages.extend(self._parse_update(update))
+            messages.extend(replace(m, place=self.poll_offset) for m in self._parse_update(update))
         return messages
 
     async def check(self) -> str:

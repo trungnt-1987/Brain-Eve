@@ -67,6 +67,8 @@ class Inbound:
     sender_name: str | None = None
     #: When the platform took the message (Unix seconds), if it says so.
     sent_at: float | None = None
+    #: Where polling goes on after this message, for a platform that keeps a read position.
+    place: int | None = None
 
 
 _DIGITS = re.compile(r"[0-9]{1,16}")
