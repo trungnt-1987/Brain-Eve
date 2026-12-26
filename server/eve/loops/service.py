@@ -34,7 +34,7 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.jobs.inbox import InboxKind, InboxService, Level, error_text
 from eve.loops.models import LoopRun, LoopState
 from eve.loops.store import Loop, LoopMode, LoopStore, in_quiet
-from eve.mcp.background import BackgroundTools, unattended_confirm
+from eve.mcp.background import NO_ANSWER, BackgroundTools, unattended_confirm
 from eve.mcp.types import Mode, ToolContext
 from eve.providers.base import Message, ProviderRequest, Role
 from eve.security.audit import AuditLog
@@ -474,6 +474,19 @@ class LoopService:
             logger.warning("loop round failed", extra={"loop": slug, "error": error})
             return await asyncio.to_thread(
                 self._close, loop, run_id, "error", "", None, "", error, ""
+            )
+        if not output:
+            return await asyncio.to_thread(
+                self._close,
+                loop,
+                run_id,
+                "error",
+                "",
+                None,
+                "",
+                NO_ANSWER,
+                ", ".join(sorted(set(refused))),
+                untrusted,
             )
         verify: str | None = None
         reason = ""

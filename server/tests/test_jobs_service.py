@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -21,7 +22,17 @@ from eve.jobs.service import (
     TooManyJobsError,
     UnknownProviderError,
 )
-from eve.providers.base import Role, ToolCall
+from eve.mcp.background import MAX_ROUNDS, NO_ANSWER
+from eve.providers.base import (
+    Done,
+    ProviderEvent,
+    ProviderRequest,
+    Role,
+    TextDelta,
+    ToolCall,
+    ToolCallEvent,
+    Usage,
+)
 from eve.state import AppState
 from tests.fakes import FakeProvider
 
@@ -152,6 +163,62 @@ def test_prompt_uses_readonly_tool_and_reports_refused(state: AppState) -> None:
     assert warn
     assert "note_create" in warn[0].body
     assert warn[0].level == "warning"
+
+
+class Quiet(FakeProvider):
+    """Looks things up as long as it may and writes nothing; ``last`` answers when asked again."""
+
+    def __init__(self, last: str) -> None:
+        super().__init__(chunks=())
+        self.last = last
+
+    async def _stream(self, request: ProviderRequest) -> AsyncGenerator[ProviderEvent, None]:
+        self.requests.append(request)
+        if request.tools:
+            call = ToolCall(f"t{len(self.requests)}", "brain_search", {"query": "kho"})
+            yield ToolCallEvent(call)
+        elif not any(m.role is Role.TOOL for m in request.messages) and self.last:
+            yield TextDelta(self.last)
+        yield Done(stop_reason="end_turn", usage=Usage(), model="fake-1")
+
+
+def test_a_run_without_a_word_is_asked_once_more_for_its_answer(state: AppState) -> None:
+    """QA3-02: Gemini used every tool round and answered nothing."""
+    state.init_vault()
+    state.brain.write("notes/kho.md", "Kho còn 12 máy", {"title": "Kho"}, actor="t")
+    quiet = Quiet("Kho còn 12 máy.")
+    state.chat.registry.override("fake", lambda: quiet)
+    view = state.jobs.jobs.create("Kho", cron(), JobAction.PROMPT, "Kho còn gì?", provider="fake")
+    after = asyncio.run(state.jobs.jobs.run_job(view.id))
+    assert after.last_status == "ok"
+    assert len(quiet.requests) == MAX_ROUNDS + 2
+    asked = quiet.requests[-1]
+    assert not asked.tools
+    [message] = asked.messages  # the question and what the tools said, in words
+    assert message.content.startswith("Kho còn gì?")
+    assert "notes/kho.md" in message.content
+    [item] = state.jobs.inbox.items()
+    assert item.body == "Kho còn 12 máy."
+
+
+def test_a_run_that_stays_without_a_word_is_a_failed_run(state: AppState) -> None:
+    state.init_vault()
+    state.chat.registry.override("fake", lambda: FakeProvider(chunks=("Hôm qua: 12 máy",)))
+    view = state.jobs.jobs.create(
+        "Kho", cron(), JobAction.PROMPT, "Kho còn gì?", provider="fake", remember_last=True
+    )
+    asyncio.run(state.jobs.jobs.run_job(view.id))
+    quiet = Quiet("")
+    state.chat.registry.override("fake", lambda: quiet)
+    after = asyncio.run(state.jobs.jobs.run_job(view.id))
+    assert (after.last_status, after.last_error) == ("error", NO_ANSWER)
+    assert not [i for i in state.jobs.inbox.items() if "(trống)" in i.body]
+    # The next run still compares with the last real result.
+    assert state.jobs.jobs._last_report(view.id) == "Hôm qua: 12 máy"
+    # Without tools as well.
+    state.jobs.jobs.background_tools = None
+    after = asyncio.run(state.jobs.jobs.run_job(view.id))
+    assert (after.last_status, after.last_error) == ("error", NO_ANSWER)
 
 
 def test_failed_prompt_records_error(state: AppState) -> None:

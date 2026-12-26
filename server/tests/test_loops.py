@@ -16,6 +16,7 @@ from eve.loops import service as loop_service
 from eve.loops.incidents import allowed_decisions, classify
 from eve.loops.service import NOTHING_NEW, PAUSE_AFTER, LoopBusyError, NeedsFullConfirmError
 from eve.loops.store import LoopMode, in_quiet, parse_quiet
+from eve.mcp.background import NO_ANSWER
 from eve.mcp.types import Level, Tool, ToolContext
 from eve.providers.base import Done, TextDelta, ToolCall, ToolCallEvent, Usage
 from eve.state import AppState
@@ -157,6 +158,15 @@ def test_nothing_new_sends_no_notice(brain: AppState) -> None:
     assert result.status == "ok"
     assert result.verify is None
     assert not [i for i in brain.jobs.inbox.items() if i.source_ref == f"loop:{slug}"]
+
+
+def test_a_round_without_a_word_is_a_failed_round(brain: AppState) -> None:
+    """QA3-02: it was logged as done, with an empty "vừa chạy" notice."""
+    brain.chat.registry.override("fake", lambda: Script([""]))
+    view = run(brain, make_loop(brain))
+    assert (view.status, view.error) == ("error", NO_ANSWER)
+    [item] = brain.jobs.inbox.items()
+    assert item.title == "⚠ Việc lặp 'Tóm tắt tin' lỗi"
 
 
 def test_draft_round_is_checked_fail_closed_and_pauses_after_three(brain: AppState) -> None:

@@ -21,6 +21,18 @@ from eve.providers.base import Message, ProviderRequest, Role, ToolCall
 
 #: Tool rounds one background answer may use.
 MAX_ROUNDS = 6
+#: Asked once when the tool rounds ended without a word (QA3-02). What the tools said goes with
+#: it as text: a card that runs the tools itself never handed it back, and a model asked without
+#: tools about its own tool calls may answer with one more call.
+FINAL_ASK = (
+    "# What your tools returned\n{results}\n\n# Now\n"
+    "The tools are closed. Write the final answer to the request above in words now, in the "
+    "language and the form it asks for, only from these results. If they do not hold what was "
+    "asked for, say so."
+)
+
+#: The error of work whose model wrote nothing at all, even when asked again.
+NO_ANSWER = "Model không viết câu trả lời nào"
 
 
 def unattended_confirm(hub: McpHub, ctx: ToolContext) -> Confirmer:
@@ -68,20 +80,29 @@ class BackgroundTools:
         confirm: Confirmer | None = None,
         on_call: Callable[[ToolCall, Outcome], None] | None = None,
         allow: frozenset[str] | None = None,
+        must_answer: bool = True,
     ) -> BackgroundResult:
         """``providers.complete`` in a loop: run the tool calls, feed the results back.
 
         Scheduled work stays ``readonly`` with nobody to ask. A workflow step run by the owner
         passes the run's own ``mode`` and ``confirm`` (v0.0.3 A8, K4), and ``on_call`` sees
-        every call for the run history. ``allow`` limits the tools to those names."""
+        every call for the run history. ``allow`` limits the tools to those names. Tools used and
+        not a word said: the model is asked once more, unless saying nothing is an answer
+        (``must_answer``)."""
         specs = tuple(self.hub.specs(mode)) if mode is not Mode.OFF else ()
         if allow is not None:
             # A narrow helper (an audit hunter, PR 2F) sees and may call only these tools.
             specs = tuple(s for s in specs if s.name in allow)
         result = BackgroundResult(text="")
+        said: list[str] = []  # what the model read back from each call
 
         async def run(call: ToolCall) -> tuple[str, str]:
             call = unwrap(call)
+            text, status = await call_tool(call)
+            said.append(f"## {call.name}\n{text}")
+            return text, status
+
+        async def call_tool(call: ToolCall) -> tuple[str, str]:
             if allow is not None and call.name not in allow:
                 result.refused.append(call.name)
                 return f"Tool {call.name} is not available in this task.", "denied"
@@ -121,5 +142,15 @@ class BackgroundTools:
             for call in completion.tool_calls:
                 text, _ = await run(call)
                 messages.append(Message(Role.TOOL, text, tool_call_id=call.id, name=call.name))
+        if must_answer and said and not texts:
+            question = request.messages[-1]
+            results = "\n\n".join(said)
+            ask = f"{question.content}\n\n{FINAL_ASK.format(results=results)}"
+            last = replace(
+                request, messages=[*request.messages[:-1], replace(question, content=ask)]
+            )
+            completion, result.step = await providers.complete(last, steps)
+            result.model = completion.model
+            texts.append(completion.text.strip())
         result.text = "\n\n".join(texts)
         return result
