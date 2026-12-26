@@ -77,6 +77,32 @@ function inlineAppIcons(): Plugin {
   };
 }
 
+/** The words of each language are a file of their own (src/i18n/index.ts). index.html names them: the
+ * Vietnamese ones, the language Eve starts in, are fetched along with the code; both belong to the frame
+ * that public/sw.js keeps, so an installed Eve opens offline in the language chosen. */
+function languageFiles(): Plugin {
+  return {
+    name: 'eve-language-files',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const file = (lang: string) => {
+          const found = Object.values(ctx.bundle ?? {}).find(
+            (one) => one.type === 'chunk' && one.facadeModuleId?.endsWith(`/src/i18n/${lang}.json`),
+          );
+          if (!found) throw new Error(`no file with the words of "${lang}"`);
+          return `/${found.fileName}`;
+        };
+        return [
+          { tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: file('vi') }, injectTo: 'head' },
+          { tag: 'link', attrs: { rel: 'eve-language', href: file('en') }, injectTo: 'head' },
+        ];
+      },
+    },
+  };
+}
+
 /** 16 hex digits: two FNV-1a hashes. Not for security, only to tell builds apart. */
 function shortHash(text: string): string {
   let a = 0x811c9dc5;
@@ -91,7 +117,7 @@ function shortHash(text: string): string {
 
 // The dev server proxies /api to the local Eve server so cookies stay same-origin.
 export default defineConfig({
-  plugins: [react(), buildStamp(), inlineAppIcons()],
+  plugins: [react(), buildStamp(), languageFiles(), inlineAppIcons()],
   server: {
     host: '127.0.0.1',
     port: 5173,

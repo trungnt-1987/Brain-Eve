@@ -33,6 +33,8 @@ import { Toggletip } from '../../ui/Toggletip';
 import { useLongPress } from '../../ui/useLongPress';
 import { useKept, useKeptAnswer, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
+import { usePoll } from '../../ui/usePoll';
+import { useTurn } from '../../ui/useTurn';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { defaultMascot, mascotString } from '../../ui/mascots';
 import { ModelSelect, useProviders } from '../models/ModelSelect';
@@ -1004,6 +1006,7 @@ function WorkflowPanel({
   const [editing, setEditing] = useKept(`workflow.${flow.slug}.editing`, false);
   const [runs, setRuns] = useState<WorkflowRun[] | null>(null);
   const [open, setOpen] = useState<WorkflowRun | null>(null);
+  const openTurn = useTurn();
   const run = view?.run ?? null;
   const finished = run?.finished ?? false;
 
@@ -1039,15 +1042,8 @@ function WorkflowPanel({
     // The run of the chat on screen ended in the background: show its answer.
     if (!liveHere && ended.some((r) => r.conversation_id !== null && r.conversation_id === activeId)) reopenRef.current();
   }, [runs, liveHere, activeId]);
-  useEffect(() => {
-    if (!background) return undefined;
-    const timer = window.setInterval(() => {
-      listRuns(flow.slug)
-        .then(setRuns)
-        .catch(() => undefined);
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [background, flow.slug]);
+  const readRuns = useCallback(() => listRuns(flow.slug).then(setRuns), [flow.slug]);
+  usePoll(readRuns, background ? 3000 : null, { now: false });
 
   if (editing)
     return (
@@ -1097,11 +1093,12 @@ function WorkflowPanel({
                       type="button"
                       aria-expanded={open?.id === r.id}
                       onClick={() => {
+                        const mine = openTurn();
                         if (open?.id === r.id) setOpen(null);
                         else
                           void getRun(r.id)
-                            .then(setOpen)
-                            .catch(() => setOpen(r));
+                            .catch(() => r)
+                            .then((read) => mine() && setOpen(read));
                       }}
                     >
                       {open?.id === r.id ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}

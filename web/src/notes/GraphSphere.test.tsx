@@ -185,6 +185,27 @@ describe('GraphSphere', () => {
     expect(pulses).toBeLessThanOrEqual(150 * 25);
   });
 
+  it('rests after half a minute untouched, and lives again when the pointer moves over it', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    try {
+      const r = fakeRenderer();
+      vi.mocked(createRenderer).mockReturnValue(r);
+      mount();
+      vi.advanceTimersByTime(20_000);
+      expect(r.draw).toHaveBeenCalled();
+      vi.advanceTimersByTime(15_000);
+      r.draw.mockClear();
+      vi.advanceTimersByTime(20_000);
+      expect(r.draw).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      fireEvent.pointerMove(screen.getByRole('img', { name: 'Graph' }), { clientX: 5, clientY: 5 });
+      vi.advanceTimersByTime(2000);
+      expect(r.draw.mock.calls.length).toBeGreaterThan(20);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('hands over to the flat graph when WebGL cannot start or stops', () => {
     vi.mocked(createRenderer).mockReturnValue(null);
     const first = mount();

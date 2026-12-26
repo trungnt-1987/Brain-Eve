@@ -280,7 +280,7 @@ function walk(tree: Tree, language: 'vi' | 'en', path: string): void {
 /** Screens bring their texts when they load: every time some arrive, all are looked at. */
 export function speakWindows(): void {
   const look = () => {
-    for (const language of ['vi', 'en'] as const) walk(i18n.getResourceBundle(language, 'translation') as Tree, language, '');
+    for (const language of ['vi', 'en'] as const) walk((i18n.getResourceBundle(language, 'translation') ?? {}) as Tree, language, '');
   };
   i18n.store.on('added', look);
   look();

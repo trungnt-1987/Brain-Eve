@@ -33,7 +33,7 @@
 .lrn-empty { margin: var(--sp-2) 0; color: var(--muted); }
 .lrn-note { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--ok-soft); color: var(--ink); font-size: var(--fs-md); }
 .lrn-note-bad { background: var(--err-soft); color: var(--err); }
-.lrn-list, .lrn-cards, .lrn-runs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2h); }
+.lrn-list, .lrn-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2h); }
 .lrn-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .lrn-link { background: transparent; color: var(--brand); padding: var(--sp-hair) 0; font-size: var(--fs-md); justify-self: start; }
 .lrn-link:hover { text-decoration: underline; }
@@ -151,8 +151,6 @@
 .lrn-log-result { white-space: nowrap; }
 .lrn-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-3); }
 .lrn-settings select { width: 100%; }
-.lrn-run { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1h) var(--sp-2h); padding: var(--sp-2) var(--sp-2h); border: 1px solid var(--line); border-radius: var(--r-sm); }
-.lrn-run a { color: var(--brand); overflow-wrap: anywhere; }
 .lrn-tech .lrn-facts { padding-top: var(--sp-1h); }
 
 /* H7: the chat side panel. */

@@ -3,7 +3,7 @@
 // The Chatbot page (v0.0.3 Đợt 3, 3A + 3B).
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../i18n";
@@ -1267,6 +1267,75 @@ describe("Hộp thư: ảnh và tệp (v0.1.25)", () => {
   });
 });
 
+describe("The open chat (v0.1.34)", () => {
+  function Address() {
+    return <output data-testid="address">{useLocation().search}</output>;
+  }
+
+  it("is in the address on a computer: a reload or a link opens it, another tab closes it", async () => {
+    const user = userEvent.setup();
+    const open = (path: string) =>
+      render(
+        <MemoryRouter initialEntries={[path]}>
+          <ChatbotsPage />
+          <Address />
+        </MemoryRouter>,
+      );
+    const first = open("/chatbots");
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    await screen.findByRole("region", { name: "Chị Lan" });
+    const address = screen.getByTestId("address").textContent ?? "";
+    expect(address).toMatch(/^\?chat=\d+$/);
+    first.unmount();
+    open(`/chatbots${address}`);
+    expect(await screen.findByRole("region", { name: "Chị Lan" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Thống kê" }));
+    expect(screen.getByTestId("address")).toHaveTextContent("?tab=stats");
+  });
+
+  it("fits a low window: a phone on its side does not scroll the page to reach the box", async () => {
+    const before = window.innerHeight;
+    window.innerHeight = 412;
+    page("/chatbots");
+    const list = await screen.findByRole("region", { name: "Hội thoại" });
+    expect((list.parentElement as HTMLElement).style.getPropertyValue("--ib-h")).toBe("410px");
+    window.innerHeight = before;
+  });
+
+  it("stays at its end when a picture arrives late, and lets the person read further up", async () => {
+    const watching = new Map<Element, () => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly run: () => void) {}
+        observe(el: Element) {
+          watching.set(el, this.run);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    page("/chatbots");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    const row = (await within(chat).findByText("Còn hàng size M không?")).closest(".ib-messages > li") as HTMLElement;
+    const list = row.parentElement as HTMLElement;
+    let height = 1000;
+    Object.defineProperties(list, { scrollHeight: { get: () => height }, clientHeight: { get: () => 400 } });
+    list.scrollTop = 600;
+    fireEvent.scroll(list);
+    height = 1047;
+    watching.get(row)?.();
+    expect(list.scrollTop).toBe(1047); // the browser stops at the end by itself
+    list.scrollTop = 200;
+    fireEvent.scroll(list);
+    height = 1300;
+    watching.get(row)?.();
+    expect(list.scrollTop).toBe(200);
+  });
+});
+
 describe("Chatbot on a phone (v0.1.29)", () => {
   beforeEach(asPhone);
 
@@ -1334,6 +1403,9 @@ describe("Chatbot on a phone (v0.1.29)", () => {
     await user.type(await screen.findByRole("textbox", { name: "Nhập tin gửi khách" }), "Dạ còn ạ");
     turn(false);
     expect(await screen.findByRole("textbox", { name: "Nhập tin gửi khách" })).toHaveValue("Dạ còn ạ");
+    // The page on its side is fitted to the window at once.
+    const chat = screen.getByRole("region", { name: "Chị Lan" });
+    expect((chat.closest(".ib-page") as HTMLElement).style.getPropertyValue("--ib-h")).toMatch(/px$/);
     turn(true);
     expect(await screen.findByRole("textbox", { name: "Nhập tin gửi khách" })).toHaveValue("Dạ còn ạ");
     expect(posted.filter((p) => p.path === "reply")).toEqual([]);

@@ -42,9 +42,6 @@
 .ch-switch input:disabled + .ch-track { opacity: 0.5; }
 .ch-switch:has(input:disabled) { cursor: not-allowed; }
 
-.ch-check { display: flex; gap: var(--sp-2); align-items: flex-start; font-size: var(--fs-md); cursor: pointer; }
-.ch-check input { margin-top: var(--sp-hair); }
-
 /* One section under the status line: tokens and the owner account in one grid. */
 .ch-body { display: grid; gap: var(--sp-3); padding-top: var(--sp-3h); border-top: 1px solid var(--line); }
 /* The owner account cell is as tall as an input so the grid lines up. */

@@ -81,6 +81,7 @@ import { formatDate } from '../ui/datetime';
 import { useDisplay } from '../ui/display';
 import { PhoneChips, PhoneItem, usePart } from '../ui/phoneKit';
 import { usePhone } from '../ui/usePhone';
+import { useTurn } from '../ui/useTurn';
 import '../notes/notes.css';
 
 type View = 'graph' | 'list';
@@ -482,16 +483,20 @@ export function BrainPage() {
       setMessage(error instanceof ApiError && error.status === 404 ? t('sb.error.gone') : t('sb.error.open')),
     [t],
   );
+  /** Which note was asked for last: an older answer does not replace it (DEV4-05). */
+  const noteTurn = useTurn();
   const open = useCallback(
     async (path: string) => {
+      const mine = noteTurn();
       await flushRef.current?.();
       try {
-        show(await readNote(path));
+        const next = await readNote(path);
+        if (mine()) show(next);
       } catch (error) {
-        failed(error);
+        if (mine()) failed(error);
       }
     },
-    [show, failed],
+    [noteTurn, show, failed],
   );
 
   // Deep link: /brain?note=<path> (Overview, the chat's right column, a reload).
@@ -499,12 +504,13 @@ export function BrainPage() {
   useEffect(() => {
     if (!linked || linked === note?.path) return;
     let live = true;
+    const mine = noteTurn();
     readNote(linked).then(
       (next) => {
-        if (live) show(next);
+        if (live && mine()) show(next);
       },
       (error: unknown) => {
-        if (live) failed(error);
+        if (live && mine()) failed(error);
       },
     );
     return () => {
@@ -606,6 +612,7 @@ export function BrainPage() {
 
   /** Phone: back from a note to the list. */
   async function leaveNote() {
+    noteTurn(); // a note still being read does not open after all
     await flushRef.current?.();
     setParams(new URLSearchParams(), { replace: true });
   }

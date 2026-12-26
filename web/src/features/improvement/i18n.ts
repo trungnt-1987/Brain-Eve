@@ -30,7 +30,6 @@ const vi = {
       addCriterion: 'Thêm tiêu chí',
       add: 'Thêm ca',
       retire: 'Ngừng dùng',
-      sealed: 'đã niêm phong',
       consumed: 'đã dùng cho lần so sánh cuối',
       kinds: {
         contains: 'Có chứa',
@@ -79,6 +78,8 @@ const vi = {
       none: 'Không kèm',
       applyButton: 'Áp dụng',
       applied: 'Đã áp dụng',
+      confirmPass: 'Đạt',
+      confirmFail: 'Không đạt',
     },
     live: {
       empty: 'Chưa áp dụng bản nào.',
@@ -114,7 +115,6 @@ const vi = {
       cases: 'Câu hỏi thử, mỗi dòng một câu: "+ câu" nên chọn kỹ năng này, "- câu" không nên chọn kỹ năng nào, "~ câu => kỹ-năng-khác" nên chọn kỹ năng khác',
       evaluate: 'Đánh giá',
       apply: 'Dùng mô tả này',
-      overlay: 'Đang dùng: {{text}}',
     },
     proc: {
       title: 'Quy trình đã duyệt',
@@ -202,7 +202,6 @@ const en: typeof vi = {
       addCriterion: 'Add criterion',
       add: 'Add case',
       retire: 'Stop using',
-      sealed: 'sealed',
       consumed: 'used by a final comparison',
       kinds: {
         contains: 'Contains',
@@ -251,6 +250,8 @@ const en: typeof vi = {
       none: 'None',
       applyButton: 'Apply',
       applied: 'Applied',
+      confirmPass: 'Passed',
+      confirmFail: 'Failed',
     },
     live: {
       empty: 'Nothing applied yet.',
@@ -286,7 +287,6 @@ const en: typeof vi = {
       cases: 'Test questions, one per line: "+ question" should pick this skill, "- question" should pick none, "~ question => other-skill" should pick another skill',
       evaluate: 'Evaluate',
       apply: 'Use this description',
-      overlay: 'In use: {{text}}',
     },
     proc: {
       title: 'Approved procedure',

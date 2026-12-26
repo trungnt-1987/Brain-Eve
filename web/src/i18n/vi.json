@@ -1,13 +1,11 @@
 {
   "app": {
-    "name": "Eve Brain",
-    "tagline": "Trợ lý AI và bộ não thứ hai của bạn"
+    "name": "Eve Brain"
   },
   "login": {
     "title": "Đăng nhập",
     "username": "Tên đăng nhập",
     "password": "Mật khẩu",
-    "totp": "Mã xác thực (6 số)",
     "submit": "Đăng nhập",
     "submitting": "Đang đăng nhập…",
     "error": {
@@ -46,20 +44,20 @@
     }
   },
   "home": {
-    "welcome": "Xin chào, {{username}}",
     "logout": "Đăng xuất"
   },
   "common": {
+    "restarting": "Eve đang khởi động lại, chờ một chút",
     "form": {
       "required": "Chưa nhập {{field}}.",
       "pick": "Chưa chọn {{field}}.",
       "requiredMark": "bắt buộc",
-      "min": "{{field}} phải từ {{min}} trở lên.",
       "url": "Đường dẫn chưa đúng dạng, ví dụ https://ten-mien.vn/duong-dan."
     },
     "screenError": {
       "body": "Màn hình này gặp lỗi khi hiển thị. Bạn mở màn hình khác ở menu bên trái, hoặc tải lại trang.",
       "reload": "Tải lại trang",
+      "updated": "Eve vừa được cập nhật. Trang đang tải lại để dùng bản mới.",
       "offline": "Chưa tải được màn hình này vì mất kết nối tới máy chủ Eve. Khi có kết nối lại, màn hình sẽ tự mở.",
       "retry": "Thử lại ngay"
     },
@@ -70,6 +68,7 @@
       "title": "Xác nhận thao tác",
       "ok": "Đồng ý"
     },
+    "copyFailed": "Không chép được. Hãy bôi đen chữ rồi chép.",
     "learnMore": "Tìm hiểu thêm"
   },
   "chat": {
@@ -174,6 +173,7 @@
     },
     "newShortcut": "Alt+N",
     "noChats": "Chưa có cuộc trò chuyện nào.",
+    "older": "Xem cuộc trò chuyện cũ hơn",
     "clearSearch": "Xoá tìm kiếm",
     "groups": {
       "pinned": "Đã ghim",
@@ -196,9 +196,6 @@
     "closePanel": "Đóng khung",
     "you": "Bạn",
     "writing": "Eve đang viết…",
-    "helpRunning": "Eve đang tra tài liệu hướng dẫn…",
-    "toolsRunning_one": "Đang chạy {{count}} công cụ…",
-    "toolsRunning_other": "Đang chạy {{count}} công cụ…",
     "copy": "Chép",
     "copied": "Đã chép",
     "copyMessage": "Chép tin nhắn",
@@ -277,7 +274,6 @@
       "search": "Tìm model...",
       "pinned": "ghim riêng cho cuộc trò chuyện này",
       "pinnedHint": "Model riêng của cuộc trò chuyện này (không đổi MAIN, không ảnh hưởng cuộc khác).",
-      "defaultHint": "Theo model mặc định của nhà cung cấp.",
       "defaultProvider": "MAIN: trả lời trước theo Thứ tự dùng",
       "noMatch": "Không có model khớp.",
       "none": "Chưa có Model nào được kết nối. Kết nối ở trang Models.",
@@ -593,8 +589,6 @@
     }
   },
   "tools": {
-    "open": "Công cụ",
-    "title": "Công cụ",
     "levelsHelp": "Chỉ đọc: chỉ xem dữ liệu. An toàn: thay đổi nhỏ, chạy tự động. Toàn quyền: chỉ dùng được ở cuộc trò chuyện chọn Toàn quyền, chạy ngay không hỏi lại.",
     "loadFailed": "Không tải được danh sách công cụ.",
     "name": "Tên",
@@ -609,7 +603,6 @@
       "full": "Toàn quyền"
     },
     "plugins": {
-      "title": "Plugin",
       "rescan": "Quét lại",
       "none": "Chưa có plugin nào trong thư mục plugins.",
       "enable": "Bật",
@@ -655,12 +648,10 @@
   "brain": {
     "picker": {
       "title": "Chọn bộ não",
-      "default": "Brain chính",
       "current": "Bộ não đang dùng: {{name}}. Mở danh sách",
       "inUse": "Đang dùng",
       "isDefault": "Mặc định",
       "paused": "Tạm dừng",
-      "count": "{{count}}/{{max}}",
       "create": "Tạo bộ não",
       "name": "Tên bộ não mới",
       "createSubmit": "Tạo và mở",
@@ -680,8 +671,6 @@
     }
   },
   "learning": {
-    "title": "Tự học",
-    "open": "Tự học và cải tiến",
     "category": {
       "user": "Về người dùng",
       "preference": "Sở thích",
@@ -766,7 +755,6 @@
     "collapse": "Thu gọn thanh bên",
     "expand": "Mở rộng thanh bên",
     "closeMenu": "Đóng menu",
-    "theme": "Giao diện",
     "themes": {
       "light": "Sáng",
       "dark": "Tối",
@@ -777,21 +765,13 @@
       "vi": "Tiếng Việt",
       "en": "English"
     },
-    "role": {
-      "owner": "Chủ sở hữu",
-      "other": "Người dùng"
-    },
     "toggleTheme": "Chuyển sang chế độ {{mode}}",
-    "bellUnread": "Thông báo, {{count}} chưa đọc",
     "soon": "Sắp có",
     "lock": "Khoá màn hình",
     "more": "Thêm",
     "moreLabel": "Thêm, mở toàn bộ menu",
     "bottomNav": "Điều hướng nhanh",
-    "account": "mở menu tài khoản",
-    "generalSettings": "Cài đặt chung",
     "systemSettings": "Cài đặt hệ thống",
-    "accountMenu": "Menu tài khoản",
     "versionTitle": "Bản đang chạy: v{{version}}",
     "versionCommit": "Mã commit: {{commit}}",
     "versionBuilt": "Build lúc: {{when}}",
@@ -1032,6 +1012,55 @@
       "hint": "Tắt thì trang Second Brain chỉ hiện danh sách ghi chú, không dựng đồ thị (nhẹ máy hơn).",
       "on": "Bật đồ thị",
       "off": "Tắt đồ thị"
+    },
+    "keys": {
+      "title": "Phím tắt",
+      "lead": "Bấm ? ở bất kỳ đâu (khi không gõ chữ) để mở nhanh danh sách này. Bản này chưa cho đổi phím.",
+      "dialogTitle": "Phím tắt",
+      "close": "Đóng",
+      "openAll": "Xem trong Cài đặt",
+      "mac": "Trên máy Mac, dùng ⌘ thay cho Ctrl.",
+      "groups": {
+        "all": "Mọi màn hình",
+        "chat": "Trò chuyện",
+        "brain": "Second Brain",
+        "editor": "Soạn ghi chú",
+        "tasks": "Nhiệm vụ"
+      },
+      "items": {
+        "help": "Mở danh sách phím tắt",
+        "escape": "Đóng hộp thoại, menu hay gợi ý đang mở",
+        "tab": "Chuyển giữa các nút và ô nhập",
+        "newChat": "Bắt đầu cuộc trò chuyện mới",
+        "send": "Gửi tin nhắn",
+        "newline": "Xuống dòng trong tin nhắn",
+        "menu": "Đi trong menu của một cuộc trò chuyện",
+        "resize": "Đổi độ rộng cột (khi đang chọn thanh kéo)",
+        "search": "Tới ô tìm ghi chú",
+        "pick": "Chọn trong gợi ý tìm kiếm hay liên kết",
+        "save": "Lưu ngay",
+        "bold": "Chữ đậm",
+        "italic": "Chữ nghiêng",
+        "link": "Chèn liên kết tới ghi chú khác",
+        "tag": "Thêm thẻ (trong ô thẻ)",
+        "moveCard": "Chuyển thẻ việc sang cột bên cạnh",
+        "orderCard": "Đưa thẻ việc lên hay xuống",
+        "orderStep": "Đưa bước con lên hay xuống"
+      }
+    },
+    "password": {
+      "error": {
+        "mismatch": "Hai lần nhập mật khẩu mới không khớp.",
+        "wrong_password": "Mật khẩu hiện tại hoặc mã xác thực không đúng.",
+        "length": "Mật khẩu mới cần từ 12 đến 256 ký tự.",
+        "repetitive": "Mật khẩu mới lặp lại quá nhiều ký tự.",
+        "username": "Mật khẩu mới không được chứa tên đăng nhập.",
+        "common": "Mật khẩu mới quá phổ biến, dễ bị đoán. Bạn chọn một câu dài hơn hoặc khó đoán hơn.",
+        "same": "Mật khẩu mới phải khác mật khẩu hiện tại.",
+        "account_locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Thử lại sau {{minutes}} phút.",
+        "rate_limited": "Thử quá nhiều lần. Vui lòng chờ một chút.",
+        "generic": "Chưa đổi được mật khẩu. Vui lòng thử lại."
+      }
     }
   },
   "sub": {
@@ -1056,7 +1085,6 @@
     "teams": "Nhóm trợ lý trò chuyện và cùng làm việc, có Điều phối"
   },
   "account": {
-    "later": "Đổi mật khẩu và quản lý thiết bị sẽ có ở bước sau.",
     "lockTitle": "Tự động khoá",
     "lockLead": "Eve tự khoá khi bạn không dùng trong khoảng thời gian này. Khi đã khoá, máy chủ từ chối mọi yêu cầu của phiên cho tới khi mở lại. Áp dụng cho mọi thiết bị. Tắt công tắc để không bao giờ tự khoá.",
     "lockAfter": "Khoá sau",
@@ -1317,7 +1345,6 @@
     "help": "Một kết nối GitHub dùng chung cho Sao lưu và cho mục Repository GitHub trong cuộc trò chuyện. Eve chỉ đọc; không có gì được ghi lên GitHub từ đây.",
     "badge": { "none": "Chưa kết nối", "ok": "Đã kết nối", "rejected": "Token bị từ chối", "unknown": "Chưa kiểm tra được", "waiting": "Đang chờ cho phép trên GitHub" },
     "state": {
-      "none": "Chưa kết nối.",
       "ok": "Đã kết nối với tài khoản {{login}}.",
       "rejected": "GitHub không chấp nhận token đã lưu. Hãy thay token mới.",
       "unknown": "Đã lưu token nhưng chưa kiểm tra được lúc này (không liên lạc được với GitHub)."
@@ -1366,7 +1393,6 @@
       "search": "Tìm máy chủ MCP",
       "noMatch": "Không có kết nối nào khớp."
     },
-    "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu.",
     "addCustom": "Tự thêm máy chủ",
     "kind": "Loại",
     "kindAll": "Tất cả loại",
@@ -1402,8 +1428,6 @@
     "level": "Mặc định: {{level}}",
     "trusted": "Chỉ đọc",
     "trustedHelp": "Máy chủ tự khai công cụ nào chỉ đọc và Eve tin nhãn đó: công cụ chỉ đọc chạy không cần hỏi, công cụ có thể sửa, xoá chỉ dùng được ở cuộc trò chuyện chọn Toàn quyền.",
-    "secrets": "Giá trị bí mật đã lưu",
-    "isSet": "đã đặt",
     "oauthNeeded": "Chưa đăng nhập OAuth.",
     "refresh": "Kết nối",
     "signIn": "Đăng nhập",
@@ -1722,7 +1746,6 @@
       "newTag": "Thêm thẻ mới",
       "sort": "Sắp xếp danh sách",
       "sorts": { "recent": "Mới sửa trước", "title": "Theo tên", "links": "Nhiều liên kết trước" },
-      "versions": "Lịch sử",
       "cap": "{{name}} ({{count}})",
       "lit": "{{count}} ghi chú khớp. Xem trong danh sách"
     },
@@ -1946,9 +1969,15 @@
     "clearSearch": "Xoá chữ đang tìm",
     "see": "Xem",
     "seeFor": "Xem: {{name}}",
-    "back": "Quay lại",
-    "filter": "Lọc",
-    "add": "Thêm",
-    "search": "Tìm"
+    "add": "Thêm"
+  },
+  "tasks": {
+    "undo": {
+      "action": "Hoàn tác",
+      "failed": "Không hoàn tác được: {{message}}"
+    }
+  },
+  "update": {
+    "dot": "có bản mới"
   }
 }

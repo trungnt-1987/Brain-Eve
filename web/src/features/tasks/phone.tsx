@@ -12,7 +12,7 @@ import type { Card } from './api';
 import { dueText } from './CardFace';
 import { isOverdue } from './dates';
 
-export { PHONE_QUERY, usePhone } from '../../ui/usePhone';
+export { usePhone } from '../../ui/usePhone';
 
 /** One card as a row: the tick, the title, when it is due, and the rest behind "⋯". */
 export function TaskRow({

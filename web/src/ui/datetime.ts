@@ -30,15 +30,36 @@ export function currentOptions(): DateTimeOptions {
   };
 }
 
+/** Making a formatter costs fifty times what using it does, and lists format hundreds of times: one for
+ * each language, zone and shape is kept. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+export function formatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  // No zone means the zone of the device, which a trip can change while Eve is open.
+  if (!options.timeZone) return new Intl.DateTimeFormat(locale, options);
+  const key = `${locale} ${JSON.stringify(options)}`;
+  let found = formatters.get(key);
+  if (!found) formatters.set(key, (found = new Intl.DateTimeFormat(locale, options)));
+  return found;
+}
+
+/** Zones asked for so far: known here or not. */
+const askedZones = new Map<string, boolean>();
+
 /** The zone if this browser knows it; a zone only the server knows falls back to the device. */
 export function usableZone(zone: string | undefined): string | undefined {
   if (!zone) return undefined;
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: zone });
-    return zone;
-  } catch {
-    return undefined;
+  let known = askedZones.get(zone);
+  if (known === undefined) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: zone });
+      known = true;
+    } catch {
+      known = false;
+    }
+    askedZones.set(zone, known);
   }
+  return known ? zone : undefined;
 }
 
 function toDate(when: When): Date {
@@ -47,7 +68,7 @@ function toDate(when: When): Date {
 
 function parts(date: Date, timeZone: string | undefined): { y: string; m: string; d: string } {
   const out = { y: '', m: '', d: '' };
-  const fmt = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const fmt = formatter('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
   for (const part of fmt.formatToParts(date)) {
     if (part.type === 'year') out.y = part.value;
     else if (part.type === 'month') out.m = part.value;
@@ -87,7 +108,7 @@ export function formatDayMonth(when: When, options: DateTimeOptions = currentOpt
 export function formatTime(when: When, options: DateTimeOptions = currentOptions()): string {
   const date = toDate(when);
   if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat(options.locale, {
+  return formatter(options.locale, {
     timeZone: options.timeZone,
     hour: options.hour12 ? 'numeric' : '2-digit',
     minute: '2-digit',
@@ -106,14 +127,14 @@ export function formatDateTime(when: When, options: DateTimeOptions = currentOpt
 export function formatLongDate(when: When, options: DateTimeOptions = currentOptions()): string {
   const date = toDate(when);
   if (Number.isNaN(date.getTime())) return '';
-  const weekday = new Intl.DateTimeFormat(options.locale, { timeZone: options.timeZone, weekday: 'long' }).format(date);
+  const weekday = formatter(options.locale, { timeZone: options.timeZone, weekday: 'long' }).format(date);
   return `${weekday}, ${formatDate(date, options)}`;
 }
 
 /** The hour of day (0-23) in the chosen zone, e.g. for "Chào buổi sáng". */
 export function hourOf(when: When, options: DateTimeOptions = currentOptions()): number {
   const date = toDate(when);
-  const hour = new Intl.DateTimeFormat('en-US', { timeZone: options.timeZone, hour: '2-digit', hourCycle: 'h23' })
+  const hour = formatter('en-US', { timeZone: options.timeZone, hour: '2-digit', hourCycle: 'h23' })
     .formatToParts(date)
     .find((p) => p.type === 'hour')?.value;
   const value = Number(hour);

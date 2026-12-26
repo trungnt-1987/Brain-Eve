@@ -922,4 +922,16 @@ describe('agentToolMode', () => {
     expect(agentToolMode('agent:a', [row('a', 'root')])).toBeUndefined();
     expect(agentToolMode('core', [row('a', 'off')])).toBeUndefined();
   });
+
+  it('names the workflows that use an assistant before deleting it (QA3-04)', async () => {
+    const confirm = answerConfirm(false);
+    fetchApi.queue('GET /api/agents/viet-bai', jsonResponse(200, { ...AGENT, workflows: ['Bản tin tuần', 'Duyệt bài'] }));
+    page('/partners');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Thao tác với Người viết' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Xoá' }));
+    await waitFor(() =>
+      expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining('"Bản tin tuần", "Duyệt bài"') })),
+    );
+  });
 });

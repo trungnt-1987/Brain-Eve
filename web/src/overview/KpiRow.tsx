@@ -45,7 +45,7 @@ export function KpiRow({
 
   // Việc cần xử lý: the same list as the card below, so the number always matches it.
   const items = todoItems(data, now);
-  const todoReady = ready('channels', 'unread', 'proposals', 'board', 'jobs');
+  const todoReady = ready('channels', 'proposals', 'board', 'jobs');
   const first = items[0];
   const todo: Kpi = {
     id: 'todo',
@@ -53,7 +53,7 @@ export function KpiRow({
     label: t('overview.card.todo'),
     value: todoReady ? items.length : dash,
     sub: !todoReady
-      ? t(down('channels', 'unread', 'proposals', 'board', 'jobs') ? 'overview.kpi.failed' : 'common.loading')
+      ? t(down('channels', 'proposals', 'board', 'jobs') ? 'overview.kpi.failed' : 'common.loading')
       : !first
         ? t('overview.kpi.todoNone')
         : first.kind === 'channel'

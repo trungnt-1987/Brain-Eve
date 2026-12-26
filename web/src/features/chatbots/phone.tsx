@@ -11,7 +11,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { BarButton } from "../../shell/phone/PhoneBar";
 import { formatDate, formatDateTime, formatDayMonth, sameDay } from "../../ui/datetime";
 import { PhoneChips } from "../../ui/phoneKit";
-import { copyText } from "../../chat/copy";
+import { copyOrSay } from "../../ui/copy";
 import { ActionSheet, Sheet, type SheetEntry, type SheetItem, SheetRows } from "../../ui/Sheet";
 import { ChannelLogo } from "../channels/ChannelLogo";
 import type { Account, Conversation, ConversationDetail, InboxFilter, InboxMessage, Mode, Tag, Who } from "./api";
@@ -19,26 +19,17 @@ import { Avatar } from "./Avatar";
 import { shortPreview } from "./preview";
 import { TagIcon } from "./TagMenus";
 
-/** Which chat is open. On a phone it is a screen of its own, so it goes into the address: the Back
- * of the phone returns to the list, at the place where the list was. */
+/** Which chat is open: it is in the address, so a reload, a link and a phone turned on its side show
+ * the same chat. On a phone it is a screen of its own: the Back of the phone returns to the list, at
+ * the place where the list was. Beside the list, on a wide screen, it leaves no steps behind. */
 export function useChatInAddress(phone: boolean): [number | null, (id: number | null) => void] {
-  // Turned on its side, the phone shows the same chat beside the list, then back again.
-  const [beside, setBeside] = useState<number | null>(null);
-  const wasPhone = useRef(phone);
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const pushed = useRef(false);
   const listAt = useRef(0);
   const asked = Number(params.get("chat"));
-  const open = phone ? (Number.isInteger(asked) && asked > 0 ? asked : null) : beside;
+  const open = Number.isInteger(asked) && asked > 0 ? asked : null;
 
-  useLayoutEffect(() => {
-    const turned = phone && !wasPhone.current;
-    wasPhone.current = phone;
-    if (!phone) return;
-    if (turned && open !== beside) setParams(beside === null ? {} : { chat: String(beside) }, { replace: true });
-    else setBeside(open);
-  }, [phone, open, beside, setParams]);
   useLayoutEffect(() => {
     if (!phone) return;
     window.scrollTo(0, open === null ? listAt.current : 0);
@@ -47,10 +38,8 @@ export function useChatInAddress(phone: boolean): [number | null, (id: number | 
   const setOpen = useCallback(
     (id: number | null) => {
       if (!phone) {
-        setBeside(id);
-        return;
-      }
-      if (id !== null) {
+        setParams(id === null ? {} : { chat: String(id) }, { replace: true });
+      } else if (id !== null) {
         listAt.current = window.scrollY;
         pushed.current = true;
         setParams({ chat: String(id) });
@@ -334,7 +323,7 @@ export function MessageSheet({
     items.push({
       icon: Copy,
       label: t("chatbots.phone.copy"),
-      onSelect: () => void copyText(message.text),
+      onSelect: () => void copyOrSay(message.text),
     });
   items.push({
     icon: message.pinned ? PinOff : Pin,

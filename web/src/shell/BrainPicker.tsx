@@ -102,16 +102,6 @@ async function countBrain(id: string): Promise<Counts> {
   return value;
 }
 
-/** Forget the counts (tests). */
-export function forgetBrainCounts(): void {
-  counts.clear();
-  try {
-    window.sessionStorage.removeItem(COUNTS_KEY);
-  } catch {
-    // nothing saved
-  }
-}
-
 /** A steady colour per Brain, from its id. */
 const TILE_COLOURS = ['#e8590c', '#2567cb', '#0f8a6a', '#7048e8', '#c2255c', '#1c7ed6', '#8f5600', '#0b7285'];
 function tileColour(id: string): string {

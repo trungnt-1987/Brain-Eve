@@ -40,6 +40,7 @@ import {
   type ChatAttachment,
   type ChatMessage,
   type ChatReceipt,
+  CHATS_PAGE,
   chatUsage,
   compactConversation,
   type ContextNote,
@@ -98,7 +99,9 @@ import type { PursueMessageProps } from '../features/resonance/PursueMessage';
 import { createCard } from '../features/tasks/api';
 import { EveSymbol } from '../shell/Logo';
 import { Said } from '../ui/Sheet';
+import { onSeenAgain } from '../ui/seen';
 import { usePhone } from '../ui/usePhone';
+import { useTurn } from '../ui/useTurn';
 import { openBrain, withoutBrain } from '../brains/api';
 import { useBrainsOptional } from '../brains/BrainsContext';
 import { setShownChat } from '../pwa/presence';
@@ -241,6 +244,9 @@ type ConfirmEvent = Extract<ServerEvent, { type: 'tool_confirm' }>;
 type Panel = 'list' | 'side' | null;
 
 
+/** How long the search box waits after the last key. */
+const SEARCH_PAUSE_MS = 350;
+
 const SCOPE_KEY = 'eve.chat.scope';
 /** The project filter of one assistant's history (#15), per assistant. */
 const PERSONA_SCOPE_KEY = 'eve.partners.projectFilter.';
@@ -279,6 +285,16 @@ function namedPaste(file: File, index: number): File {
   const ext = PASTE_TYPES[file.type];
   if (!ext) return file;
   return new File([file], `anh-dan-${Date.now()}-${index + 1}.${ext}`, { type: file.type });
+}
+
+/** The newest ``want`` chats, a page at a time; one that moved between two reads is listed once. */
+async function readChats(
+  want: number,
+  read: (offset: number) => Promise<Conversation[]>,
+): Promise<{ rows: Conversation[]; more: boolean }> {
+  const pages = await Promise.all(Array.from({ length: want / CHATS_PAGE }, (_, i) => read(i * CHATS_PAGE)));
+  const byId = new Map(pages.flat().map((c) => [c.id, c]));
+  return { rows: [...byId.values()], more: (pages.at(-1)?.length ?? 0) >= CHATS_PAGE };
 }
 
 function newPending(): Pending {
@@ -321,6 +337,14 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   /** Archived chats of the chosen scope, listed in their own view. */
   const [archivedChats, setArchivedChats] = useState<Conversation[]>([]);
   const [archivedView, setArchivedView] = useState(false);
+  /** Older chats than the ones listed are on the server (QA2-04). */
+  const [moreChats, setMoreChats] = useState(false);
+  const [moreArchived, setMoreArchived] = useState(false);
+  /** How many of the newest chats each list holds; a refresh reads as many again. */
+  const chatsWant = useRef(CHATS_PAGE);
+  const archivedWant = useRef(CHATS_PAGE);
+  const chatsTurn = useTurn();
+  const archivedTurn = useTurn();
   /** The open chat the owner marked unread keeps its dot until it is opened again. */
   const [heldUnread, setHeldUnread] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -375,6 +399,9 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<SearchHit[] | null>(null);
+  /** The words last searched for. */
+  const searched = useRef('');
+  const searchTurn = useTurn();
   // Picked for the open chat only: opening another chat starts from its own default again, so
   // "Toàn quyền" (never asks) does not follow the owner around.
   const [pickedMode, setPickedMode] = useState<ToolMode | null>(null);
@@ -389,6 +416,8 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   const heldRef = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement | null>(null);
   const focusRef = useRef<number | null>(null);
+  /** Whose messages were asked for last: an older answer does not replace them (DEV4-05). */
+  const messagesTurn = useTurn();
   const composer = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(
@@ -510,13 +539,17 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   }, [heldUnread]);
 
   const refreshChats = useCallback(async () => {
+    const mine = chatsTurn();
     try {
       const who = personaRef.current;
       const filter = personaFilterRef.current;
-      const rows = await listConversations(scopeRef.current, false, who, filter);
-      // Another Trợ lý or another filter was picked meanwhile: a newer load is on its way.
-      if (who !== personaRef.current || filter !== personaFilterRef.current) return;
+      const { rows, more } = await readChats(chatsWant.current, (offset) =>
+        listConversations(scopeRef.current, false, who, filter, offset),
+      );
+      // Another Trợ lý, filter or project was picked meanwhile: a newer load is on its way.
+      if (!mine() || who !== personaRef.current || filter !== personaFilterRef.current) return;
       setChats(rows);
+      setMoreChats(more);
       setNow(new Date());
     } catch {
       // keep the old list; the next action will show an error if the server is down
@@ -529,19 +562,42 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
         () => who === personaRef.current && setPersonaCounts(null),
       );
     }
-  }, []);
+  }, [chatsTurn]);
 
   const refreshArchived = useCallback(async () => {
+    const mine = archivedTurn();
     try {
       const who = personaRef.current;
       const filter = personaFilterRef.current;
-      const rows = await listConversations(scopeRef.current, true, who, filter);
-      if (who !== personaRef.current || filter !== personaFilterRef.current) return;
+      const { rows, more } = await readChats(archivedWant.current, (offset) =>
+        listConversations(scopeRef.current, true, who, filter, offset),
+      );
+      if (!mine() || who !== personaRef.current || filter !== personaFilterRef.current) return;
       setArchivedChats(rows);
+      setMoreArchived(more);
     } catch {
       // keep the old list
     }
-  }, []);
+  }, [archivedTurn]);
+
+  /** Another scope, filter or Trợ lý: its list starts from the newest again. */
+  const refreshLists = useCallback(() => {
+    chatsWant.current = CHATS_PAGE;
+    archivedWant.current = CHATS_PAGE;
+    void refreshChats();
+    void refreshArchived();
+  }, [refreshArchived, refreshChats]);
+
+  /** "Xem cuộc trò chuyện cũ hơn" under the list. */
+  function loadOlder() {
+    if (archivedView) {
+      archivedWant.current += CHATS_PAGE;
+      void refreshArchived();
+    } else {
+      chatsWant.current += CHATS_PAGE;
+      void refreshChats();
+    }
+  }
 
   /** The cards again: whether a local card is down or back (B2) shows on the next look. */
   const refreshProviders = useCallback(async () => {
@@ -587,6 +643,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   }, [activeId]);
 
   const openChat = useCallback(async (chat: Conversation | null) => {
+    const mine = messagesTurn();
     if (chat) setAttached(null);
     setPickedMode(null);
     setActiveId(chat?.id ?? null);
@@ -619,14 +676,28 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     setModel(chat.model ?? '');
     // A chat that left its local card: whether that card is back shows at once (B2).
     if (chat.left_local) void refreshProviders();
-    setMessages(await listMessages(chat.id));
-  }, [refreshProviders]);
+    try {
+      const rows = await listMessages(chat.id);
+      if (mine()) setMessages(rows);
+    } catch {
+      if (!mine()) return;
+      setMessages([]); // not the words of the chat that was open before
+      setError(t('chat.actionFailed'));
+    }
+  }, [messagesTurn, refreshProviders, t]);
 
   const reload = useCallback((conversationId: string) => {
-    void listMessages(conversationId).then((rows) => {
-      if (activeRef.current === conversationId) setMessages(rows);
-    });
-  }, []);
+    // An answer in a chat that is not on screen does not hold back the one being opened.
+    const mine = activeRef.current === conversationId ? messagesTurn() : () => true;
+    listMessages(conversationId).then(
+      (rows) => {
+        if (!mine() || activeRef.current !== conversationId) return;
+        // Nothing new: the same rows, so the page neither draws nor scrolls.
+        setMessages((old) => (JSON.stringify(old) === JSON.stringify(rows) ? old : rows));
+      },
+      () => undefined, // the messages on screen stay
+    );
+  }, [messagesTurn]);
 
   const handleEvent = useCallback(
     (event: ServerEvent) => {
@@ -814,6 +885,17 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     [refreshChats, refreshProjects, refreshProviders, reload, seen, t],
   );
 
+  // The same chat may go on in another tab or on the phone: read again when this page is looked
+  // at again, unless an answer is being written here (QA2-07).
+  const answering = pending !== null;
+  useEffect(() => {
+    if (answering) return undefined;
+    return onSeenAgain(() => {
+      if (activeRef.current) reload(activeRef.current);
+      void refreshChats();
+    });
+  }, [answering, refreshChats, reload]);
+
   // Read the new answer aloud when Cài đặt > Giọng nói says so (5E), once it is stored.
   useEffect(() => {
     const id = autoReadId.current;
@@ -860,9 +942,8 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     personaFilterRef.current = null;
     setPersonaScope(savedPersonaScope(persona));
     void openChat(null);
-    void refreshChats();
-    void refreshArchived();
-  }, [persona, openChat, refreshChats, refreshArchived]);
+    refreshLists();
+  }, [persona, openChat, refreshLists]);
 
   // Projects for the menu; a remembered project that is gone (trash, archive) falls back to all.
   useEffect(() => {
@@ -875,15 +956,14 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
         if (current !== 'all' && current !== 'none' && !rows.some((p) => p.id === current)) {
           scopeRef.current = 'all';
           setScope('all');
-          void refreshChats();
-          void refreshArchived();
+          refreshLists();
         }
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [refreshArchived, refreshChats]);
+  }, [refreshLists]);
 
   useEffect(() => {
     // A link to one message (?m=<id>) scrolls to it once it is on screen, not to the end.
@@ -902,9 +982,9 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
 
   // A link to one chat, from a card on Nhiệm vụ (round 10, C4): /chat?c=<id>, and to one of its
   // messages, from "Học từ" on Tự học (round 11, H2): /chat?c=<id>&m=<message id>.
-  const search = new URLSearchParams(location.search);
-  const linked = search.get('c');
-  const linkedMessage = search.get('m');
+  const address = new URLSearchParams(location.search);
+  const linked = address.get('c');
+  const linkedMessage = address.get('m');
   useEffect(() => {
     if (!linked || !/^[0-9a-f]{16,32}$/.test(linked)) return undefined;
     focusRef.current = linkedMessage && /^\d{1,12}$/.test(linkedMessage) ? Number(linkedMessage) : null;
@@ -958,9 +1038,8 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     filterKeyRef.current = key;
     if (personaFilterRef.current === serverFilter && personaRef.current === persona) return;
     personaFilterRef.current = serverFilter;
-    void refreshChats();
-    void refreshArchived();
-  }, [persona, serverFilter, refreshChats, refreshArchived]);
+    refreshLists();
+  }, [persona, serverFilter, refreshLists]);
 
   // The tool level the next question runs at: the pick, else the project's setting.
   const openProjectId = persona ? undefined : activeId ? currentChat()?.project_id : scopeProject?.id;
@@ -1260,8 +1339,10 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   /** Upload picked files at once, so the question can go as soon as they are read. */
   function attachFiles(picked: File[]) {
     // Pictures and other files are counted apart, as on the server (5D).
-    let roomFiles = MAX_FILES - files.filter((f) => !f.image).length;
-    let roomImages = MAX_IMAGES - files.filter((f) => f.image).length;
+    // One that was refused is not sent, so it takes no room (QA2-05).
+    const kept = files.filter((f) => !f.error);
+    let roomFiles = MAX_FILES - kept.filter((f) => !f.image).length;
+    let roomImages = MAX_IMAGES - kept.filter((f) => f.image).length;
     const taken: File[] = [];
     let refused: string | null = null;
     for (const file of picked) {
@@ -1610,14 +1691,37 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     composer.current?.focus();
   }
 
-  async function runSearch(event: FormEvent) {
+  const search = useCallback(
+    async (words: string) => {
+      searched.current = words;
+      const mine = searchTurn();
+      if (!words) {
+        setHits(null);
+        return;
+      }
+      try {
+        const found = await searchMessages(words);
+        if (mine()) setHits(found);
+      } catch {
+        if (!mine()) return;
+        searched.current = '';
+        setError(t('chat.actionFailed'));
+      }
+    },
+    [searchTurn, t],
+  );
+
+  /** Enter searches at once; typing searches after a short pause (QA2-03). */
+  function runSearch(event: FormEvent) {
     event.preventDefault();
-    if (!query.trim()) {
-      setHits(null);
-      return;
-    }
-    setHits(await searchMessages(query.trim()));
+    void search(query.trim());
   }
+  useEffect(() => {
+    const words = query.trim();
+    if (words === searched.current) return undefined;
+    const timer = window.setTimeout(() => void search(words), words ? SEARCH_PAUSE_MS : 0);
+    return () => window.clearTimeout(timer);
+  }, [query, search]);
 
   /** Project chats open here too, since the project menu lists them (feedback 26/11). */
   async function openHit(hit: SearchHit) {
@@ -1636,8 +1740,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     } catch {
       // the choice then lasts until the page closes
     }
-    void refreshChats();
-    void refreshArchived();
+    refreshLists();
     if (!activeId) {
       // a new chat takes the new project's card, unless one is picked again (D1)
       setProvider(null);
@@ -1871,6 +1974,17 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
   }, [sideRequest]);
 
+  // What the buttons under a message do, always as this page is now, in functions that stay the same:
+  // a key typed in the box does not draw every message again.
+  const deeds = useRef({ sendText, saveAsNote, createTask, undo });
+  useEffect(() => {
+    deeds.current = { sendText, saveAsNote, createTask, undo };
+  });
+  const editSent = useCallback((message: ChatMessage, text: string) => void deeds.current.sendText(text, message.id), []);
+  const keepAsNote = useCallback((message: ChatMessage) => deeds.current.saveAsNote(message), []);
+  const makeTask = useCallback((message: ChatMessage) => deeds.current.createTask(message), []);
+  const takeBack = useCallback((message: ChatMessage, index: number) => deeds.current.undo(message, index), []);
+
   const chat = currentChat();
   const pick = chosen();
   // Connected again: the "not connected yet" line has nothing left to say (QA2-013).
@@ -1982,7 +2096,8 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
       showProject={scope === 'all'}
       emptyText={scope === 'all' ? undefined : t('chat.noChatsHere')}
       archivedView={archivedView}
-      archivedCount={archivedChats.length}
+      archivedCount={moreArchived ? `${archivedChats.length}+` : archivedChats.length}
+      onOlder={(archivedView ? moreArchived : moreChats) ? loadOlder : undefined}
       onArchivedView={openArchived}
     />
   );
@@ -2200,10 +2315,10 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
                 conversationId={activeId}
                 locale={locale}
                 busy={busy}
-                onEdit={m.role === 'user' ? (msg, text) => sendText(text, msg.id) : undefined}
-                onSaveNote={m.role === 'assistant' ? saveAsNote : undefined}
-                onCreateTask={createTask}
-                onUndo={m.role === 'assistant' ? undo : undefined}
+                onEdit={m.role === 'user' ? editSent : undefined}
+                onSaveNote={m.role === 'assistant' ? keepAsNote : undefined}
+                onCreateTask={makeTask}
+                onUndo={m.role === 'assistant' ? takeBack : undefined}
                 labels={labels}
                 resonance={resonanceFor(m)}
                 pursue={pursueFor(m)}

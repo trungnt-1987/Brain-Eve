@@ -20,6 +20,7 @@ import { keepLabel, MinutesBody, MinutesFoot, useMinutes } from './Minutes';
 import { Player, type PlayerHandle } from './Player';
 import { NoReview, type Quote, ReviewBody, ReviewFoot } from './Review';
 import { useReview } from './useReview';
+import { useCopy } from '../../ui/copy';
 
 /** ``content`` is what Eve found in the words; the facts have a tab of their own on a phone. */
 type Tab = 'content' | 'words' | 'minutes' | 'info';
@@ -314,7 +315,7 @@ const LineRow = memo(function LineRow({ line, name, marks, hot, before, meetingI
     forgetDraft(key);
     setEditing(false);
   };
-  const [copied, copy] = useCopy(line.text);
+  const [copied, copy] = useCopy();
   const time = shortClock(line.start_ms);
   const editLabel = t('meetings.words.edit', { time });
   const form = editing && <LineForm line={line} meetingId={meetingId} onPlay={onPlay} onClose={close} onSaved={onSaved} />;
@@ -356,7 +357,7 @@ const LineRow = memo(function LineRow({ line, name, marks, hot, before, meetingI
             <button type="button" className="ibtn" aria-label={editLabel} title={editLabel} onClick={() => setEditing(true)}>
               <Pencil aria-hidden="true" />
             </button>
-            <button type="button" className="ibtn" aria-label={t('meetings.words.copy')} title={t(copied ? 'meetings.words.copied' : 'meetings.words.copy')} onClick={copy}>
+            <button type="button" className="ibtn" aria-label={t('meetings.words.copy')} title={t(copied ? 'meetings.words.copied' : 'meetings.words.copy')} onClick={() => copy(line.text)}>
               <Copy aria-hidden="true" />
             </button>
             {copied && (
@@ -376,23 +377,6 @@ const LineRow = memo(function LineRow({ line, name, marks, hot, before, meetingI
   );
 });
 
-function useCopy(text: string): [boolean, () => void] {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 2000);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-  const copy = () => {
-    // Refused by the browser (no https): the text can still be selected.
-    void Promise.resolve()
-      .then(() => navigator.clipboard.writeText(text))
-      .then(() => setCopied(true))
-      .catch(() => undefined);
-  };
-  return [copied, copy];
-}
-
 function LineForm({ line, meetingId, onPlay, onClose, onSaved }: Pick<LineProps, 'line' | 'meetingId' | 'onPlay' | 'onSaved'> & { onClose: () => void }) {
   const { t } = useTranslation();
   const phone = usePhone();
@@ -400,7 +384,7 @@ function LineForm({ line, meetingId, onPlay, onClose, onSaved }: Pick<LineProps,
   const [text, setText] = useDraft(`${key}.text`, line.text);
   const [error, setError] = useKeptNote<string | null>(`${key}.error`, null);
   const [busy, setBusy] = useState(false);
-  const [copied, copy] = useCopy(text);
+  const [copied, copy] = useCopy();
 
   async function save(event?: FormEvent) {
     event?.preventDefault();
@@ -454,7 +438,7 @@ function LineForm({ line, meetingId, onPlay, onClose, onSaved }: Pick<LineProps,
       )}
       <div className="mt-form-end">
         {phone && (
-          <button type="button" className="secondary" onClick={copy}>
+          <button type="button" className="secondary" onClick={() => copy(text)}>
             <Copy aria-hidden="true" />
             {t(copied ? 'meetings.words.copied' : 'meetings.words.copy')}
           </button>

@@ -33,7 +33,7 @@
    line. One rule here replaces the per-screen ones; a screen that needs another size says so with
    a more specific rule (".x svg"). */
 button:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); }
-button > svg, a.btn-sm > svg, a.btn-lg > svg, :is(a, label).secondary > svg { width: 16px; height: 16px; flex: none; }
+button > svg, a.btn-sm > svg, :is(a, label).secondary > svg { width: 16px; height: 16px; flex: none; }
 /* The outlined button on a link or a label (a button is styled in styles.css). */
 :is(a, label).secondary {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
@@ -152,3 +152,6 @@ button.btn-link:hover:not(:disabled) { text-decoration: underline; }
 
 /* Small helper text. */
 .small { font-size: var(--fs-sm); }
+
+/* "Không chép được…" when the browser refused to copy (ui/copy.ts); above sheets and dialogs. */
+.copy-failed { position: fixed; left: 50%; bottom: calc(16px + var(--bottom-bar, 0px)); transform: translateX(-50%); z-index: 100; width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: var(--sp-2h) var(--sp-3h); border-radius: var(--r-md); background: var(--err-soft); color: var(--err); box-shadow: var(--shadow-pop); font-size: var(--fs-md); }

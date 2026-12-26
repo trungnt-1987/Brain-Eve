@@ -21,6 +21,7 @@ import { formatDayMonth, formatTime } from '../../ui/datetime';
 import { Sheet } from '../../ui/Sheet';
 import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
+import { useTurn } from '../../ui/useTurn';
 import { deleteInbox, type InboxItem, patchInbox, readAll } from '../tasks/api';
 import { UndoToasts, useUndo } from '../tasks/UndoToasts';
 import { type BrainUnread, brainsUnread, inboxCounts, listNotices, openTarget } from './api';
@@ -99,13 +100,16 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
     return () => window.clearInterval(timer);
   }, [several, countOthers]);
 
+  const listTurn = useTurn();
   const load = useCallback(() => {
+    const mine = listTurn();
     listNotices({ view: showRead ? 'all' : 'unread', limit: BELL_ITEMS })
       .then((list) => {
+        if (!mine()) return; // "Đã đọc" was switched meanwhile
         setItems(list);
         setFailed(false);
       })
-      .catch(() => setFailed(true));
+      .catch(() => mine() && setFailed(true));
     inboxCounts('all')
       .then((counts) => {
         setReadCount(Math.max(0, counts.views.all - counts.views.unread));
@@ -117,7 +121,7 @@ export function BellMenu({ unread, liveVersion, onChanged, current, hideCount = 
         .then(setFiltered)
         .catch(() => setFiltered([]));
     }
-  }, [showRead, showFiltered]);
+  }, [listTurn, showRead, showFiltered]);
 
   useEffect(() => {
     if (open) load();

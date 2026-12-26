@@ -63,7 +63,6 @@ describe('KpiRow', () => {
   it('has nothing waiting when every list is empty', () => {
     const { card } = show({ channels: [], unread: 0, proposals: [], board: undefined, jobs: [] }, [
       'channels',
-      'unread',
       'proposals',
       'jobs',
     ]);

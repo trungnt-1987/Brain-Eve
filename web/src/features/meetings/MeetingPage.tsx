@@ -26,6 +26,7 @@ import { ApiError } from '../../api';
 import { confirm } from '../../ui/confirm';
 import type { SheetEntry } from '../../ui/Sheet';
 import { useKept } from '../../ui/useKept';
+import { usePoll } from '../../ui/usePoll';
 import {
   audioUrl,
   getMeeting,
@@ -133,11 +134,7 @@ function OneMeeting({ id }: { id: string }) {
   useEffect(() => {
     void load();
   }, [load, busyHere]);
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = window.setInterval(() => void load(), every);
-    return () => window.clearInterval(timer);
-  }, [waiting, every, load]);
+  usePoll(load, waiting ? every : null, { now: false });
 
   useEffect(() => {
     if (!spoken) return;

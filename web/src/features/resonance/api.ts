@@ -304,9 +304,5 @@ export const pursueMessage = (conversationId: string, messageId: number) =>
     message_id: messageId,
   });
 
-/** "Gán cho trợ lý": a goal whose assistant was deleted goes to another one, once. */
-export const assignGoal = (id: number, agent: string, expectedRevision: number) =>
-  request<Goal>('POST', `/api/goals/${id}/assign`, { agent, expected_revision: expectedRevision });
-
 /** Goal lists listen to this to reload after a goal is set outside them. */
 export const GOALS_CHANGED = 'eve:goals-changed';

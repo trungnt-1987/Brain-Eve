@@ -31,7 +31,6 @@ const vi = {
       mode: { ai: "A.I.", draft: "Duyệt", human: "Tôi" },
       waiting: "Khách chờ cho phép: {{count}}",
       stuck: "Câu bot bí: {{count}}",
-      judge: "Bộ phán xử",
       switchBot: "Bật bot {{name}}",
       oneBot: "Mỗi tài khoản chỉ phục vụ một bot.",
       split: "A.I. {{ai}} · Bạn {{owner}}",
@@ -69,7 +68,6 @@ const vi = {
         hidden: "Đã ẩn / đã chặn",
       },
       allAccounts: "Mọi tài khoản",
-      allTags: "Mọi thẻ",
       empty: "Chưa có cuộc chat nào.",
       pick: "Chọn một cuộc chat để xem.",
       resize: "Kéo để đổi độ rộng danh sách (nhấp đúp để về mặc định)",
@@ -91,7 +89,6 @@ const vi = {
       bot: "Bot",
       today: "Hôm nay",
       yesterday: "Hôm qua",
-      silent: "Bot im: {{reason}}",
       failed: "Không gửi được: {{error}}",
       askAi: "Nhờ A.I. trả lời tin này",
       composer: "Nhập tin gửi khách",
@@ -251,7 +248,6 @@ const vi = {
         saved: "Đã lưu.",
       },
       agent: {
-        title: "Bàn với Trợ lý",
         intro:
           "Hỏi riêng Trợ lý của bot về khách này. Không gì ở đây được gửi cho khách.",
         ask: "Hỏi Trợ lý",
@@ -402,9 +398,6 @@ const vi = {
       useGuideHint:
         "Chỉ bật cho chatbot hỗ trợ khách hàng của chính sản phẩm Eve. Tài liệu có nội dung cài đặt và quản trị nên không bật cho bot khác.",
       skipLabels: "Nhãn Zalo bot không tham gia",
-      skipPick: "Chọn nhãn",
-      skipCount: "{{count}} nhãn",
-      skipClear: "Bỏ chọn tất cả nhãn",
       skipHint: "Bot không trả lời các cuộc chat có nhãn đã chọn.",
       skipLabelsNone:
         "Chưa có nhãn nào. Nhãn lấy từ Zalo của các tài khoản đã thêm và từ thẻ phân loại (Hội thoại, Phân loại, Quản lý thẻ phân loại, Đồng bộ với Zalo).",
@@ -598,7 +591,6 @@ const en = {
       mode: { ai: "A.I.", draft: "Review", human: "Me" },
       waiting: "Waiting for permission: {{count}}",
       stuck: "Unanswered questions: {{count}}",
-      judge: "The judge",
       switchBot: "Turn on the bot {{name}}",
       oneBot: "One account serves one bot.",
       split: "A.I. {{ai}} · You {{owner}}",
@@ -636,7 +628,6 @@ const en = {
         hidden: "Hidden / blocked",
       },
       allAccounts: "Every account",
-      allTags: "Every tag",
       empty: "No conversation yet.",
       pick: "Pick a conversation.",
       resize: "Drag to resize the list (double-click to reset)",
@@ -658,7 +649,6 @@ const en = {
       bot: "Bot",
       today: "Today",
       yesterday: "Yesterday",
-      silent: "Bot quiet: {{reason}}",
       failed: "Not sent: {{error}}",
       askAi: "Ask the A.I. to answer this",
       composer: "Write to the customer",
@@ -819,7 +809,6 @@ const en = {
         saved: "Saved.",
       },
       agent: {
-        title: "Talk it over with the assistant",
         intro:
           "Ask the bot's assistant about this customer. Nothing here is sent to the customer.",
         ask: "Ask",
@@ -970,9 +959,6 @@ const en = {
       useGuideHint:
         "Turn on only for the chatbot that supports customers of the Eve product itself. The guide covers setup and administration, so leave it off for any other bot.",
       skipLabels: "Zalo labels the bot stays out of",
-      skipPick: "Choose labels",
-      skipCount: "{{count}} labels",
-      skipClear: "Clear all labels",
       skipHint: "The bot does not answer chats that have a chosen label.",
       skipLabelsNone:
         "No labels yet. They come from the Zalo accounts added here and from the tags (Conversations, Labels, Manage labels, Sync with Zalo).",

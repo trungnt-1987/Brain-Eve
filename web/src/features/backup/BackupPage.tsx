@@ -23,6 +23,7 @@ import { PhoneFold, PhoneItem, PhoneWarn } from '../../ui/phoneKit';
 import { Said, Sheet } from '../../ui/Sheet';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
+import { usePoll } from '../../ui/usePoll';
 import { type Archive, type BackupStatus, getBackup, type JobKind, offerDownload, startJob } from './api';
 import { CloudBackup, RestoreBanner, RestorePrompt, useCloudStatus, useRestarting } from './CloudBackup';
 import { GitHubSync } from './GitHubSync';
@@ -83,11 +84,7 @@ export function BackupPage() {
 
   // While a job runs, ask again every few seconds (background: it is not the owner acting).
   const running = data?.running ?? null;
-  useEffect(() => {
-    if (!running) return undefined;
-    const timer = window.setInterval(() => void load(true), POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [running, load]);
+  usePoll(load, running ? POLL_MS : null, { now: false });
 
   // Announce a job's end once, when it is newer than what this page already showed.
   useEffect(() => {

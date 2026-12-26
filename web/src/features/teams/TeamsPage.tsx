@@ -51,7 +51,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { ApiError } from '../../api';
-import { copyText } from '../../chat/copy';
+import { copyOrSay } from '../../ui/copy';
 
 import { filterSlash, SlashMenu, slashToken, useSlashItems } from '../../chat/SlashMenu';
 import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
@@ -64,6 +64,8 @@ import { useDismiss } from '../../ui/useDismiss';
 import { useLongPress } from '../../ui/useLongPress';
 import { useForget, useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
+import { usePoll } from '../../ui/usePoll';
+import { useTurn } from '../../ui/useTurn';
 import { useDialogKeys } from '../learning/dialog';
 import { type FileEntry, rawUrl, searchFiles, uploadFile } from '../files/api';
 import { type AgentSummary, listAgents } from '../partners/api';
@@ -174,24 +176,13 @@ type Autonomy = (typeof AUTONOMY)[number];
 /** Stops "Thử lại" does not undo: a decision is waited for (approvals, acceptance) or a limit. */
 const NO_RETRY = ['approval', 'limit', 'acceptance_checking', 'acceptance_review'];
 const MESSAGE_POLL = 3000;
+/** Nobody writes and nothing new came for QUIET_AFTER: the chat of a team asks less often. */
+const QUIET_POLL = 12000;
+const QUIET_AFTER = 60000;
 const LIST_POLL = 15000;
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-/** Call ``work`` now and every ``ms`` while mounted; state is set in its callbacks only. */
-function usePoll(work: () => Promise<unknown>, ms: number): void {
-  useEffect(() => {
-    let timer = 0;
-    const tick = () => {
-      void work().finally(() => {
-        timer = window.setTimeout(tick, ms);
-      });
-    };
-    timer = window.setTimeout(tick, 0);
-    return () => window.clearTimeout(timer);
-  }, [work, ms]);
 }
 
 export function TeamsPage() {
@@ -205,14 +196,18 @@ export function TeamsPage() {
   const [failed, setFailed] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
+  const listTurn = useTurn();
   const load = useCallback(async () => {
+    const mine = listTurn();
     try {
-      setList(await listTeams(archived));
+      const next = await listTeams(archived);
+      if (!mine()) return; // the other list was picked meanwhile
+      setList(next);
       setFailed(null);
     } catch (err) {
-      setFailed(t('teams.loadFailed', { message: message(err) }));
+      if (mine()) setFailed(t('teams.loadFailed', { message: message(err) }));
     }
-  }, [archived, t]);
+  }, [archived, listTurn, t]);
 
   usePoll(load, LIST_POLL);
 
@@ -601,6 +596,9 @@ function ChatPane({
   const draftKey = useRef(clickKey());
   const bottom = useRef<HTMLDivElement>(null);
   const last = useRef(0);
+  /** When something last happened here, and whether that is long ago. */
+  const stirred = useRef(0);
+  const [quiet, setQuiet] = useState(false);
   const archived = team.status === 'archived';
 
   /** The owner's emoji of one message, from the answer of the server (no wait for the poll). */
@@ -627,6 +625,8 @@ function ChatPane({
         });
       }
       setPending(page.pending);
+      if (newest || page.pending.length > 0 || stirred.current === 0) stirred.current = Date.now();
+      setQuiet(Date.now() - stirred.current >= QUIET_AFTER);
       const placed = await listReactions(team.id, lastReaction.current);
       if (placed.length) lastReaction.current = Math.max(lastReaction.current, ...placed.map((r) => r.id));
       // The owner's own emoji come back whole each time, so one that was changed or taken away
@@ -637,7 +637,7 @@ function ChatPane({
     }
   }, [team.id, setError]);
 
-  usePoll(poll, MESSAGE_POLL);
+  usePoll(poll, quiet ? QUIET_POLL : MESSAGE_POLL);
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: 'end' });
@@ -1056,7 +1056,7 @@ function MessageSheet({
       <SheetRows
         onClose={onClose}
         items={[
-          { icon: Copy, label: t('teams.phone.copy'), onSelect: () => void copyText(msg.text) },
+          { icon: Copy, label: t('teams.phone.copy'), onSelect: () => void copyOrSay(msg.text) },
           {
             icon: Pin,
             label: msg.meta.pinnedHere ? t('teams.pinned') : t('teams.pin'),
@@ -1456,17 +1456,8 @@ function JobRow({
   const names = useMemo(() => Object.fromEntries(team.members.map((m) => [m.slug, m.name])), [team.members]);
   const opener = job.opened_by === 'owner' ? t('teams.owner') : names[job.opened_by.replace(/^(agent|chat):/, '')] ?? job.opened_by;
 
-  useEffect(() => {
-    if (!open) return;
-    let alive = true;
-    const fetch = () => void getJob(team.id, job.id).then((d) => alive && setDetail(d)).catch(() => undefined);
-    fetch();
-    const timer = window.setInterval(fetch, 5000);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [open, team.id, job.id, job.updated_at]);
+  const loadDetail = useCallback(() => getJob(team.id, job.id).then(setDetail), [team.id, job.id]);
+  usePoll(loadDetail, open ? 5000 : null, { again: job.updated_at });
 
   const editor = (
     <div className="sk-form tm-edit">
@@ -2983,14 +2974,18 @@ function JudgePane({ team }: { team: Team }) {
   const [error, setError] = useState<string | null>(null);
   const archived = team.status === 'archived';
 
+  const pageTurn = useTurn();
   const load = useCallback(async () => {
+    const mine = pageTurn();
     try {
-      setPage(await getJudge(team.id, agent));
+      const next = await getJudge(team.id, agent);
+      if (!mine()) return; // another assistant was picked meanwhile
+      setPage(next);
       setError(null);
     } catch (err) {
-      setError(message(err));
+      if (mine()) setError(message(err));
     }
-  }, [team.id, agent]);
+  }, [team.id, agent, pageTurn]);
 
   usePoll(load, 10000);
 

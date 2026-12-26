@@ -16,9 +16,10 @@ import { answerConfirm, jsonResponse, routedFetch, withoutBrainPrefix } from '..
 import { setConfirmHandler } from '../../ui/confirm';
 import { noteStep } from '../../ui/layers';
 import './i18n';
+import * as dates from './dates';
 import { RelatedTasks } from './RelatedTasks';
 import { TasksPage } from './TasksPage';
-import { UNDO_MS, useUndo } from './UndoToasts';
+import { inNote, UNDO_MS, useUndo } from './UndoToasts';
 
 const CARD = {
   id: 'k1',
@@ -216,6 +217,19 @@ describe('Nhiệm vụ, "Của tôi"', () => {
     expect(screen.queryByText('Chưa nhập tên việc.')).not.toBeInTheDocument();
   });
 
+  it('draws the cards of the board once, not with every key of a new task', async () => {
+    const user = setup();
+    renderAt('/tasks');
+    const card = await screen.findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' });
+    const drawn = vi.spyOn(dates, 'isOverdue');
+    await user.type(screen.getByRole('textbox', { name: 'Thêm việc…' }), 'Gọi nhà cung cấp');
+    expect(drawn).not.toHaveBeenCalled();
+    // What a card does is still what the page does now.
+    await user.click(card);
+    expect(await screen.findByRole('complementary', { name: 'Chi tiết việc' })).toBeInTheDocument();
+    drawn.mockRestore();
+  });
+
   it('deletes only after 8 seconds, and "Hoàn tác" keeps the card', async () => {
     const user = setup();
     renderAt('/tasks?card=k1');
@@ -294,6 +308,50 @@ describe('Nhiệm vụ, "Của tôi"', () => {
     } finally {
       setConfirmHandler(null);
     }
+  });
+
+  it('marks several ticked rows done with one note, one "Hoàn tác" for all, a long title cut (QA3-005)', async () => {
+    const cards = [1, 2, 3].map((n) => ({ ...CARD, id: `b${n}`, title: `Việc ${n}`, position: n }));
+    const moves: { id: string; column: string }[] = [];
+    const routes: Record<string, (init?: RequestInit) => Response> = {
+      'GET /api/kanban': () => jsonResponse(200, { backlog: cards, todo: [], doing: [], done: [] }),
+      'GET /api/kanban/done': () => jsonResponse(200, []),
+      'GET /api/projects': () => jsonResponse(200, []),
+    };
+    for (const c of cards) {
+      routes[`POST /api/kanban/cards/${c.id}/move`] = (init) => {
+        const { column } = JSON.parse(String(init?.body)) as { column: string };
+        moves.push({ id: c.id, column });
+        return jsonResponse(200, { ...c, column, version: c.version + 1 });
+      };
+    }
+    api = routedFetch(routes);
+    vi.stubGlobal('fetch', api.fn);
+    const user = setup();
+    renderAt('/tasks');
+    await screen.findByRole('button', { name: 'Mở thẻ Việc 1' });
+    await user.click(screen.getByRole('button', { name: 'Danh sách' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Chọn tất cả dòng trên trang này' }));
+    await user.click(within(screen.getByRole('region', { name: 'Thao tác với các dòng đã chọn' })).getByRole('button', { name: 'Đánh dấu xong' }));
+    expect(await screen.findByText('Đã xong 3 nhiệm vụ.')).toBeInTheDocument();
+    const undoButtons = screen.getAllByRole('button', { name: 'Hoàn tác' });
+    expect(undoButtons).toHaveLength(1);
+    await user.click(undoButtons[0] as HTMLElement);
+    await waitFor(() => expect(moves.filter((m) => m.column === 'backlog').map((m) => m.id)).toEqual(['b1', 'b2', 'b3']));
+    expect(inNote('x'.repeat(300))).toHaveLength(61);
+  });
+
+  it('says "Đang tải…" on "Eve làm" until the list was read, not "none" (QA3-006)', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    api.queue('GET /api/jobs', new Promise<Response>((done) => (answer = done)));
+    renderAt('/tasks?tab=eve');
+    expect((await screen.findAllByText('Đang tải…')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Chưa có lời nhắc nào.')).toBeNull();
+    await act(async () => {
+      answer(jsonResponse(200, []));
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('Chưa có lời nhắc nào.')).toBeInTheDocument();
   });
 
   it('keeps the "Hoàn tác" of every waiting delete in reach, however many (QA3-002)', async () => {

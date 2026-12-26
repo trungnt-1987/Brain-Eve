@@ -194,8 +194,6 @@ export const addZalo = (zaloAccount: string, label: string) =>
     zalo_account: zaloAccount,
     label,
   });
-export const renameAccount = (id: string, label: string) =>
-  request<Account>("PATCH", `${accounts}/${id}`, { label });
 export const checkAccount = (id: string) =>
   request<Account>("POST", `${accounts}/${id}/check`);
 export const removeAccount = (id: string) =>
@@ -511,8 +509,6 @@ export function listConversations(f: InboxFilter = {}, background = false) {
     bg(background),
   );
 }
-export const needsYou = () =>
-  request<{ count: number }>("GET", `${inbox}/needs-you`);
 export const getConversation = (id: number, background = false) =>
   request<ConversationDetail>(
     "GET",

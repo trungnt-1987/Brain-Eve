@@ -13,6 +13,8 @@ import { TotpPrompt } from '../../components/TotpPrompt';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { disableRemote, enableRemote, getRemote, type RemoteAccess } from './api';
+import { useCopy } from '../../ui/copy';
+import '../channels/i18n';
 import './i18n';
 import './remote.css';
 
@@ -28,7 +30,7 @@ export function RemoteAccessPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useKeptNote<string | null>('remote.mode.error', null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, copy] = useCopy();
 
   // Read now and again every few seconds while the tunnel is starting (the address comes later).
   const waiting = data?.enabled === true && data.state !== 'connected';
@@ -97,16 +99,6 @@ export function RemoteAccessPage() {
     }
   }
 
-  async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
-
   if (data === null) return <p className="muted">…</p>;
   if (!data.available) return <p className="muted">{t('remote.unavailable')}</p>;
 
@@ -132,7 +124,7 @@ export function RemoteAccessPage() {
             <button
               type="button"
               className="btn-icon"
-              onClick={() => void copy(data.url ?? '')}
+              onClick={() => copy(data.url ?? '')}
               aria-label={copied ? t('remote.copied') : t('remote.copy')}
               title={copied ? t('remote.copied') : t('remote.copy')}
             >

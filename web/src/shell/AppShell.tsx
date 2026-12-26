@@ -9,7 +9,7 @@
 // M12 (owner, 02/12): no "hide the content" any more; lock, language and light/dark are one row
 // of icon buttons at the foot, the version line shows the version alone with "Đăng xuất".
 import { ChevronRight, Lock, Moon, PanelLeft, Sun } from 'lucide-react';
-import { type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 
@@ -17,7 +17,7 @@ import type { SessionInfo } from '../api';
 import { useIdleLock } from '../auth/useIdleLock';
 import '../auth/auth.css';
 import { handleScreens, inDesktop } from '../desktop/bridge';
-import { UpdateLine } from '../desktop/UpdateLine';
+import '../features/update/update.css';
 import { AccountNudges } from '../features/welcome/AccountNudges';
 import '../features/approvals/ApprovalsButton';
 import { pagePath, sourcePath } from '../features/notify/api';
@@ -25,7 +25,6 @@ import { BellMenu } from '../features/notify/BellMenu';
 import { NoticeToasts, useNoticeToasts } from '../features/notify/NoticeToasts';
 import { ConfirmHost } from '../ui/ConfirmDialog';
 import { type InboxItem, patchInbox, unreadCount } from '../features/tasks/api';
-import '../features/tasks/i18n';
 import '../features/tasks/tasks.css';
 import { useInboxStream } from '../features/tasks/useInboxStream';
 import { useBrains } from '../brains/BrainsContext';
@@ -55,13 +54,12 @@ import {
 } from './screens';
 import { useUpdateBrief } from '../features/update/useUpdateBrief';
 import { formatDateTime } from '../ui/datetime';
-import '../features/update/i18n';
-import '../features/update/update.css';
 import { ShortcutsHotkey } from '../features/settings/shortcuts';
 import { version } from '../../package.json';
 import { InstallButton, IosInstallHint } from '../pwa/PwaBands';
 import { ScreenBoundary } from './ScreenBoundary';
 import { applyPalette, cachedPalette, loadDisplay, resetDisplay } from '../ui/display';
+import { isShown, onSeenAgain } from '../ui/seen';
 import { useIsDark, useTheme } from '../ui/theme';
 import { FootTools, SignedInAs, SystemSettingsLink } from './AccountMenu';
 import { BottomBar } from './BottomBar';
@@ -78,6 +76,11 @@ import { PhoneBarProvider, PhoneBell } from './phone/PhoneBar';
 import './shell.css';
 import './phone/phone.css';
 
+/** The version line of Eve for Windows. */
+const UpdateLine = lazy(() => import('../desktop/window').then((m) => ({ default: m.UpdateLine })));
+
+/** How long the live stream may take to say the number of unread notices. */
+const FIRST_COUNT_MS = 3000;
 const COLLAPSE_KEY = 'eve.sidebar.collapsed';
 const CLOSED_GROUPS_KEY = 'eve.nav.closed';
 
@@ -151,7 +154,10 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   // Ids of notices counted from the live stream since the server last gave the number: one
   // that arrives twice (a reconnect, another tab) is counted once (v0.1.13).
   const counted = useRef<Set<number>>(new Set());
+  /** The server gave the number, or was asked for it. */
+  const heard = useRef(false);
   const refresh = useCallback(() => {
+    heard.current = true;
     unreadCount()
       .then((r) => {
         counted.current.clear();
@@ -163,16 +169,18 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   // The number on the bell is only a copy: reading on a phone or in another tab leaves it stale
   // here. Ask the server again when this page is seen again and once a minute while it is.
   useEffect(() => {
-    const again = () => {
-      if (document.visibilityState === 'visible') refresh();
-    };
-    document.addEventListener('visibilitychange', again);
-    window.addEventListener('focus', again);
-    const timer = window.setInterval(again, 60_000);
+    const stop = onSeenAgain(refresh);
+    const timer = window.setInterval(() => {
+      if (isShown()) refresh();
+    }, 60_000);
+    // The live stream says the first number; where it cannot (cut off by a proxy), ask for it.
+    const first = window.setTimeout(() => {
+      if (!heard.current) refresh();
+    }, typeof EventSource === 'undefined' ? 0 : FIRST_COUNT_MS);
     return () => {
-      document.removeEventListener('visibilitychange', again);
-      window.removeEventListener('focus', again);
+      stop();
       window.clearInterval(timer);
+      window.clearTimeout(first);
     };
   }, [refresh]);
 
@@ -205,6 +213,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
       toasts.offer(item);
     },
     (count) => {
+      heard.current = true;
       counted.current.clear();
       setUnread(count);
     },
@@ -227,7 +236,6 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
   useEffect(() => startPresence(), []);
 
   useEffect(() => {
-    refresh();
     // A click on a push notification focuses this tab and asks for the notice's screen: in this
     // Brain the router goes there, a notice of another Brain loads that Brain (ADR 0012).
     const open = (url: string) => {
@@ -245,7 +253,7 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
       navigator.serviceWorker?.removeEventListener('message', onMessage);
       stopScreens();
     };
-  }, [refresh, navigate, brain.id]);
+  }, [navigate, brain.id]);
 
   const screen = screenForPath(location.pathname);
   const title = screen ? t(`nav.${screen.id}`) : t('app.name');
@@ -429,13 +437,17 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               </div>
             </div>
           )}
-          {inDesktop() && <UpdateLine />}
+          {inDesktop() && (
+            <Suspense fallback={null}>
+              <UpdateLine />
+            </Suspense>
+          )}
           <AccountNudges session={session} onSessionChange={onSessionChange} />
           <ScreenBoundary resetKey={location.pathname}>
           <Suspense fallback={<ScreenLoading />}>
           <Routes>
             <Route index element={<Navigate to={HOME_PATH} replace />} />
-            <Route path="overview" element={<OverviewPage session={session} liveVersion={liveVersion} />} />
+            <Route path="overview" element={<OverviewPage session={session} liveVersion={liveVersion} unread={unread} />} />
             <Route path="chat" element={<ChatPage />} />
             <Route path="brain" element={<BrainPage />} />
             <Route path="files" element={<FilesPage />} />

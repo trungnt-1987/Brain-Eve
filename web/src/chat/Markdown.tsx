@@ -26,13 +26,13 @@ import { Check, Copy, ImageOff } from 'lucide-react';
 import { Children, type ComponentPropsWithoutRef, isValidElement, memo, type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown, { type Components } from 'react-markdown';
-import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 
 import { DataviewBlock } from '../notes/DataviewBlock';
 import { VaultEmbed } from '../notes/VaultEmbed';
 import { EMBED_HREF, remarkWikiLinks, WIKI_HREF } from '../notes/wikilinks';
-import { copyText } from './copy';
+import { copyOrSay } from '../ui/copy';
+import { rehypeCode } from './highlight';
 import './markdown.css';
 
 /** Languages an IT admin asks about most; anything else is shown as plain code. */
@@ -68,7 +68,7 @@ const ALIASES = {
   plaintext: ['text', 'txt'],
 };
 
-const REHYPE = [[rehypeHighlight, { languages: LANGUAGES, aliases: ALIASES, detect: false }]] as const;
+const REHYPE = [[rehypeCode, { languages: LANGUAGES, aliases: ALIASES }]] as const;
 const REMARK = [remarkGfm];
 
 /** Plain text of a rendered node tree (the code inside a block, for the copy button). */
@@ -103,7 +103,7 @@ function CodeBlock(props: FromMarkdown<'pre'>) {
   const language = /language-([\w-]+)/.exec(className)?.[1] ?? '';
 
   async function copy() {
-    if (await copyText(textOf(children).replace(/\n$/, ''))) {
+    if (await copyOrSay(textOf(children).replace(/\n$/, ''))) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     }

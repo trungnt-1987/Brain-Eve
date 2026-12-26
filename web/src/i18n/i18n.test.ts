@@ -26,6 +26,19 @@ describe('translations', () => {
     expect(keys(store('en')).sort()).toEqual(keys(store('vi')).sort());
   });
 
+  it('every key written out in a t(…) call is in the dictionaries', async () => {
+    await Promise.all(Object.values(import.meta.glob(['../**/*{i18n,I18n,i18n-tasks}.ts'])).map((load) => load()));
+    const sources = import.meta.glob<string>(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}'], { query: '?raw', import: 'default', eager: true });
+    const missing = Object.entries(sources).flatMap(([file, text]) =>
+      [...text.matchAll(/\bt\(\s*(['"`])([\w-]+(?:\.[\w-]+)+)\1/g)]
+        .map((found) => found[2] as string)
+        .filter((key) => !LANGUAGES.every((lng) => (i18n.getFixedT(lng)(key, { count: 2, returnObjects: true }) as unknown) !== key))
+        .map((key) => `${file}: ${key}`),
+    );
+    expect(Object.keys(sources).length).toBeGreaterThan(100);
+    expect(missing).toEqual([]);
+  });
+
   it('every language pack has a bundle and every job error code', () => {
     expect(Object.keys(i18n.store.data).sort()).toEqual([...LANGUAGES].sort());
     for (const lng of LANGUAGES) {

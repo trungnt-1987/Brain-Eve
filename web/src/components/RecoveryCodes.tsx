@@ -3,9 +3,9 @@
 // The one-time recovery codes, shown once after two-factor sign-in is turned on or the codes
 // are renewed (v0.0.3 Đợt 5, 5B). The server keeps only their hashes, so this is the only
 // chance to copy them.
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useCopy } from '../ui/copy';
 import './recovery.css';
 
 interface Props {
@@ -15,16 +15,7 @@ interface Props {
 
 export function RecoveryCodes({ codes, onDone }: Props) {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(codes.join('\n'));
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
+  const [copied, copy] = useCopy(0);
 
   return (
     <div className="recovery-box" role="group" aria-label={t('recovery.title')}>
@@ -40,7 +31,7 @@ export function RecoveryCodes({ codes, onDone }: Props) {
         ))}
       </ol>
       <div className="acct-actions">
-        <button type="button" className="secondary" onClick={() => void copy()}>
+        <button type="button" className="secondary" onClick={() => copy(codes.join('\n'))}>
           {copied ? t('recovery.copied') : t('recovery.copy')}
         </button>
         <button type="button" onClick={onDone}>

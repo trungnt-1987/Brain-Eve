@@ -39,6 +39,8 @@ import { PhoneFacts, PhoneItem, PhoneSwitch, PhoneTabs, usePart } from '../../ui
 import { Said, Sheet, type SheetEntry, SheetRows } from '../../ui/Sheet';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
+import { usePoll } from '../../ui/usePoll';
+import { useTurn } from '../../ui/useTurn';
 import { useDialogKeys } from '../learning/dialog';
 import '../skills/skills.css';
 import {
@@ -97,32 +99,20 @@ export function RecurringPage() {
   const [moving, setMoving] = useState<LoopRow | null>(null);
   const [reading, setReading] = useState<string | null>(null);
 
+  const listTurn = useTurn();
   const load = useCallback(async () => {
+    const mine = listTurn();
     try {
-      setData(await listLoops(all));
+      const rows = await listLoops(all);
+      if (!mine()) return; // read again, or the other list was picked, meanwhile
+      setData(rows);
       setFailed(null);
     } catch (err) {
-      setFailed(t('recurring.loadFailed', { message: message(err) }));
+      if (mine()) setFailed(t('recurring.loadFailed', { message: message(err) }));
     }
-  }, [all, t]);
+  }, [all, listTurn, t]);
 
-  useEffect(() => {
-    let live = true;
-    const fetch = () =>
-      listLoops(all)
-        .then((rows) => {
-          if (!live) return;
-          setData(rows);
-          setFailed(null);
-        })
-        .catch((err: unknown) => live && setFailed(t('recurring.loadFailed', { message: message(err) })));
-    void fetch();
-    const timer = window.setInterval(() => void fetch(), 15000);
-    return () => {
-      live = false;
-      window.clearInterval(timer);
-    };
-  }, [all, t]);
+  usePoll(load, 15000);
 
   const shown = useMemo(() => {
     const words = query.trim().toLocaleLowerCase();

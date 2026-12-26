@@ -22,10 +22,6 @@ export function listSecrets(group?: string): Promise<SecretInfo[]> {
   return request<SecretInfo[]>('GET', `/api/secrets${query}`);
 }
 
-export function setSecret(name: string, value: string, code?: string): Promise<SecretInfo> {
-  return request<SecretInfo>('PUT', path(name), { value, code });
-}
-
 export function deleteSecret(name: string, code?: string): Promise<SecretInfo> {
   return request<SecretInfo>('DELETE', path(name), { code });
 }

@@ -12,6 +12,7 @@ import { confirm } from '../../ui/confirm';
 import { formatDate } from '../../ui/datetime';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
+import { usePoll } from '../../ui/usePoll';
 import { type Channel, CHANNELS, type Delivery, getMinutes, getSend, listMembers, type Meeting, type Member, nameAmong, newKey, type Recipient, sendAgain, sendMinutes, type SendState } from './api';
 import { meetingError, type Place } from './common';
 import { forgetDraft, useDraft } from './drafts';
@@ -78,11 +79,7 @@ export function SendView({ head, meeting, projects, onPaper }: { head: Head; mee
     };
   }, [load, meeting.id, setError, t]);
   const moving = state?.sent.some(onItsWay) ?? false;
-  useEffect(() => {
-    if (!moving) return;
-    const timer = window.setInterval(() => void load().catch(() => undefined), REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [moving, load]);
+  usePoll(load, moving ? REFRESH_MS : null, { now: false });
 
   const frame = { ...head, title: t('meetings.send.title'), badge: undefined, menu: undefined, buttons: undefined, back: { label: t('meetings.send.back'), onClick: onPaper } };
   const problem = error && (

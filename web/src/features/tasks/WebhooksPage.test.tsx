@@ -63,6 +63,16 @@ describe('Webhook', () => {
     await waitFor(() => expect(written).toEqual(['khoa-bi-mat-43-ky-tu', address]));
     expect(within(box).getAllByText('Đã chép')).toHaveLength(2);
   });
+
+  it('says so when the browser cannot copy at all, instead of doing nothing (DEV4-07)', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('no clipboard on http'));
+    render(<WebhooksPage />);
+    await user.click(await screen.findByRole('button', { name: /Đổi khoá/ }));
+    await user.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Chép khoá bí mật' }));
+    expect(await screen.findByText(/Không chép được/)).toHaveAttribute('role', 'alert');
+    document.querySelector('.copy-failed')?.remove();
+  });
 });
 
 describe('Webhook on a phone (v0.1.29)', () => {

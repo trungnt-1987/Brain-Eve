@@ -18,7 +18,7 @@ import {
   User,
   Volume2,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { memo, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -27,11 +27,12 @@ import { MessageResonance, type MessageResonanceProps, ReactCorner } from '../fe
 import { PursueMessage, type PursueMessageProps, usePursue } from '../features/resonance/PursueMessage';
 import { ReadAloud, useReadAloud } from '../features/voice/ReadAloud';
 import { EveSymbol } from '../shell/Logo';
-import { copyText } from './copy';
+import { copyOrSay } from '../ui/copy';
 import { Markdown } from './Markdown';
 import { MessageError, MessageFooter, MessageReroute } from './MessageFooter';
 import { type PlanItem, PlanCard } from './PlanCard';
 import { formatTime } from '../ui/datetime';
+import { useDisplay } from '../ui/display';
 import { Sheet, type SheetEntry, SheetRows } from '../ui/Sheet';
 import { useLongPress } from '../ui/useLongPress';
 import { usePhone } from '../ui/usePhone';
@@ -203,7 +204,8 @@ function RunningTools({ tools }: { tools: LiveTool[] }) {
   );
 }
 
-export function MessageView({
+/** A long chat is hundreds of these: a key typed in the question box draws none of them again. */
+export const MessageView = memo(function MessageView({
   message,
   conversationId,
   live,
@@ -220,6 +222,7 @@ export function MessageView({
 }: Props) {
   const { t } = useTranslation();
   const phone = usePhone();
+  useDisplay(); // the clock of Settings > Hiển thị
   const [guideOn] = useGuideSource();
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -235,7 +238,7 @@ export function MessageView({
   }, [editing]);
 
   async function copy() {
-    if (await copyText(message.content)) {
+    if (await copyOrSay(message.content)) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     }
@@ -559,7 +562,7 @@ export function MessageView({
       </div>
     </article>
   );
-}
+});
 
 /**
  * One message on a phone: the owner's words in a bubble at the right, an answer over the whole

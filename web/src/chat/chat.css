@@ -129,6 +129,8 @@
 .cx-groups,
 .cx-hits { overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 var(--sp-1); }
 .cx-groups section + section { margin-top: var(--sp-2h); }
+.cx-older { display: block; width: 100%; margin-top: var(--sp-2); padding: var(--sp-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--brand-strong); font-size: var(--fs-sm); }
+.cx-older:hover { background: var(--surface); }
 .cx-groups h2 {
   margin: 0 0 var(--sp-1);
   padding: 0 var(--sp-2);
@@ -282,22 +284,6 @@
 /* "Đang dùng X vì Y hết lượt": a quiet line above the answer (EVE-100). */
 .cx-msg .msg-reroute { margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-sm); font-style: italic; }
 .cx-msg .muted { font-size: var(--fs-sm); }
-
-.cx-used {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1h);
-  width: fit-content;
-  max-width: 100%;
-  margin: 0;
-  padding: var(--sp-1) var(--sp-2h);
-  border: 1px solid var(--line);
-  border-radius: var(--r-full);
-  background: var(--surface-2);
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-.cx-used svg { width: 14px; height: 14px; flex: none; }
 
 .cx-typing { display: flex; gap: var(--sp-1); margin: var(--sp-1) 0; }
 .cx-typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: cx-dot 1.2s infinite ease-in-out; }

@@ -136,7 +136,6 @@ const vi = {
       openLog: 'Mở nhật ký',
       loadError: 'Chưa đọc được cài đặt của Windows.',
       retry: 'Thử lại',
-      passwordFirst: 'Đặt mã PIN và mật khẩu Eve trước khi mở Eve từ máy khác.',
     },
   },
 };
@@ -274,7 +273,6 @@ const en: typeof vi = {
       openLog: 'Open the log',
       loadError: 'Could not read the Windows settings.',
       retry: 'Try again',
-      passwordFirst: 'Set a PIN and an Eve password before opening Eve from another computer.',
     },
   },
 };

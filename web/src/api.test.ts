@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, brainPath, currentBrain, request, setBrain } from './api';
+import i18n from './i18n';
 import { brainInPath, withoutBrain } from './brains/api';
 
 afterEach(() => setBrain(null));
@@ -91,5 +92,22 @@ describe('an answer that is not Eve\'s own', () => {
     const error = await request('POST', '/api/chatbots-accounts', {}).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).message).toBe('HTTP 524 (Cloudflare)');
+  });
+
+  it('says in the language of the page that Eve is restarting when the proxy finds nobody behind it', async () => {
+    const failure = async (response: Response) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+      return ((await request('POST', '/api/meetings', {}).catch((e: unknown) => e)) as ApiError).message;
+    };
+    const bad = () => new Response('<html>502</html>', { status: 502, statusText: 'Bad Gateway', headers: { 'content-type': 'text/html' } });
+    const before = i18n.language;
+    await i18n.changeLanguage('vi');
+    expect(await failure(bad())).toBe('Eve đang khởi động lại, chờ một chút');
+    await i18n.changeLanguage('en');
+    expect(await failure(bad())).toBe('Eve is restarting, wait a moment');
+    await i18n.changeLanguage(before);
+    // An answer of Eve's own keeps its words.
+    const own = new Response(JSON.stringify({ error: { code: 'provider_unavailable', message: 'no key' } }), { status: 503 });
+    expect(await failure(own)).toBe('no key');
   });
 });

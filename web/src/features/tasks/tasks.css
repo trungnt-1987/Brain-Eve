@@ -5,11 +5,7 @@
 .tasks-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); padding: var(--sp-4); display: grid; gap: var(--sp-3); }
 .tag { display: inline-block; font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-full); padding: 0 var(--sp-2); color: var(--muted); }
 .spacer { flex: 1; }
-
-.job-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
-.job-list li { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-2h) var(--sp-3); display: grid; gap: var(--sp-1h); }
 .untrusted { margin: 0; font-size: var(--fs-sm); color: var(--err); }
-.job-list li.disabled { opacity: 0.6; }
 
 .webhooks-page { max-width: 1280px; }
 /* D1/F7 (M12a): list first, "Tạo webhook" opens a labelled form, one field per row. */
@@ -102,6 +98,8 @@
   background: transparent; color: var(--ink); padding: 0; text-align: left; font-weight: 500; width: 100%;
   overflow-wrap: anywhere; border-radius: var(--r-sm); line-height: var(--lh-tight);
 }
+/* A very long title does not make the card a page long; the drawer shows all of it (QA3-005). */
+.tk-face-title > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .tk-face-title:hover { color: var(--brand-strong); }
 .tk-face-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2h); font-size: var(--fs-sm); color: var(--muted); }
 .tk-face-meta:empty { display: none; }

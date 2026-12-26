@@ -1,13 +1,11 @@
 {
   "app": {
-    "name": "Eve Brain",
-    "tagline": "Your AI assistant and second brain"
+    "name": "Eve Brain"
   },
   "login": {
     "title": "Sign in",
     "username": "Username",
     "password": "Password",
-    "totp": "Two-factor code (6 digits)",
     "submit": "Sign in",
     "submitting": "Signing in…",
     "error": {
@@ -46,20 +44,20 @@
     }
   },
   "home": {
-    "welcome": "Hello, {{username}}",
     "logout": "Sign out"
   },
   "common": {
+    "restarting": "Eve is restarting, wait a moment",
     "form": {
       "required": "{{field}} is missing.",
       "pick": "Choose {{field}}.",
       "requiredMark": "required",
-      "min": "{{field}} must be {{min}} or more.",
       "url": "This is not a valid address, for example https://example.com/path."
     },
     "screenError": {
       "body": "This screen failed to display. Open another screen from the menu, or reload the page.",
       "reload": "Reload the page",
+      "updated": "Eve was just updated. The page is reloading to use the new version.",
       "offline": "This screen could not be loaded because the connection to the Eve server is lost. It opens by itself when the connection is back.",
       "retry": "Try again now"
     },
@@ -70,6 +68,7 @@
       "title": "Confirm",
       "ok": "Agree"
     },
+    "copyFailed": "Could not copy. Select the text and copy it.",
     "learnMore": "Learn more"
   },
   "chat": {
@@ -174,6 +173,7 @@
     },
     "newShortcut": "Alt+N",
     "noChats": "No chats yet.",
+    "older": "Show older chats",
     "clearSearch": "Clear search",
     "groups": {
       "pinned": "Pinned",
@@ -196,9 +196,6 @@
     "closePanel": "Close panel",
     "you": "You",
     "writing": "Eve is writing…",
-    "helpRunning": "Eve is looking up the user guide…",
-    "toolsRunning_one": "Running {{count}} tool…",
-    "toolsRunning_other": "Running {{count}} tools…",
     "copy": "Copy",
     "copied": "Copied",
     "copyMessage": "Copy message",
@@ -277,7 +274,6 @@
       "search": "Search models...",
       "pinned": "pinned to this chat",
       "pinnedHint": "This chat's own model (MAIN and other chats stay as they are).",
-      "defaultHint": "Follows the provider's default model.",
       "defaultProvider": "MAIN: answers first in the order of use",
       "noMatch": "No matching model.",
       "none": "No Model is connected yet. Connect one on the Models page.",
@@ -593,8 +589,6 @@
     }
   },
   "tools": {
-    "open": "Tools",
-    "title": "Tools",
     "levelsHelp": "Read only: looks at data. Safe: small changes, runs on its own. Full: only in a chat set to Full, where it runs without asking.",
     "loadFailed": "Could not load tools.",
     "name": "Name",
@@ -609,7 +603,6 @@
       "full": "Full"
     },
     "plugins": {
-      "title": "Plugins",
       "rescan": "Rescan",
       "none": "No plugins in the plugins folder.",
       "enable": "Enable",
@@ -655,12 +648,10 @@
   "brain": {
     "picker": {
       "title": "Choose a brain",
-      "default": "Main brain",
       "current": "Brain in use: {{name}}. Open the list",
       "inUse": "In use",
       "isDefault": "Default",
       "paused": "Paused",
-      "count": "{{count}}/{{max}}",
       "create": "New brain",
       "name": "Name of the new brain",
       "createSubmit": "Create and open",
@@ -680,8 +671,6 @@
     }
   },
   "learning": {
-    "title": "Self-learning",
-    "open": "Learning and improvement",
     "category": {
       "user": "About the user",
       "preference": "Preference",
@@ -766,7 +755,6 @@
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
     "closeMenu": "Close menu",
-    "theme": "Appearance",
     "themes": {
       "light": "Light",
       "dark": "Dark",
@@ -777,21 +765,13 @@
       "vi": "Tiếng Việt",
       "en": "English"
     },
-    "role": {
-      "owner": "Owner",
-      "other": "User"
-    },
     "toggleTheme": "Switch to {{mode}} mode",
-    "bellUnread": "Notifications, {{count}} unread",
     "soon": "Soon",
     "lock": "Lock screen",
     "more": "More",
     "moreLabel": "More, open the full menu",
     "bottomNav": "Quick navigation",
-    "account": "open the account menu",
-    "generalSettings": "General settings",
     "systemSettings": "System settings",
-    "accountMenu": "Account menu",
     "versionTitle": "Running version: v{{version}}",
     "versionCommit": "Commit: {{commit}}",
     "versionBuilt": "Built: {{when}}",
@@ -1032,6 +1012,55 @@
       "hint": "When off, the Second Brain page shows the note list only and never draws the graph (lighter).",
       "on": "Graph on",
       "off": "Graph off"
+    },
+    "keys": {
+      "title": "Keyboard shortcuts",
+      "lead": "Press ? anywhere (when not typing) to open this list quickly. Keys cannot be changed in this version.",
+      "dialogTitle": "Keyboard shortcuts",
+      "close": "Close",
+      "openAll": "Open in Settings",
+      "mac": "On a Mac, use ⌘ instead of Ctrl.",
+      "groups": {
+        "all": "Every screen",
+        "chat": "Chat",
+        "brain": "Second Brain",
+        "editor": "Note editor",
+        "tasks": "Tasks"
+      },
+      "items": {
+        "help": "Open the list of shortcuts",
+        "escape": "Close the open dialog, menu or suggestions",
+        "tab": "Move between buttons and fields",
+        "newChat": "Start a new chat",
+        "send": "Send the message",
+        "newline": "New line in the message",
+        "menu": "Move through a chat’s menu",
+        "resize": "Change a column’s width (with the handle selected)",
+        "search": "Go to the note search box",
+        "pick": "Pick in search or link suggestions",
+        "save": "Save now",
+        "bold": "Bold",
+        "italic": "Italic",
+        "link": "Insert a link to another note",
+        "tag": "Add a tag (in the tag box)",
+        "moveCard": "Move a task card to the next column",
+        "orderCard": "Move a task card up or down",
+        "orderStep": "Move a checklist step up or down"
+      }
+    },
+    "password": {
+      "error": {
+        "mismatch": "The two new passwords do not match.",
+        "wrong_password": "The current password or the code is wrong.",
+        "length": "The new password needs 12 to 256 characters.",
+        "repetitive": "The new password repeats too many characters.",
+        "username": "The new password must not contain the username.",
+        "common": "The new password is too common and easy to guess. Pick a longer or less obvious one.",
+        "same": "The new password must differ from the current one.",
+        "account_locked": "Account locked for a while after too many wrong tries. Try again in {{minutes}} minutes.",
+        "rate_limited": "Too many tries. Please wait a moment.",
+        "generic": "The password was not changed. Please try again."
+      }
     }
   },
   "sub": {
@@ -1056,7 +1085,6 @@
     "teams": "Groups of assistants that chat and work together, with a coordinator"
   },
   "account": {
-    "later": "Password change and device management come in a later step.",
     "lockTitle": "Auto-lock",
     "lockLead": "Eve locks itself when you have not used it for this long. Once locked, the server refuses every request of the session until it is opened again. Applies to every device. Switch it off to never lock.",
     "lockAfter": "Lock after",
@@ -1317,7 +1345,6 @@
     "help": "One GitHub connection shared by Backup and by GitHub repository in a chat. Eve only reads; nothing is written to GitHub from here.",
     "badge": { "none": "Not connected", "ok": "Connected", "rejected": "Token refused", "unknown": "Not checked", "waiting": "Waiting for you on GitHub" },
     "state": {
-      "none": "Not connected.",
       "ok": "Connected as {{login}}.",
       "rejected": "GitHub does not accept the saved token. Replace it with a new one.",
       "unknown": "A token is saved but could not be checked right now (GitHub did not answer)."
@@ -1366,7 +1393,6 @@
       "search": "Find an MCP server",
       "noMatch": "No connection matches."
     },
-    "help": "MCP servers give Eve more tools and data sources.",
     "addCustom": "Add a server",
     "kind": "Kind",
     "kindAll": "All kinds",
@@ -1402,8 +1428,6 @@
     "level": "Default: {{level}}",
     "trusted": "Read-only",
     "trustedHelp": "The server declares which tools are read-only and Eve trusts that label: read-only tools run without asking, those that may change or delete work only in a chat set to Full.",
-    "secrets": "Stored secret values",
-    "isSet": "set",
     "oauthNeeded": "Not signed in with OAuth yet.",
     "refresh": "Connect",
     "signIn": "Sign in",
@@ -1722,7 +1746,6 @@
       "newTag": "Add a new tag",
       "sort": "Sort the list",
       "sorts": { "recent": "Latest change first", "title": "By name", "links": "Most links first" },
-      "versions": "History",
       "cap": "{{name}} ({{count}})",
       "lit": "{{count}} matching notes. Show them in the list"
     },
@@ -1946,9 +1969,15 @@
     "clearSearch": "Clear the search",
     "see": "See",
     "seeFor": "See: {{name}}",
-    "back": "Back",
-    "filter": "Filter",
-    "add": "Add",
-    "search": "Search"
+    "add": "Add"
+  },
+  "tasks": {
+    "undo": {
+      "action": "Undo",
+      "failed": "Could not undo: {{message}}"
+    }
+  },
+  "update": {
+    "dot": "new version"
   }
 }
