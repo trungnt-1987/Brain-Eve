@@ -51,6 +51,7 @@ from eve.chat.attachments import AttachmentError
 from eve.chat.modes import parse_goal
 from eve.chat.service import ConversationView, MessageView, SearchHit
 from eve.core import load
+from eve.core.config import Settings
 from eve.core.errors import ConflictError, EveError, NotFoundError, RateLimitedError
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
 from eve.providers.base import EFFORT_LEVELS, CancelToken, ProviderInfo, SteerBox
@@ -63,6 +64,7 @@ router = APIRouter(tags=["chat"])
 
 HELLO_TIMEOUT = 10.0
 WS_POLICY_VIOLATION = 1008
+WS_UNSUPPORTED_DATA = 1003
 WS_SESSION_ENDED = 4401
 WS_SESSION_LOCKED = 4423
 NOTE_PATH_MAX = 512
@@ -678,6 +680,12 @@ _ANSWER_TASKS: set[asyncio.Task[None]] = set()
 _DETACHED_RUNS: set[asyncio.Task[None]] = set()
 
 
+def max_frame(settings: Settings) -> int:
+    """Most characters of one frame a browser sends. A character is at most 4 bytes on the wire:
+    ``eve serve`` refuses anything longer before it is read into memory."""
+    return settings.chat_max_message_chars * 4 + 4096
+
+
 class _Socket:
     """One chat connection: authentication, one running answer at a time, cancellation."""
 
@@ -691,7 +699,7 @@ class _Socket:
         self.steer: SteerBox | None = None
         #: The chat the running answer belongs to (set by its ``start`` event).
         self.steer_conv = ""
-        self.max_frame = state.settings.chat_max_message_chars * 4 + 4096
+        self.max_frame = max_frame(state.settings)
         self.pending: dict[str, asyncio.Future[ConfirmDecision]] = {}
         #: The running turn is a workflow run: background work that outlives this socket.
         self.workflow_run = False
@@ -1023,8 +1031,11 @@ async def chat_socket(ws: WebSocket) -> None:
     await ws.accept()
     try:
         hello = json.loads(await asyncio.wait_for(ws.receive_text(), HELLO_TIMEOUT))
-    except (TimeoutError, json.JSONDecodeError, WebSocketDisconnect, KeyError):
-        await ws.close(code=WS_POLICY_VIOLATION)
+    except WebSocketDisconnect:
+        return  # the tab closed right after it opened: nobody to close it for (SEC1-01)
+    except (TimeoutError, json.JSONDecodeError, KeyError):
+        with contextlib.suppress(RuntimeError, WebSocketDisconnect):
+            await ws.close(code=WS_POLICY_VIOLATION)
         return
     if (
         not isinstance(hello, dict)
@@ -1043,5 +1054,8 @@ async def chat_socket(ws: WebSocket) -> None:
                 break
     except WebSocketDisconnect:
         pass
+    except KeyError:  # a binary frame: the page only ever sends text (DEV1-05)
+        with contextlib.suppress(RuntimeError, WebSocketDisconnect):
+            await ws.close(code=WS_UNSUPPORTED_DATA)
     finally:
         await socket.shutdown()

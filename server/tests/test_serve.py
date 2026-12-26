@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright 2026 Ngô Thành Trung and Eve One contributors
-"""``eve serve`` told to stop while a page is open (QA3-01): a real process, real sockets."""
+"""``eve serve`` with a page open, in a real process with real sockets: what a browser that goes
+away leaves in the log (SEC1-01, DEV1-05), and how the server stops (QA3-01)."""
 
 from __future__ import annotations
 
@@ -53,16 +54,29 @@ async def _stop_with_a_page_open(base: str, proc: subprocess.Popen[bytes]) -> fl
         assert signed.status_code == 200, signed.text
         csrf = signed.json()["csrf_token"]
         cookie = "; ".join(f"{k}={v}" for k, v in client.cookies.items())
-        async with (
-            client.stream("GET", "/api/inbox/stream", timeout=60) as inbox,
-            websockets.connect(
+
+        def page() -> websockets.connect:
+            return websockets.connect(
                 base.replace("http", "ws") + "/ws/chat",
                 origin=websockets.Origin(base),
                 additional_headers={"Cookie": cookie},
                 proxy=None,
-            ) as chat,
-        ):
-            await chat.send(json.dumps({"type": "hello", "csrf": csrf}))
+            )
+
+        hello = json.dumps({"type": "hello", "csrf": csrf})
+        async with page():
+            pass  # closed before it said hello
+        for frame, code in ((b"\x00\x01", 1003), ("x" * 2_000_000, 1009)):
+            async with page() as chat:
+                await chat.send(hello)
+                await chat.recv()
+                await chat.send(frame)
+                with pytest.raises(websockets.ConnectionClosed) as closed:
+                    await chat.recv()
+                assert closed.value.rcvd is not None
+                assert closed.value.rcvd.code == code
+        async with client.stream("GET", "/api/inbox/stream", timeout=60) as inbox, page() as chat:
+            await chat.send(hello)
             assert json.loads(await chat.recv())["type"] == "ready"
             lines = inbox.aiter_lines()
             assert await anext(lines) == "event: ready"

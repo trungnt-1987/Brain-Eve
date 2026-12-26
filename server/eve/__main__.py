@@ -138,6 +138,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     split_on_start(settings)  # once, on the first start after v0.0.x (ADR 0012)
     check_layout(settings)
     from eve.app import build_app
+    from eve.chat.routes import max_frame
 
     application, state = build_app(settings)
     core = state.core
@@ -158,6 +159,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
             server_header=False,
             log_config=None,
             timeout_graceful_shutdown=STOP_SECONDS,
+            ws_max_size=max_frame(settings) * 4,
         )
     )
     with suppress(KeyboardInterrupt):
