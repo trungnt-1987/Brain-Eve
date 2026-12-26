@@ -268,6 +268,71 @@ test('bridge: replay after the first connect and after a drop, deduplicated, syn
   assert.equal(all.sync.complete, true, 'the replay covered the drop');
 });
 
+test('bridge: a read that is up to date comes from memory, the day files only when it must (v0.1.34)', async () => {
+  let now = T0;
+  const dir = await tmp('zm-');
+  const open = () => new MessageHistory(dir, SECRET, { now: () => now, label: 'a' });
+  const history = open();
+  let files = 0;
+  const query = history.query.bind(history);
+  history.query = (filter) => {
+    files += 1;
+    return query(filter);
+  };
+  const ids = (read) => read.messages.map((m) => m.msg_id);
+  // Written by an earlier run of the sidecar, not read by Eve yet.
+  const before = await bridgeWith({ now: () => now, history: open() });
+  before.attach(fakeApi());
+  await before.onMessage(text('42', '1', 'trước khi khởi động lại'));
+  now += 60_000;
+  const bridge = await bridgeWith({ now: () => now, history });
+  bridge.attach(fakeApi());
+  let read = await bridge.messages({ since: 1 });
+  assert.deepEqual(ids(read), ['1']);
+  read = await bridge.messages({ since: read.cursor });
+  assert.deepEqual([ids(read), files], [[], 2]);
+  // Nothing more in the files: idle reads and new messages come from memory.
+  for (const id of ['2', '3', '4']) {
+    now += 1000;
+    await bridge.onMessage(text('42', id, `tin số ${id}`));
+    read = await bridge.messages({ since: read.cursor });
+    assert.deepEqual(ids(read), [id]);
+    assert.deepEqual(ids(await bridge.messages({ since: read.cursor })), []);
+  }
+  assert.equal(files, 2);
+  // zalo_mark_read empties the memory: an older position is answered from the files, in full.
+  const mark = read.cursor;
+  bridge.markRead(mark);
+  assert.deepEqual(ids(await bridge.messages({ since: 1 })), ['1', '2', '3', '4']);
+  assert.equal(files, 3);
+  assert.deepEqual(ids(await bridge.messages({ since: mark })), []);
+  assert.equal(files, 3);
+  // The same for what left the memory by age.
+  now += 60_000;
+  await bridge.onMessage(text('42', '5', 'sắp cũ', { ts: now }));
+  now += 3 * 3_600_000;
+  assert.deepEqual(ids(await bridge.messages({ since: mark })), ['5']);
+  assert.equal(files, 4);
+});
+
+test('bridge: a message that comes while the files are read is not skipped (v0.1.34)', async () => {
+  let now = T0;
+  const history = new MessageHistory(await tmp('zw-'), SECRET, { now: () => now, label: 'a' });
+  const bridge = await bridgeWith({ now: () => now, history });
+  bridge.attach(fakeApi());
+  const query = history.query.bind(history);
+  history.query = async (filter) => {
+    const found = await query(filter);
+    now += 1000;
+    history.query = query;
+    await bridge.onMessage(text('42', '9', 'đến đúng lúc đang đọc'));
+    return found;
+  };
+  const read = await bridge.messages({ since: 1 });
+  assert.deepEqual(read.messages, []);
+  assert.deepEqual((await bridge.messages({ since: read.cursor })).messages.map((m) => m.msg_id), ['9']);
+});
+
 test('bridge: quote replies, styles, reactions, typing, files, all within the contact rules', async () => {
   const bridge = await bridgeWith();
   const api = fakeApi();

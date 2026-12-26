@@ -26,6 +26,7 @@ import { log } from './log.js';
 import { imageSize } from './imagesize.js';
 import { fetchMedia } from './media.js';
 import { applyLabelOps, fold, fromGroupEvent, fromMessage, fromReaction, fromUndo, labelsFrom, MEDIA_KINDS, reactionCode, reviewOutcome } from './normalize.js';
+import { HEARTBEAT_MS } from './synclog.js';
 
 export const ThreadType = { User: 0, Group: 1 };
 export const QrEvent = {
@@ -75,7 +76,7 @@ function cleanMention(mention) {
  * documented, so only an answer that says what it is — no permission, not a friend, blocked —
  * counts as a refusal; anything else (a timeout, the network, a rate limit, an expired
  * session) can be tried again. */
-export function aliasRefused(error) {
+function aliasRefused(error) {
   if (error?.name !== 'ZcaApiError' || error.code === null || error.code === undefined) return false;
   const text = String(error.message ?? '');
   if (/time ?out|timed out|too many|rate|limit|busy|try again|thử lại|session|expired|đăng nhập|login|network|socket/i.test(text))
@@ -123,6 +124,9 @@ export class Bridge {
     this.ownId = null;
     this.buffer = [];
     this.seq = 0;
+    // Every message with a seq above this one that a read may ask for is in ``buffer``: the
+    // sidecar has just started, so the history of earlier runs lies below it.
+    this.floor = now() * 1000;
     this.createZalo = createZalo;
     this.store = store;
     this.eve = eve;
@@ -409,7 +413,7 @@ export class Bridge {
     clearInterval(this.heartbeat);
     if (this.api === api && !this.aliases.timer) this.aliases.start(() => this.api);
     if (this.syncLog) {
-      this.heartbeat = setInterval(() => void this.syncLog.beat(), 60_000);
+      this.heartbeat = setInterval(() => void this.syncLog.beat(), HEARTBEAT_MS);
       this.heartbeat.unref?.();
     }
     const starts = [gap?.from, this.lastDropAt].filter((v) => typeof v === 'number');
@@ -501,7 +505,7 @@ export class Bridge {
   prune() {
     const oldest = this.now() - BUFFER_AGE_MS;
     while (this.buffer.length > BUFFER_MAX || (this.buffer[0] && Date.parse(this.buffer[0].at) < oldest)) {
-      this.buffer.shift();
+      this.floor = Math.max(this.floor, this.buffer.shift().seq);
     }
   }
 
@@ -517,6 +521,7 @@ export class Bridge {
     this.aliases.clear();
     this.labelCache = null;
     this.buffer = [];
+    this.floor = Math.max(this.floor, this.seq);
     this.ids.clear();
     this.idsPrimed = false;
     this.readMark = 0;
@@ -568,7 +573,11 @@ export class Bridge {
    * is on, else from memory (2 hours). */
   async select(filter) {
     this.prune();
-    if (this.history?.enabled) return this.history.query(filter);
+    return this.history?.enabled ? this.history.query(filter) : this.fromBuffer(filter);
+  }
+
+  /** The same, from memory. */
+  fromBuffer(filter) {
     const cap = Math.max(1, Math.min(Number(filter.limit) || 50, filter.max ?? 100));
     const wanted = filter.text ? fold(filter.text).trim() : '';
     const below = filter.before ?? Infinity;
@@ -596,9 +605,23 @@ export class Bridge {
    * last; one thread when given. */
   async messages({ threadId = null, since = null, limit = 50 } = {}) {
     const after = since === null || since === undefined ? this.readMark : Number(since) || 0;
-    const { messages } = await this.select({ threadId, since: after, limit, noNoise: true });
+    const filter = { threadId, since: after, limit, noNoise: true };
+    this.prune();
+    let { floor, seq } = this;
+    let messages;
+    if (after >= floor) {
+      // Eve is up to date but for the last messages: no day files to read and decrypt.
+      ({ messages } = this.fromBuffer(filter));
+    } else {
+      await this.history?.chain; // what is in memory already is in the file too
+      ({ floor, seq } = this);
+      ({ messages } = await this.select(filter));
+      // Nothing there after ``after``: until a message leaves memory, the next read needs no file.
+      if (!messages.length && !threadId && floor === this.floor) this.floor = after;
+    }
     const last = messages.at(-1)?.seq ?? 0;
-    return { messages, cursor: Math.max(this.seq, last, after), sync: this.sync() };
+    // Not this.seq: a message that came during the read is for the next one.
+    return { messages, cursor: Math.max(seq, last, after), sync: this.sync() };
   }
 
   /** zalo_mark_read: later reads without ``since`` start after ``cursor``; the memory buffer
@@ -608,6 +631,7 @@ export class Bridge {
     this.readMark = Math.max(this.readMark, Math.min(mark, this.seq));
     const before = this.buffer.length;
     this.buffer = this.buffer.filter((m) => m.seq > this.readMark);
+    this.floor = Math.max(this.floor, this.readMark);
     return { discarded: before - this.buffer.length, cursor: this.readMark };
   }
 

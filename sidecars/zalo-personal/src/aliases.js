@@ -9,7 +9,7 @@
 // incomplete, so Eve never takes a friend missing from it for an alias removed on Zalo.
 import { log } from './log.js';
 
-export const ALIAS_MAX = 60;
+const ALIAS_MAX = 60;
 const PAGE = 100;
 const MAX_PAGES = 50;
 const EVERY_MS = 15 * 60_000;
