@@ -252,10 +252,6 @@ class MediaStore:
         return True
 
     # ---------------------------------------------------------------- remove
-    def drop_message(self, record: MediaRecord) -> None:
-        with self._lock:
-            shutil.rmtree(record.folder, ignore_errors=True)
-
     def drop_chat(self, account_id: str, chat_id: str) -> None:
         with self._lock:
             shutil.rmtree(self._chat(account_id, chat_id), ignore_errors=True)

@@ -320,7 +320,6 @@ class ZaloPersonalAdapter(ChannelAdapter):
         self._replay = SeenCache(ttl=2 * TOLERANCE_SECONDS)
         self._session: dict[str, Any] = {"state": "unknown", "updated_at": None}
         self._feed_listeners: list[Callable[[dict[str, Any]], None]] = []
-        self._feeds: dict[str, dict[str, Any]] = {}
         self._removed_listeners: list[Callable[[str], None]] = []
 
     def missing_secrets(self) -> list[str]:
@@ -344,10 +343,6 @@ class ZaloPersonalAdapter(ChannelAdapter):
         """Call ``listener`` with ``{account, kinds, cursor, connected, at}`` when an account has
         new entries (the chatbot inbox, 3A/3B). Listeners must not block."""
         self._feed_listeners.append(listener)
-
-    def feed_state(self) -> dict[str, dict[str, Any]]:
-        """The latest wake-up per account."""
-        return {key: dict(value) for key, value in self._feeds.items()}
 
     def _feeds_in(self, data: Mapping[str, Any]) -> None:
         """One wake-up event lists the accounts with new entries (at most every 5 seconds)."""
@@ -373,7 +368,6 @@ class ZaloPersonalAdapter(ChannelAdapter):
             "connected": data.get("connected") is True,
             "at": utcnow().isoformat(),
         }
-        self._feeds[account] = wake
         for listener in list(self._feed_listeners):
             try:
                 listener(dict(wake))

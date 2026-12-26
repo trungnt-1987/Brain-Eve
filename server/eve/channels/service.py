@@ -1223,11 +1223,6 @@ class ChannelService:
         )
         return outcome, None
 
-    def conversation_of(self, channel_id: str) -> str | None:
-        """Chat conversation the channel currently writes to."""
-        with self._db.session() as session:
-            return self._row(session, channel_id).conversation_id
-
     def _set_conversation(self, channel_id: str, conversation_id: str | None) -> None:
         with self._db.session() as session:
             self._row(session, channel_id).conversation_id = conversation_id
