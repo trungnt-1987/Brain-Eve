@@ -11,6 +11,7 @@ const vi = {
     update: 'Eve có bản cập nhật mới.',
     reload: 'Tải lại',
     later: 'Để sau',
+    language: 'Chưa tải được ngôn ngữ vừa chọn. Eve sẽ đổi ngôn ngữ ở lần mở trang tiếp theo.',
     install: 'Cài Eve lên máy',
     installHelp: 'Mở Eve bằng biểu tượng trên màn hình, toàn màn hình',
     ios: {
@@ -31,6 +32,7 @@ const en = {
     update: 'An update for Eve is ready.',
     reload: 'Reload',
     later: 'Later',
+    language: 'The language just chosen could not be loaded. Eve changes to it the next time the page is opened.',
     install: 'Install Eve on this device',
     installHelp: 'Open Eve from an icon on the screen, full screen',
     ios: {

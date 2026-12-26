@@ -66,6 +66,9 @@ export async function loadLanguage(lang: Language): Promise<void> {
   if (!ready.has(lang)) addLanguage(lang, (await FILES[lang]()).default);
 }
 
+/** Sent when the words of the chosen language could not be fetched. */
+export const LANGUAGE_NOT_LOADED = 'eve:language-not-loaded';
+
 /** The language asked for last: a slower answer for another one changes nothing. */
 let wanted: Language | null = null;
 
@@ -76,7 +79,9 @@ export async function switchLanguage(lang: Language): Promise<void> {
     try {
       await loadLanguage(lang);
     } catch {
-      return; // no connection: the choice is remembered, the next start tries again
+      // The choice is remembered, the next start tries again; PwaBands says why nothing changed.
+      if (wanted === lang) window.dispatchEvent(new Event(LANGUAGE_NOT_LOADED));
+      return;
     }
     if (wanted !== lang) return;
   }
