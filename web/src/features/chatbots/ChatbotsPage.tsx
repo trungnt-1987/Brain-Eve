@@ -65,7 +65,7 @@ import { InboxTab } from "./InboxTab";
 import { JudgePanel } from "./JudgePanel";
 import { StatsTab } from "./StatsTab";
 import { type LabelOption, LabelList, TagManager } from "./TagMenus";
-import { channelName, plainError, plainMessage } from "./errors";
+import { channelName, pictureReason, plainError, plainMessage } from "./errors";
 import { confirm } from "../../ui/confirm";
 import "./i18n";
 import "./chatbots.css";
@@ -1438,7 +1438,7 @@ function ChannelsTab({
               if (row) menu.push({ note: t("chatbots.channels.counts", { chats: row.chats, you: row.needs_you }) });
               if (a.last_error) menu.push({ note: plainMessage(a.last_error) });
               else if (a.last_ok_at) menu.push({ note: t("chatbots.channels.ok", { when: formatDateTime(a.last_ok_at) }) });
-              if (a.note) menu.push({ note: t("chatbots.channels.pictureNote", { why: plainMessage(a.note) }) });
+              if (a.note) menu.push({ note: t("chatbots.channels.pictureNote", { why: pictureReason(a.note) }) });
               menu.push("-", {
                 icon: Trash2,
                 label: t("chatbots.channels.remove"),
@@ -1577,8 +1577,8 @@ function ChannelsTab({
                     </span>
                   )}
                   {a.note && (
-                    <span className="cb-acct-note" title={plainMessage(a.note)}>
-                      {t("chatbots.channels.pictureNote", { why: plainMessage(a.note) })}
+                    <span className="cb-acct-note" title={pictureReason(a.note)}>
+                      {t("chatbots.channels.pictureNote", { why: pictureReason(a.note) })}
                     </span>
                   )}
                 </div>
