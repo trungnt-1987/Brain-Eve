@@ -37,6 +37,8 @@ MAX_KEEP = 8
 KEEP_SHOW = 100_000
 _RUN = re.compile(r"^exports/security-audit/[A-Za-z0-9._-]{1,60}/run-\d{1,4}$")
 _NAME = re.compile(r"^[A-Za-z0-9._-]{1,80}(/[A-Za-z0-9._-]{1,80}){0,4}$")
+#: A path given from ``src/``, the folder above the skill's.
+_FROM_SRC = re.compile(r"(?:^|[\s'\"=(])(?:\./)?skill/")
 
 
 def run_folder(raw: str) -> str:
@@ -108,6 +110,10 @@ class SandboxTools:
             if linked(self.brain.root, rel) or not folder.is_dir():
                 raise ToolError("no such audit run in this Brain")
             inputs["run"] = folder
+        # A SKILL.md names its scripts from its own folder. Commands written for the folder above
+        # (``skill/scripts/x.py``) still work.
+        if set(inputs) == {"skill"} and not any(_FROM_SRC.search(w) for w in words):
+            cwd = "src/skill"
         files = args.get("files") or {}
         if not isinstance(files, dict) or len(files) > MAX_FILES:
             raise ToolError(f"files: an object of at most {MAX_FILES} name: text pairs")
@@ -148,6 +154,11 @@ class SandboxTools:
         except SandboxError as exc:
             raise ToolError(exc.message) from exc
         parts = [result.summary()]
+        if result.exit_code:
+            there = ", ".join(sorted({f"src/{n.partition('/')[0]}" for n in job.inputs}))
+            parts.append(
+                f"\n(Lệnh chạy trong {job.cwd}" + (f"; có: {there}" if there else "") + ")"
+            )
         for path, data in result.files.items():
             text = data[:KEEP_SHOW].decode("utf-8", errors="replace")
             cut = " (cắt bớt)" if len(data) > KEEP_SHOW else ""
@@ -168,8 +179,11 @@ class SandboxTools:
                 "empty environment, python3 and node, CPU/memory/time limits. Use it to run a "
                 "skill's scripts, to build or test code being audited, or to run the audit "
                 "validators. Inputs are copies under src/: skill=<slug> -> src/skill, "
-                "workspace=<code id> -> src/target (the default folder then), run=<audit run "
-                "folder> -> src/run, files={name: text} -> src/files/. src/ is read-only "
+                "workspace=<code id> -> src/target, run=<audit run folder> -> src/run, "
+                "files={name: text} -> src/files/. The command starts in src/target with a "
+                "workspace, in src/skill with a skill and neither workspace nor run (use the "
+                "script paths of its SKILL.md; files are at ../files/), else in src/; cwd=src/... "
+                "changes that. src/ is read-only "
                 "unless writable=true; write scratch files in work/ (HOME and TMPDIR are "
                 "there). keep=[paths under work/] brings those files back. Nothing can be "
                 "installed or downloaded. Returns the exit code and the end of the output."

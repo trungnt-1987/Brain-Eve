@@ -303,6 +303,17 @@ def test_sandbox_tool_runs_a_skill_script(agent: SandboxClient, brain: BrainStor
     )
     assert "Mã thoát 0" in out
     assert "\n5" in out
+    # The way a SKILL.md names its scripts: from its own folder.
+    command = "python3 scripts/count.py ../files/in.txt"
+    out = tools.run({"command": command, "skill": "dem", "files": {"in.txt": "123"}}, CTX)
+    assert "Mã thoát 0" in out
+    assert "\n3" in out
+    assert tools.job({"command": "ls", "skill": "dem"}).cwd == "src/skill"
+    assert tools.job({"command": "sh ./skill/a.sh", "skill": "dem"}).cwd == "src"
+    assert tools.job({"command": "ls", "skill": "dem", "cwd": "src"}).cwd == "src"
+    assert tools.job({"command": "ls"}).cwd == "src"
+    wrong = tools.run({"command": "python3 no.py", "skill": "dem"}, CTX)
+    assert "Lệnh chạy trong src/skill; có: src/skill" in wrong
     for bad in (
         {},
         {"command": "true", "skill": "khong-co"},
