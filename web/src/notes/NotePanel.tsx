@@ -100,23 +100,8 @@ export function NotePanel(props: Props) {
   const timer = useRef<number | null>(null);
   const saving = useRef<Promise<void> | null>(null);
   const again = useRef(false);
-
-  // A new note opened in the panel: start from the server copy, or from a draft of it.
-  useEffect(() => {
-    if (shown.current === `${note.path}\n${note.content_hash}`) return;
-    adopt(note);
-    const draft = loadDraft(brain, note.path, note.content_hash);
-    const start = draft && draft.body !== note.body ? draft.body : note.body;
-    setBody(start);
-    latest.current = { body: start, tags: tagsOf(note.frontmatter) };
-    setTags(tagsOf(note.frontmatter));
-    setRestored(Boolean(draft && draft.body !== note.body));
-    setState(draft && draft.body !== note.body ? 'dirty' : 'saved');
-    setHistory(null);
-    setVersion(null);
-    setProblem(null);
-    // Only when another note (or a newer copy from elsewhere) is opened.
-  }, [brain, note.path, note.content_hash]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The panel is closed: a save that still runs is for the server only. */
+  const gone = useRef(false);
 
   /** One save of what is typed now; false when it failed (the owner then chooses what next). */
   const saveOnce = useCallback(async (): Promise<boolean> => {
@@ -135,7 +120,7 @@ export function NotePanel(props: Props) {
       const result = await saveNote(current.path, text, frontmatter, current.content_hash || null, { session: true });
       const saved = { ...result.note, backlinks: current.backlinks };
       adopt(saved);
-      onSaved(saved);
+      if (!gone.current) onSaved(saved);
       const settled = latest.current.body === text && sameTags(latest.current.tags, nextTags);
       if (settled) dropDraft(brain, current.path);
       setState(settled ? 'saved' : 'dirty');
@@ -171,6 +156,26 @@ export function NotePanel(props: Props) {
     saving.current = run;
     await run;
   }, [saveOnce]);
+
+  // A new note opened in the panel: start from the server copy, or from a draft of it.
+  useEffect(() => {
+    if (shown.current === `${note.path}\n${note.content_hash}`) return;
+    adopt(note);
+    const draft = loadDraft(brain, note.path, note.content_hash);
+    const old = draft !== null && draft.body !== note.body;
+    const start = old ? draft.body : note.body;
+    setBody(start);
+    latest.current = { body: start, tags: tagsOf(note.frontmatter) };
+    setTags(tagsOf(note.frontmatter));
+    setRestored(old);
+    setState(old ? 'dirty' : 'saved');
+    // Words that never reached the server go there now, like words just typed.
+    if (old) timer.current = window.setTimeout(() => void save(), AUTOSAVE_MS);
+    setHistory(null);
+    setVersion(null);
+    setProblem(null);
+    // Only when another note (or a newer copy from elsewhere) is opened.
+  }, [brain, note.path, note.content_hash]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     flushRef.current = async () => {
@@ -225,12 +230,14 @@ export function NotePanel(props: Props) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [state]);
 
-  useEffect(
-    () => () => {
-      if (timer.current !== null) window.clearTimeout(timer.current);
-    },
-    [],
-  );
+  // Another screen is opened before the pause is over: the last words are saved on the way out.
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      if (timer.current !== null) void handlers.current.save();
+    };
+  }, []);
 
   function changed(next: { body?: string; tags?: string[] }) {
     latest.current = { ...latest.current, ...next };

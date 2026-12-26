@@ -232,6 +232,34 @@ describe('BrainPage', () => {
     expect(await screen.findByText('Đã lưu')).toBeInTheDocument();
   });
 
+  it('saves the last words when another screen is opened at once', async () => {
+    api.queue(`PUT /api/brain/notes/${A.path}`, jsonResponse(200, { note: { ...A, body: `${A.body}x` }, commit: null, merged: true }));
+    const page = renderPage(`/brain?note=${encodeURIComponent(A.path)}`);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Ngưỡng cảnh báo' });
+    await user.click(screen.getByRole('button', { name: 'Soạn' }));
+    await user.type(screen.getByLabelText('Nội dung Markdown'), 'x');
+    expect(calls('PUT', '/api/brain/notes/')).toHaveLength(0);
+    page.unmount();
+    expect(calls('PUT', '/api/brain/notes/')).toHaveLength(1);
+    expect(bodyOf(calls('PUT', '/api/brain/notes/')[0])).toMatchObject({ body: `${A.body}x`, base_hash: HASH });
+    await waitFor(() => expect(localStorage.getItem(`eve.brain.draft.${BRAIN.id}:${A.path}`)).toBeNull());
+  });
+
+  it('sends a draft kept in this browser to the server without another key', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const text = `${A.body} Nháp.`;
+    localStorage.setItem(`eve.brain.draft.${BRAIN.id}:${A.path}`, JSON.stringify({ base: HASH, body: text, at: Date.now() }));
+    api.queue(`PUT /api/brain/notes/${A.path}`, jsonResponse(200, { note: { ...A, body: text }, commit: null, merged: true }));
+    renderPage(`/brain?note=${encodeURIComponent(A.path)}`);
+    expect(await screen.findByText(/Đã khôi phục bản nháp/)).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(2100);
+    });
+    await waitFor(() => expect(calls('PUT', '/api/brain/notes/')).toHaveLength(1));
+    expect(bodyOf(calls('PUT', '/api/brain/notes/')[0])).toMatchObject({ body: text });
+  });
+
   it('adds a tag and saves it at once', async () => {
     api.queue(`PUT /api/brain/notes/${B.path}`, jsonResponse(200, { note: { ...B, tags: ['mang'] }, commit: 'c' }));
     renderPage(`/brain?note=${encodeURIComponent(B.path)}`);
