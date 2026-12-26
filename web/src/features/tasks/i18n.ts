@@ -270,14 +270,12 @@ const vi = {
       fenced: 'Eve chỉ đọc nội dung thẻ như dữ liệu và không dùng công cụ.',
     },
     undo: {
-      action: 'Hoàn tác',
       deleted: 'Đã xoá "{{title}}".',
       deletedMany: 'Đã xoá {{count}} nhiệm vụ.',
       moved: 'Đã chuyển "{{title}}" sang {{column}}.',
       done: 'Đã xong "{{title}}".',
       doneMany: 'Đã xong {{count}} nhiệm vụ.',
       jobDeleted: 'Đã xoá "{{name}}".',
-      failed: 'Không hoàn tác được: {{message}}',
     },
     eveTab: {
       new: 'Việc mới cho Eve',
@@ -673,14 +671,12 @@ const en: typeof vi = {
       fenced: 'Eve reads the card only as data and uses no tools.',
     },
     undo: {
-      action: 'Undo',
       deleted: 'Deleted "{{title}}".',
       deletedMany: 'Deleted {{count}} tasks.',
       moved: 'Moved "{{title}}" to {{column}}.',
       done: 'Done: "{{title}}".',
       doneMany: 'Done: {{count}} tasks.',
       jobDeleted: 'Deleted "{{name}}".',
-      failed: 'Could not undo: {{message}}',
     },
     eveTab: {
       new: 'New job for Eve',

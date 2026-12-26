@@ -227,7 +227,6 @@ const vi = {
     loading: 'Đang tải thông tin cập nhật...',
     loadError: 'Không tải được thông tin cập nhật.',
     retry: 'Thử lại',
-    dot: 'có bản mới',
   },
 };
 
@@ -463,7 +462,6 @@ const en: typeof vi = {
     loading: 'Loading the update information...',
     loadError: 'Could not load the update information.',
     retry: 'Try again',
-    dot: 'new version',
   },
 };
 

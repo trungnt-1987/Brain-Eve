@@ -9,7 +9,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { type DisplayPrefs, type DisplayResponse, getDisplay, type Palette, saveDisplay } from '../api';
-import i18n, { LANGUAGES, type Language, rememberLanguage } from '../i18n';
+import i18n, { LANGUAGES, type Language, rememberLanguage, switchLanguage } from '../i18n';
 
 export const PALETTES: readonly Palette[] = ['eve', 'forest', 'amber', 'violet', 'ocean', 'dusk'];
 const PALETTE_KEY = 'eve.palette';
@@ -86,10 +86,10 @@ function applyAll(prefs: DisplayPrefs): void {
   const palette = prefs.palette ?? 'eve';
   applyPalette(palette);
   cachePalette(palette);
-  const lang = prefs.language;
-  if (lang && (LANGUAGES as readonly string[]).includes(lang) && i18n.language !== lang) {
-    rememberLanguage(lang as Language);
-    void i18n.changeLanguage(lang);
+  const lang = LANGUAGES.find((one) => one === prefs.language);
+  if (lang) {
+    if (i18n.language !== lang) rememberLanguage(lang);
+    void switchLanguage(lang);
   }
 }
 
@@ -152,9 +152,9 @@ export function changeDisplay(patch: Change): Promise<void> {
       const back = fields.filter((field) => state.prefs[field] === prefs[field]);
       const restored = withChanges(state.prefs, previous, back);
       applyAll(restored);
-      if (back.includes('language') && i18n.language !== languageBefore) {
+      if (back.includes('language')) {
         rememberLanguage(languageBefore);
-        void i18n.changeLanguage(languageBefore);
+        void switchLanguage(languageBefore);
       }
       emit({ ...state, prefs: restored });
       throw err;

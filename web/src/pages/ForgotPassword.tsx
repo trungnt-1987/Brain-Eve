@@ -8,7 +8,6 @@ import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError, recoverPassword } from '../api';
-import '../features/settings/i18n';
 
 const POLICY = ['length', 'repetitive', 'username', 'common'];
 

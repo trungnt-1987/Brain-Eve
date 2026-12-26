@@ -2,7 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 import { useTranslation } from 'react-i18next';
 
-import { LANGUAGES, type Language, rememberLanguage } from '../i18n';
+import { LANGUAGES, type Language, rememberLanguage, switchLanguage } from '../i18n';
 import { changeDisplay } from '../ui/display';
 
 const LABELS: Record<Language, string> = { vi: 'Tiếng Việt', en: 'English' };
@@ -25,7 +25,7 @@ export function LanguageSwitch({ account = false }: { account?: boolean }) {
             return;
           }
           rememberLanguage(lang);
-          void i18n.changeLanguage(lang);
+          void switchLanguage(lang);
         }}
       >
         {LANGUAGES.map((lang) => (

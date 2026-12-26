@@ -1035,6 +1035,55 @@
       "hint": "When off, the Second Brain page shows the note list only and never draws the graph (lighter).",
       "on": "Graph on",
       "off": "Graph off"
+    },
+    "keys": {
+      "title": "Keyboard shortcuts",
+      "lead": "Press ? anywhere (when not typing) to open this list quickly. Keys cannot be changed in this version.",
+      "dialogTitle": "Keyboard shortcuts",
+      "close": "Close",
+      "openAll": "Open in Settings",
+      "mac": "On a Mac, use ⌘ instead of Ctrl.",
+      "groups": {
+        "all": "Every screen",
+        "chat": "Chat",
+        "brain": "Second Brain",
+        "editor": "Note editor",
+        "tasks": "Tasks"
+      },
+      "items": {
+        "help": "Open the list of shortcuts",
+        "escape": "Close the open dialog, menu or suggestions",
+        "tab": "Move between buttons and fields",
+        "newChat": "Start a new chat",
+        "send": "Send the message",
+        "newline": "New line in the message",
+        "menu": "Move through a chat’s menu",
+        "resize": "Change a column’s width (with the handle selected)",
+        "search": "Go to the note search box",
+        "pick": "Pick in search or link suggestions",
+        "save": "Save now",
+        "bold": "Bold",
+        "italic": "Italic",
+        "link": "Insert a link to another note",
+        "tag": "Add a tag (in the tag box)",
+        "moveCard": "Move a task card to the next column",
+        "orderCard": "Move a task card up or down",
+        "orderStep": "Move a checklist step up or down"
+      }
+    },
+    "password": {
+      "error": {
+        "mismatch": "The two new passwords do not match.",
+        "wrong_password": "The current password or the code is wrong.",
+        "length": "The new password needs 12 to 256 characters.",
+        "repetitive": "The new password repeats too many characters.",
+        "username": "The new password must not contain the username.",
+        "common": "The new password is too common and easy to guess. Pick a longer or less obvious one.",
+        "same": "The new password must differ from the current one.",
+        "account_locked": "Account locked for a while after too many wrong tries. Try again in {{minutes}} minutes.",
+        "rate_limited": "Too many tries. Please wait a moment.",
+        "generic": "The password was not changed. Please try again."
+      }
     }
   },
   "sub": {
@@ -1939,5 +1988,14 @@
     "filter": "Filter",
     "add": "Add",
     "search": "Search"
+  },
+  "tasks": {
+    "undo": {
+      "action": "Undo",
+      "failed": "Could not undo: {{message}}"
+    }
+  },
+  "update": {
+    "dot": "new version"
   }
 }

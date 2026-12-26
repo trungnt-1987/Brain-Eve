@@ -11,7 +11,6 @@ import { Link } from 'react-router';
 
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { useDialogKeys } from '../learning/dialog';
-import './i18n';
 
 type Group = 'all' | 'chat' | 'brain' | 'editor' | 'tasks';
 

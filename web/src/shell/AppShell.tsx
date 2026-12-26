@@ -9,7 +9,7 @@
 // M12 (owner, 02/12): no "hide the content" any more; lock, language and light/dark are one row
 // of icon buttons at the foot, the version line shows the version alone with "Đăng xuất".
 import { ChevronRight, Lock, Moon, PanelLeft, Sun } from 'lucide-react';
-import { type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 
@@ -17,7 +17,7 @@ import type { SessionInfo } from '../api';
 import { useIdleLock } from '../auth/useIdleLock';
 import '../auth/auth.css';
 import { handleScreens, inDesktop } from '../desktop/bridge';
-import { UpdateLine } from '../desktop/UpdateLine';
+import '../features/update/update.css';
 import { AccountNudges } from '../features/welcome/AccountNudges';
 import '../features/approvals/ApprovalsButton';
 import { pagePath, sourcePath } from '../features/notify/api';
@@ -25,7 +25,6 @@ import { BellMenu } from '../features/notify/BellMenu';
 import { NoticeToasts, useNoticeToasts } from '../features/notify/NoticeToasts';
 import { ConfirmHost } from '../ui/ConfirmDialog';
 import { type InboxItem, patchInbox, unreadCount } from '../features/tasks/api';
-import '../features/tasks/i18n';
 import '../features/tasks/tasks.css';
 import { useInboxStream } from '../features/tasks/useInboxStream';
 import { useBrains } from '../brains/BrainsContext';
@@ -55,8 +54,6 @@ import {
 } from './screens';
 import { useUpdateBrief } from '../features/update/useUpdateBrief';
 import { formatDateTime } from '../ui/datetime';
-import '../features/update/i18n';
-import '../features/update/update.css';
 import { ShortcutsHotkey } from '../features/settings/shortcuts';
 import { version } from '../../package.json';
 import { InstallButton, IosInstallHint } from '../pwa/PwaBands';
@@ -78,6 +75,9 @@ import { MenuSheet } from './phone/MenuSheet';
 import { PhoneBarProvider, PhoneBell } from './phone/PhoneBar';
 import './shell.css';
 import './phone/phone.css';
+
+/** The version line of Eve for Windows. */
+const UpdateLine = lazy(() => import('../desktop/window').then((m) => ({ default: m.UpdateLine })));
 
 /** How long the live stream may take to say the number of unread notices. */
 const FIRST_COUNT_MS = 3000;
@@ -437,7 +437,11 @@ export function AppShell({ session, onSignOut, onLock, onSessionChange }: Props)
               </div>
             </div>
           )}
-          {inDesktop() && <UpdateLine />}
+          {inDesktop() && (
+            <Suspense fallback={null}>
+              <UpdateLine />
+            </Suspense>
+          )}
           <AccountNudges session={session} onSessionChange={onSessionChange} />
           <ScreenBoundary resetKey={location.pathname}>
           <Suspense fallback={<ScreenLoading />}>

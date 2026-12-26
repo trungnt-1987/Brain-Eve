@@ -1035,6 +1035,55 @@
       "hint": "Tắt thì trang Second Brain chỉ hiện danh sách ghi chú, không dựng đồ thị (nhẹ máy hơn).",
       "on": "Bật đồ thị",
       "off": "Tắt đồ thị"
+    },
+    "keys": {
+      "title": "Phím tắt",
+      "lead": "Bấm ? ở bất kỳ đâu (khi không gõ chữ) để mở nhanh danh sách này. Bản này chưa cho đổi phím.",
+      "dialogTitle": "Phím tắt",
+      "close": "Đóng",
+      "openAll": "Xem trong Cài đặt",
+      "mac": "Trên máy Mac, dùng ⌘ thay cho Ctrl.",
+      "groups": {
+        "all": "Mọi màn hình",
+        "chat": "Trò chuyện",
+        "brain": "Second Brain",
+        "editor": "Soạn ghi chú",
+        "tasks": "Nhiệm vụ"
+      },
+      "items": {
+        "help": "Mở danh sách phím tắt",
+        "escape": "Đóng hộp thoại, menu hay gợi ý đang mở",
+        "tab": "Chuyển giữa các nút và ô nhập",
+        "newChat": "Bắt đầu cuộc trò chuyện mới",
+        "send": "Gửi tin nhắn",
+        "newline": "Xuống dòng trong tin nhắn",
+        "menu": "Đi trong menu của một cuộc trò chuyện",
+        "resize": "Đổi độ rộng cột (khi đang chọn thanh kéo)",
+        "search": "Tới ô tìm ghi chú",
+        "pick": "Chọn trong gợi ý tìm kiếm hay liên kết",
+        "save": "Lưu ngay",
+        "bold": "Chữ đậm",
+        "italic": "Chữ nghiêng",
+        "link": "Chèn liên kết tới ghi chú khác",
+        "tag": "Thêm thẻ (trong ô thẻ)",
+        "moveCard": "Chuyển thẻ việc sang cột bên cạnh",
+        "orderCard": "Đưa thẻ việc lên hay xuống",
+        "orderStep": "Đưa bước con lên hay xuống"
+      }
+    },
+    "password": {
+      "error": {
+        "mismatch": "Hai lần nhập mật khẩu mới không khớp.",
+        "wrong_password": "Mật khẩu hiện tại hoặc mã xác thực không đúng.",
+        "length": "Mật khẩu mới cần từ 12 đến 256 ký tự.",
+        "repetitive": "Mật khẩu mới lặp lại quá nhiều ký tự.",
+        "username": "Mật khẩu mới không được chứa tên đăng nhập.",
+        "common": "Mật khẩu mới quá phổ biến, dễ bị đoán. Bạn chọn một câu dài hơn hoặc khó đoán hơn.",
+        "same": "Mật khẩu mới phải khác mật khẩu hiện tại.",
+        "account_locked": "Tài khoản tạm khoá do nhập sai nhiều lần. Thử lại sau {{minutes}} phút.",
+        "rate_limited": "Thử quá nhiều lần. Vui lòng chờ một chút.",
+        "generic": "Chưa đổi được mật khẩu. Vui lòng thử lại."
+      }
     }
   },
   "sub": {
@@ -1939,5 +1988,14 @@
     "filter": "Lọc",
     "add": "Thêm",
     "search": "Tìm"
+  },
+  "tasks": {
+    "undo": {
+      "action": "Hoàn tác",
+      "failed": "Không hoàn tác được: {{message}}"
+    }
+  },
+  "update": {
+    "dot": "có bản mới"
   }
 }
