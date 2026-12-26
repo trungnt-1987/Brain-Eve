@@ -343,6 +343,33 @@ describe('ChatPage', () => {
     drawn.mockRestore();
   });
 
+  it('draws no message again while typing in a chat with an assistant either (RDEV-03)', async () => {
+    fetchApi = routedFetch({
+      ...CHAT_DEFAULTS,
+      'GET /api/chat/conversations?persona=agent:an': () => jsonResponse(200, [{ ...CONV, persona: 'agent:an' }]),
+      'GET /api/chat/conversations/c1/messages': () =>
+        jsonResponse(200, [message(1, 'user', 'Xin chào'), message(2, 'assistant', 'Chào bạn')]),
+      'GET /api/reactions?conversation_id=c1': () =>
+        jsonResponse(200, { choices: ['👍'], reactions: {}, feedback: {}, pursued: {} }),
+    });
+    vi.stubGlobal('fetch', fetchApi.fn);
+    render(
+      <MemoryRouter>
+        <ChatPage persona="agent:an" />
+      </MemoryRouter>,
+    );
+    act(() => FakeWebSocket.last().open());
+    act(() => FakeWebSocket.last().emit({ type: 'ready', default_provider: 'anthropic' }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByText('Kế hoạch backup'));
+    await screen.findByText('Chào bạn');
+    await screen.findAllByRole('button', { name: /👍/ }); // the row that made every message new
+    const drawn = vi.spyOn(footer, 'MessageFooter');
+    await user.type(screen.getByLabelText(/Nhắn cho/), 'Tiếp tục nhé');
+    expect(drawn).not.toHaveBeenCalled();
+    drawn.mockRestore();
+  });
+
   it('pins a chat and deletes one after asking inside the row menu', async () => {
     fetchApi.queue('PATCH /api/chat/conversations/c1', jsonResponse(200, { ...CONV, pinned: true }));
     fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [CONV]));

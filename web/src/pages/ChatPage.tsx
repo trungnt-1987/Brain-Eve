@@ -1155,57 +1155,62 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     };
   }, [agentChat, activeId, lastMessageId]);
 
-  function resonanceFor(m: ChatMessage): MessageResonanceProps | undefined {
-    if (!agentChat || m.role !== 'assistant' || !feel || feel.id !== activeId) return undefined;
-    const key = String(m.id);
-    const data = feel.data;
-    const patch = (change: (d: ChatResonance) => ChatResonance) =>
-      setFeel((f) => (f ? { id: f.id, data: change(f.data) } : f));
-    return {
-      choices: data.choices,
-      reaction: data.reactions[key],
-      report: m.meta?.goal?.report === 'succeeded' || m.meta?.goal?.report === 'update',
-      feedback: data.feedback[key],
-      onReact: (emoji, speak = null) => {
-        const before = data.reactions[key];
-        void react(m.id, emoji, speak)
-          .then((r) =>
-            patch((d) => ({
-              ...d,
-              reactions: {
-                ...d.reactions,
-                [key]: { ...before, emoji: r.emoji, speak: (r.speak as 'speak' | 'silent' | null) ?? null },
-              },
-            })),
-          )
-          .catch(() => undefined);
-      },
-      onFeedback: (verdict, reason = null) => {
-        void sendFeedback(m.id, verdict, reason)
-          .then((r) => patch((d) => ({ ...d, feedback: { ...d.feedback, [key]: { verdict: r.verdict, reason: r.reason } } })))
-          .catch(() => undefined);
-      },
-    };
-  }
+  /** What a chat with an assistant adds to each message: kept while a question is typed, or
+   * every message would be drawn again at each key (RDEV-03). */
+  const felt = useMemo(() => {
+    function resonanceFor(m: ChatMessage): MessageResonanceProps | undefined {
+      if (!agentChat || m.role !== 'assistant' || !feel || feel.id !== activeId) return undefined;
+      const key = String(m.id);
+      const data = feel.data;
+      const patch = (change: (d: ChatResonance) => ChatResonance) =>
+        setFeel((f) => (f ? { id: f.id, data: change(f.data) } : f));
+      return {
+        choices: data.choices,
+        reaction: data.reactions[key],
+        report: m.meta?.goal?.report === 'succeeded' || m.meta?.goal?.report === 'update',
+        feedback: data.feedback[key],
+        onReact: (emoji, speak = null) => {
+          const before = data.reactions[key];
+          void react(m.id, emoji, speak)
+            .then((r) =>
+              patch((d) => ({
+                ...d,
+                reactions: {
+                  ...d.reactions,
+                  [key]: { ...before, emoji: r.emoji, speak: (r.speak as 'speak' | 'silent' | null) ?? null },
+                },
+              })),
+            )
+            .catch(() => undefined);
+        },
+        onFeedback: (verdict, reason = null) => {
+          void sendFeedback(m.id, verdict, reason)
+            .then((r) => patch((d) => ({ ...d, feedback: { ...d.feedback, [key]: { verdict: r.verdict, reason: r.reason } } })))
+            .catch(() => undefined);
+        },
+      };
+    }
 
+    function pursueFor(m: ChatMessage): PursueMessageProps | undefined {
+      if (!agentChat || !activeId || m.role !== 'user' || m.id <= 0 || !feel || feel.id !== activeId) return undefined;
+      const conversationId = activeId;
+      return {
+        goalId: feel.data.pursued?.[String(m.id)],
+        onPursue: () =>
+          pursueMessage(conversationId, m.id).then(({ goal }) => {
+            setFeel((f) =>
+              f && f.id === conversationId
+                ? { id: f.id, data: { ...f.data, pursued: { ...f.data.pursued, [String(m.id)]: goal.id } } }
+                : f,
+            );
+            window.dispatchEvent(new Event(GOALS_CHANGED));
+            return goal;
+          }),
+      };
+    }
 
-  function pursueFor(m: ChatMessage): PursueMessageProps | undefined {
-    if (!agentChat || !activeId || m.role !== 'user' || m.id <= 0 || !feel || feel.id !== activeId) return undefined;
-    const conversationId = activeId;
-    return {
-      goalId: feel.data.pursued?.[String(m.id)],
-      onPursue: () =>
-        pursueMessage(conversationId, m.id).then(({ goal }) => {
-          setFeel((f) =>
-            f && f.id === conversationId
-              ? { id: f.id, data: { ...f.data, pursued: { ...f.data.pursued, [String(m.id)]: goal.id } } }
-              : f,
-          );
-          window.dispatchEvent(new Event(GOALS_CHANGED));
-          return goal;
-        }),
-    };
-  }
+    return new Map(messages.map((m) => [m.id, { resonance: resonanceFor(m), pursue: pursueFor(m) }]));
+  }, [agentChat, activeId, feel, messages]);
 
   /** The card and model the next question goes to: a pick in the chat box, else the chat's
    * own card, else for a new chat its project's card (D1); '' is the order of use. */
@@ -2320,8 +2325,8 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
                 onCreateTask={makeTask}
                 onUndo={m.role === 'assistant' ? takeBack : undefined}
                 labels={labels}
-                resonance={resonanceFor(m)}
-                pursue={pursueFor(m)}
+                resonance={felt.get(m.id)?.resonance}
+                pursue={felt.get(m.id)?.pursue}
                 look={look}
                 newest={m === last && m.role === 'assistant' && !pending}
               />
