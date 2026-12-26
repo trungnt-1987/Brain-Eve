@@ -640,7 +640,7 @@ button.danger {
   color: var(--ink);
   border-color: var(--line);
 }
-.ib-modes button:hover:not(:disabled) {
+.ib-modes button:hover:not(:disabled):not([aria-checked="true"]) {
   background: var(--surface-2);
 }
 .ib-modes button[aria-checked="true"] {
