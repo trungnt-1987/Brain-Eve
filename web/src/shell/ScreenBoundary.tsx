@@ -3,8 +3,10 @@
 // One screen that fails while drawing (for example a note with text the renderer did not
 // expect) shows a short message instead of taking the whole app down; the menu stays usable
 // and opening another screen clears it.
-import { Component, type ErrorInfo, type ReactNode, useEffect } from 'react';
+import { Component, type ErrorInfo, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { runningBuild, serverBuild } from '../pwa/version';
 
 interface Props {
   /** A new value (the screen's address) clears the error. */
@@ -37,6 +39,52 @@ function mayReload(path: string): boolean {
     /* no storage: reload anyway, the user asked for this screen */
   }
   return true;
+}
+
+/** Time to read "Eve was updated" before the page reloads. */
+const UPDATED_MS = 1500;
+
+/** The code of the screen did not come. A newer Eve on the server no longer has this page's files:
+ *  say that and reload (DEV4-11); anything else is a lost connection. */
+function ScreenNotLoaded() {
+  const { t } = useTranslation();
+  const [why, setWhy] = useState<'asking' | 'updated' | 'offline'>('asking');
+  useEffect(() => {
+    let stopped = false;
+    let timer: number | undefined;
+    const mine = runningBuild();
+    void (mine ? serverBuild() : Promise.resolve(null)).then((theirs) => {
+      if (stopped) return;
+      if (theirs === null || theirs === mine) {
+        setWhy('offline');
+        return;
+      }
+      setWhy('updated');
+      timer = window.setTimeout(() => {
+        if (mayReload(window.location.pathname)) window.location.reload();
+      }, UPDATED_MS);
+    });
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+  if (why === 'offline') return <ScreenOffline />;
+  if (why === 'asking') {
+    return (
+      <p className="screen-loading" role="status">
+        {t('common.loading')}
+      </p>
+    );
+  }
+  return (
+    <div className="screen-error" role="alert">
+      <p>{t('common.screenError.updated')}</p>
+      <button type="button" className="secondary" onClick={() => window.location.reload()}>
+        {t('common.screenError.reload')}
+      </button>
+    </div>
+  );
 }
 
 /** The screen was opened without a connection: say so, and come back by itself once the server
@@ -99,7 +147,7 @@ export class ScreenBoundary extends Component<Props, State> {
   render() {
     const { failedAt } = this.state;
     if (failedAt !== null && (failedAt === '' || failedAt === this.props.resetKey)) {
-      return this.state.offline ? <ScreenOffline /> : <ScreenError />;
+      return this.state.offline ? <ScreenNotLoaded /> : <ScreenError />;
     }
     return this.props.children;
   }

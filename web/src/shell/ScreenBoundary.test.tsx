@@ -75,4 +75,26 @@ describe('ScreenBoundary', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Màn hình này gặp lỗi khi hiển thị');
     expect(screen.queryByText(/mất kết nối/)).toBeNull();
   });
+
+  it('says that Eve was updated when the server has a newer build, and reloads (DEV4-11)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const meta = document.createElement('meta');
+    meta.name = 'eve-build';
+    meta.content = 'aaaaaaaaaaaaaaaa';
+    document.head.appendChild(meta);
+    try {
+      vi.stubGlobal('fetch', vi.fn<typeof fetch>(() => Promise.resolve(new Response('{"build":"bbbbbbbbbbbbbbbb"}'))));
+      render(
+        <ScreenBoundary resetKey="/skills">
+          <Broken error={new TypeError('Failed to fetch dynamically imported module: http://x/assets/SkillsPage-abc.js')} />
+        </ScreenBoundary>,
+      );
+      expect(await screen.findByRole('alert')).toHaveTextContent('Eve vừa được cập nhật');
+      expect(screen.queryByText(/mất kết nối/)).toBeNull();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      meta.remove();
+    }
+  });
 });
