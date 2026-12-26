@@ -76,11 +76,18 @@ class FileTools:
             raise ToolError("not a file")
         with path.open("rb") as handle:
             data = handle.read(MAX_READ_BYTES)
+            cut = bool(handle.read(1))
         if b"\x00" in data[:4096]:
             raise ToolError("binary files are not supported")
         text = data.decode("utf-8", errors="replace")
         page = text[max(offset, 0) : max(offset, 0) + max_chars]
-        return f"{path} ({len(text)} characters)\n\n{page}"
+        said = f"{len(text)} characters"
+        if cut:
+            said = (
+                f"the first {len(text)} characters: the file has {path.stat().st_size} bytes and "
+                f"only the first {MAX_READ_BYTES} can be read, so its end is missing here"
+            )
+        return f"{path} ({said})\n\n{page}"
 
     def tools(self) -> list[Tool]:
         """The two tools, or none when no roots are configured."""
