@@ -75,6 +75,15 @@ describe('Markdown', () => {
     expect(screen.getByRole('link', { name: 'https://learn.microsoft.com/vi-vn' })).toBeInTheDocument();
   });
 
+  it('knows other names of a language, and shows code in an unknown one as it is', () => {
+    const { container } = render(<Markdown text={'```yml\na: 1\n```\n\n```rust\nfn main() {}\n```\n\n```\nplain\n```'} />);
+    const [yaml, rust, plain] = [...container.querySelectorAll('pre code')];
+    expect(yaml?.querySelector('.hljs-attr')).toHaveTextContent('a:');
+    expect(rust).toHaveTextContent('fn main() {}');
+    expect(rust?.querySelector('span')).toBeNull();
+    expect(plain).not.toHaveClass('hljs');
+  });
+
   it('highlights code, labels the language and copies the code', async () => {
     const user = userEvent.setup();
     const { container } = render(<Markdown text={'```powershell\nGet-Service -Name "Spooler"\n```'} />);

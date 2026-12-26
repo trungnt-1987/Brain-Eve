@@ -56,6 +56,6 @@ export const WEB_PACKAGES: readonly Work[] = [
   { name: 'react-i18next', license: 'MIT' },
   { name: 'react-markdown', license: 'MIT' },
   { name: 'react-router', license: 'MIT' },
-  { name: 'rehype-highlight', license: 'MIT' },
+  { name: 'lowlight', license: 'MIT' },
   { name: 'remark-gfm', license: 'MIT' },
 ];
