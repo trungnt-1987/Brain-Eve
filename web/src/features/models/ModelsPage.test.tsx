@@ -289,6 +289,15 @@ describe('ModelsPage', () => {
     await user.click(within(form).getByRole('checkbox', { name: 'Tôi đã hiểu' }));
     await user.click(within(form).getByRole('button', { name: 'Kiểm tra và lưu' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Key sai, hết hạn hoặc đã bị thu hồi.');
+
+    api.queue(
+      'POST /api/models/deepseek/accounts',
+      jsonResponse(400, {
+        error: { code: 'invalid_models_setting', message: 'on the card', details: { reason: 'key_on_card' } },
+      }),
+    );
+    await user.click(within(form).getByRole('button', { name: 'Kiểm tra và lưu' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Key này đã có trên thẻ.'));
   });
 
   it('shows the Claude Code ways as radios and a token key with its expiry', async () => {

@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -368,11 +369,10 @@ def test_connect_tests_first_and_saves_only_on_success(models: ModelsService) ->
     assert len(second.id) == 8
     assert [a.id for a in models.accounts("openai")] == ["main", second.id]
     assert models.order()[-1] == "openai"
-    # The same key twice is taken, and there is no cap on keys (table (a) A3, as in the sample).
-    again = asyncio.run(models.connect("openai", "sk-good-key-2222", actor="trung"))
+    # There is no cap on keys (table (a) A3, as in the sample).
     more = [asyncio.run(models.connect("openai", f"sk-more-key-{n:04d}")) for n in range(10)]
-    assert len(models.accounts("openai")) == 13
-    for extra in [again, *more]:
+    assert len(models.accounts("openai")) == 12
+    for extra in more:
         models.remove_account("openai", extra.id, actor="trung")
     models.order_accounts("openai", [second.id, "main"], actor="trung")
     assert [a for a, _ in models.usable("openai")] == [second.id, "main"]
@@ -381,6 +381,41 @@ def test_connect_tests_first_and_saves_only_on_success(models: ModelsService) ->
     models.remove_account("openai", "main", actor="trung")
     assert "openai" not in models.connected()
     assert "openai" not in models.doc().order
+
+
+def test_a_key_is_on_a_card_once(
+    models: ModelsService, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """QA2-016 of v0.1.28 (owner, 23/12/2026): added or changed to, on the same card only."""
+    asyncio.run(models.connect("openai", "sk-good-key-1111"))
+    second = asyncio.run(models.connect("openai", "sk-good-key-2222"))
+    models.update_account("openai", second.id, enabled=False)  # switched off is still there
+
+    async def untested(self: ModelsService, provider: str, **_: Any) -> list[dict[str, str]]:
+        raise AssertionError("a key that is refused is not tried")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ModelsService, "check", untested)
+        for call in (
+            models.connect("openai", " sk-good-key-2222 "),
+            models.change_key("openai", "main", "sk-good-key-2222"),
+            models.change_key("openai", second.id, "sk-good-key-2222"),
+        ):
+            with pytest.raises(ModelsSettingError) as refused:
+                asyncio.run(call)
+            assert refused.value.details["reason"] == "key_on_card"
+            assert "2222" not in refused.value.message
+    assert "sk-good-key" not in caplog.text
+    # Saved meanwhile by another request: looked at again under the lock.
+    with pytest.raises(ModelsSettingError):
+        models._save_account("openai", "sk-good-key-1111", "", None, False, None)
+    assert len(models.accounts("openai")) == 2
+    # The same token with a new day it runs out, another key and another card are fine.
+    until = date(2027, 6, 1)
+    kept = asyncio.run(models.change_key("openai", "main", "sk-good-key-1111", expires_at=until))
+    assert kept.expires_at == until
+    asyncio.run(models.change_key("openai", "main", "sk-good-key-3333"))
+    asyncio.run(models.connect("openrouter", "sk-good-key-2222"))
 
 
 def test_deepseek_needs_the_notice_acknowledged(models: ModelsService, state: AppState) -> None:

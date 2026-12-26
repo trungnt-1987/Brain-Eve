@@ -923,6 +923,18 @@ class ModelsService:
             if candidate not in taken and candidate != catalog.MAIN_ACCOUNT:
                 return candidate
 
+    def _refuse_twice(
+        self, provider: str, value: str, doc: RoutingDoc, *, but: str | None = None
+    ) -> None:
+        """One key once on a card (owner, 23/12/2026); another card may hold the same one."""
+        spec, names = self.spec(provider), self._names()
+        for account in self.accounts(provider, doc, names):
+            name = spec.secret_for(account.id)
+            if account.id == but or name not in names:
+                continue
+            if pysecrets.compare_digest(self._secrets.get(name).encode(), value.encode()):
+                raise ModelsSettingError("this key is already on the card", reason="key_on_card")
+
     async def connect(
         self,
         provider: str,
@@ -952,6 +964,7 @@ class ModelsService:
             raise ModelsSettingError("this card holds one key: change that key instead")
         if spec.endpoint and not self.endpoint(provider, doc):
             raise ModelsSettingError("set the address of this card first")
+        await asyncio.to_thread(self._refuse_twice, provider, value, doc)
         await self.check(
             provider, credential=value, endpoint=self.endpoint(provider, doc), actor=actor
         )
@@ -1058,6 +1071,7 @@ class ModelsService:
             # Checked again under the lock: another request may have added one meanwhile.
             if not spec.multi and accounts:
                 raise ModelsSettingError("this card holds one key: change that key instead")
+            self._refuse_twice(provider, value, doc)
             account_id = self._new_account_id(accounts, names, spec)
             self._secrets.set(spec.secret_for(account_id), value, actor=actor)
             accounts.append(
@@ -1099,10 +1113,14 @@ class ModelsService:
             raise NotFoundError("unknown account")
         if spec.notice and provider not in doc.acks and not ack:
             raise NoticeRequiredError("read and acknowledge the notice of this card first")
+        # The account's own key again only makes sense with a new day it runs out.
+        own = account if expires_at else None
+        await asyncio.to_thread(self._refuse_twice, provider, value, doc, but=own)
         await self.check(provider, credential=value, endpoint=self.endpoint(provider), actor=actor)
 
         def replace(doc: RoutingDoc) -> None:
             accounts = self.accounts(provider, doc)
+            self._refuse_twice(provider, value, doc, but=own)
             self._secrets.set(spec.secret_for(account), value, actor=actor)
             if ack and spec.notice and provider not in doc.acks:
                 doc.acks[provider] = utcnow()

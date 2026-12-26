@@ -46,7 +46,7 @@ Vào Models AI > thẻ ChatGPT và đăng nhập (bằng mã thiết bị hoặc
 
 ### Dùng khoá API (Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter) thì làm thế nào?
 Từ khoá: khoá API, API key, dán khoá, Lưu khoá, trả theo lượng dùng, nhà cung cấp lấy khoá.
-Vào Models AI, chọn thẻ nhà cung cấp, dán khoá API, bấm lưu; khoá được mã hoá trong kho bí mật của Eve và có hiệu lực ngay, không cần khởi động lại. Lấy khoá ở: Anthropic Console (API Keys), platform.openai.com (API keys), openrouter.ai (Keys), Google AI Studio (Get API key), console.groq.com (API Keys), platform.deepseek.com (API keys). Khoá API tính tiền theo lượng dùng (trừ khi nhà cung cấp có gói miễn phí): nên đặt hạn mức chi tiêu ở phía nhà cung cấp. Không dán khoá vào khung chat. Có thể thêm nhiều khoá cho một thẻ.
+Vào Models AI, chọn thẻ nhà cung cấp, dán khoá API, bấm lưu; khoá được mã hoá trong kho bí mật của Eve và có hiệu lực ngay, không cần khởi động lại. Lấy khoá ở: Anthropic Console (API Keys), platform.openai.com (API keys), openrouter.ai (Keys), Google AI Studio (Get API key), console.groq.com (API Keys), platform.deepseek.com (API keys). Khoá API tính tiền theo lượng dùng (trừ khi nhà cung cấp có gói miễn phí): nên đặt hạn mức chi tiêu ở phía nhà cung cấp. Không dán khoá vào khung chat. Có thể thêm nhiều khoá cho một thẻ, nhưng mỗi khoá chỉ có một lần trên cùng thẻ (Eve báo "Key này đã có trên thẻ"); thẻ khác vẫn dùng được khoá đó.
 
 ### Ollama (chạy Model tại máy, offline) dùng khi nào và cấu hình ra sao?
 Từ khoá: Ollama, offline, chạy tại máy, GPU, riêng tư, qwen3, địa chỉ 11434, không gửi dữ liệu ra ngoài.
