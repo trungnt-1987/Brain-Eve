@@ -551,11 +551,12 @@ def find_duplicate(candidate: Candidate, existing: Sequence[Note]) -> str | None
     return None
 
 
-def slugify(text: str, limit: int = 50) -> str:
-    """ASCII file name stem, e.g. ``Sở thích: cà phê`` -> ``so-thich-ca-phe``."""
+def slugify(text: str, limit: int = 50, *, empty: str = "memory") -> str:
+    """ASCII file name stem, e.g. ``Sở thích: cà phê`` -> ``so-thich-ca-phe``; ``empty`` when
+    no letter or digit is left (a name of emoji only)."""
     words = tokens(text)
     slug = "-".join(words)[:limit].strip("-")
-    return slug or "memory"
+    return slug or empty
 
 
 def note_for(

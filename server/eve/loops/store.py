@@ -192,7 +192,7 @@ class LoopStore:
         return parse_loop(slug, note.frontmatter, note.body, path, note.content_hash)
 
     def free_slug(self, name: str) -> str:
-        base = slugify(name, 50).strip("-") or "viec-lap"
+        base = slugify(name, 50, empty="viec-lap")
         slug, n = base, 2
         while self.brain.exists(f"{FOLDER}/{slug}.md"):
             slug, n = f"{base}-{n}", n + 1

@@ -136,7 +136,7 @@ class BrainTools:
         return ctx.actor or self.actor
 
     def _free_path(self, folder: str, title: str) -> str:
-        stem = slugify(title, 60) if title else "ghi-chu"
+        stem = slugify(title, 60, empty="ghi-chu")
         for n in range(1, 200):
             rel = f"{folder}/{stem}{'' if n == 1 else f'-{n}'}.md"
             if not self.store.exists(rel):

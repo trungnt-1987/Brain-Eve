@@ -297,6 +297,7 @@ def test_import_can_replace_a_skill_of_the_same_name(store: SkillStore) -> None:
     assert skill.enabled is False
     assert "mau.md" in skill.references
     assert store.base_slug("Họp giao ban") == "hop-giao-ban"
+    assert store.base_slug("🙂🙂") == "ky-nang"  # QA2-11: it was "memory", the word for a memory
 
 
 def test_an_import_arrives_switched_off(store: SkillStore) -> None:

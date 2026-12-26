@@ -172,7 +172,7 @@ class WorkflowStore:
         raise NotFoundError("workflow not found", slug=slug)
 
     def free_slug(self, name: str) -> str:
-        base = slugify(name, 50).strip("-") or "quy-trinh"
+        base = slugify(name, 50, empty="quy-trinh")
         slug, n = base, 2
         while self.brain.exists(f"{self.FOLDER}/{slug}.md"):
             slug, n = f"{base}-{n}", n + 1

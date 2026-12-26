@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import os
+import unicodedata
 import zipfile
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from eve.brain.store import BrainStore
+from eve.core.errors import ConflictError
 from eve.files.area import FileArea, FilePathError, sanitize_name
 from eve.security.models import AuditEvent
 from eve.state import AppState
@@ -60,6 +62,47 @@ def test_sanitize_name_keeps_vietnamese() -> None:
     assert sanitize_name("Báo cáo tháng 12 😀.txt") == "Báo cáo tháng 12 😀.txt"
     assert sanitize_name("Gia đình 👨‍👩‍👧 👍🏽 ❤️.md") == "Gia đình 👨‍👩‍👧 👍🏽 ❤️.md"
     assert sanitize_name("a<b>|c`d$.txt") == "a_b__c_d_.txt"
+
+
+def _mac(name: str) -> str:
+    """The same name as a Mac writes it: each accent a character of its own."""
+    return unicodedata.normalize("NFD", name)
+
+
+def test_a_name_from_a_mac_keeps_its_letters(area: FileArea, tmp_path: Path) -> None:
+    """QA2-19: "Báo cáo" in decomposed form became "Ba_o ca_o"."""
+    assert sanitize_name(_mac("Báo cáo quý 4 đã duyệt.docx")) == "Báo cáo quý 4 đã duyệt.docx"
+    assert area.create("", _mac("Hợp đồng"), kind="dir", actor="t").path == "Hợp đồng"
+    # The folder is found under either form, no second one appears beside it.
+    assert area.create(_mac("Hợp đồng"), _mac("Bản nháp.md"), kind="file", actor="t").path == (
+        "Hợp đồng/Bản nháp.md"
+    )
+    upload = tmp_path / "up"
+    upload.write_bytes(b"x")
+    placed = area.place_upload(upload, _mac("Hợp đồng"), _mac("Đã ký.pdf"), actor="t")
+    assert placed.path == "Hợp đồng/Đã ký.pdf"
+    # Notes: the same name typed on two computers is one note.
+    store = area.store
+    store.write("notes/Cà phê.md", "một", actor="t")
+    with pytest.raises(ConflictError):
+        store.write(_mac("notes/Cà phê.md"), "hai", actor="t", create_only=True)
+    assert store.write(_mac("notes/Trà sữa/Đá.md"), "ba", actor="t").note.path == (
+        "notes/Trà sữa/Đá.md"
+    )
+
+
+def test_a_file_already_there_under_a_decomposed_name_still_works(area: FileArea) -> None:
+    folder, note = _mac("Tài liệu"), _mac("Tài liệu/Cà phê.md")
+    (area.root / folder).mkdir()
+    (area.root / note).write_text("cũ", encoding="utf-8")
+    assert [e.path for e in area.list_dir("") if e.name == folder] == [folder]
+    assert area.read_text(note).text == "cũ"
+    assert area.store.read(note).body == "cũ"
+    assert area.store.write(note, "mới", actor="t").note.path == note
+    assert area.create(folder, "Thêm.md", kind="file", actor="t").path == f"{folder}/Thêm.md"
+    assert area.rename(note, _mac("Cà phê.md"), actor="t").path == f"{folder}/Cà phê.md"
+    area.delete(folder, actor="t")
+    assert not (area.root / folder).exists()
 
 
 def test_create_save_rename_delete_are_commits(area: FileArea) -> None:

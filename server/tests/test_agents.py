@@ -55,6 +55,13 @@ def make_agent(state: AppState, name: str = "Chuyên viên email", **kw: Any) ->
 # -- store ---------------------------------------------------------------------------------
 
 
+def test_a_name_of_emoji_only_gets_the_word_of_its_kind(state: AppState) -> None:
+    """QA2-11: skills, assistants, workflows and loops all fell back to "memory"."""
+    assert state.agents.free_slug("🙂🙂") == "tro-ly"
+    assert state.workflows.free_slug("🙂🙂") == "quy-trinh"
+    assert state.loops.store.free_slug("🙂🙂") == "viec-lap"
+
+
 def test_agent_note_round_trip(brain: AppState) -> None:
     slug = make_agent(brain, tags=["Marketing", "marketing", "Viết nội dung"])
     assert slug == "chuyen-vien-email"
