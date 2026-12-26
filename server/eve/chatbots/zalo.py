@@ -31,9 +31,10 @@ import asyncio
 import contextlib
 import functools
 import logging
+import math
 import time
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
@@ -57,6 +58,8 @@ MAX_PAGES = 20
 #: The sidecar's feed is the trigger; this is the fallback when a wake-up was missed.
 FALLBACK_S = 60.0
 ECHO_WINDOW_S = 180.0
+#: How long an answer may wait in the sidecar's queue (one message every 3 to 4.5 seconds).
+SEND_PATIENCE_S = 3600.0
 LABELS_TTL_S = 300.0
 SUPERVISE_S = 10.0
 FRIEND_POLL_S = 3600.0
@@ -80,6 +83,14 @@ ALIAS_OPEN_GAP_S = 60.0
 ALIAS_PUSH_PER_ROUND = 5
 FRIEND_NO_INTRO = "(Vừa kết bạn, không có lời giới thiệu.)"
 _KIND_NAMES = {"photo": "image", "gif": "image"}
+
+
+@dataclass
+class _Said:
+    """A text sent to a chat, and when it was over (infinite: still on its way)."""
+
+    text: str
+    at: float = math.inf
 
 
 def _written(entry: dict[str, Any]) -> datetime | None:
@@ -120,6 +131,9 @@ def _after_push(
 class ZaloChatbots:
     """Feed pumps for every Zalo personal account bound to a bot, and the runtime's sender."""
 
+    #: ``send`` takes the name of the message (``ref``): the sidecar never sends one twice.
+    takes_ref = True
+
     def __init__(
         self, store: ChatbotStore, runtime: ChatbotRuntime, adapter: ZaloPersonalAdapter
     ) -> None:
@@ -131,8 +145,9 @@ class ZaloChatbots:
         self.owner_ref: Callable[[], str | None] = lambda: None
         self._pumps: dict[str, asyncio.Task[None]] = {}
         self._wake: dict[str, asyncio.Event] = {}
-        #: Text the bot is sending or just sent: (sidecar account, thread) -> [(text, when)].
-        self._sending: dict[tuple[str, str], list[tuple[str, float]]] = {}
+        #: Text the bot is sending or just sent: (sidecar account, thread) -> [[text, when]].
+        #: ``when`` is infinite while it still waits its turn in the sidecar's queue.
+        self._sending: dict[tuple[str, str], list[_Said]] = {}
         self._labels: dict[str, tuple[float, dict[str, list[str]]]] = {}
         #: Next friend-request round per account, and people whose accept failed: until when.
         self._friend_next: dict[str, float] = {}
@@ -153,19 +168,20 @@ class ZaloChatbots:
             event.set()
 
     # -- Sender --------------------------------------------------------------------------------
-    def _remember(self, account: AccountView, chat_id: str, text: str) -> None:
+    def _remember(self, account: AccountView, chat_id: str, text: str) -> _Said:
         now = time.monotonic()
         key = (account.external_id, chat_id)
-        recent = [(t, at) for t, at in self._sending.get(key, []) if now - at < ECHO_WINDOW_S]
-        recent.append((text.strip(), now))
-        self._sending[key] = recent[-20:]
+        recent = [said for said in self._sending.get(key, []) if now - said.at < ECHO_WINDOW_S]
+        said = _Said(text.strip())
+        self._sending[key] = [*recent, said][-20:]
+        return said
 
     def _is_echo(self, account_ext: str, chat_id: str, text: str) -> bool:
         now = time.monotonic()
         key = (account_ext, chat_id)
         recent = self._sending.get(key, [])
-        for index, (sent, at) in enumerate(recent):
-            if now - at < ECHO_WINDOW_S and sent == text.strip():
+        for index, said in enumerate(recent):
+            if now - said.at < ECHO_WINDOW_S and said.text == text.strip():
                 del recent[index]
                 return True
         return False
@@ -180,25 +196,32 @@ class ZaloChatbots:
         reply_to: str | None = None,
         mention: tuple[str, str] | None = None,
         owner: bool = False,
+        ref: str = "",
     ) -> str:
         # Recorded before sending: the echo may come back before the send returns. A tag in a
         # group comes back as "@Name text" (the sidecar puts it in front), so that is kept too.
         tag = mention if chat_type == "group" and not owner else None
-        self._remember(account, chat_id, text)
+        said = [self._remember(account, chat_id, text)]
         if tag is not None:
             name = " ".join(str(tag[1] or "").split())[:80]
             if name:
-                self._remember(account, chat_id, f"@{name} {text}")
-        msg_id = await self.adapter.account_send(
-            account.external_id,
-            chat_id,
-            text,
-            "group" if chat_type == "group" else "user",
-            reply_to=reply_to or None,
-            bot=not owner,
-            owner=owner,
-            mention=tag,
-        )
+                said.append(self._remember(account, chat_id, f"@{name} {text}"))
+        try:
+            msg_id = await self.adapter.account_send(
+                account.external_id,
+                chat_id,
+                text,
+                "group" if chat_type == "group" else "user",
+                reply_to=reply_to or None,
+                bot=not owner,
+                owner=owner,
+                mention=tag,
+                ref=ref,
+                patience=SEND_PATIENCE_S,
+            )
+        finally:
+            for one in said:
+                one.at = time.monotonic()
         return msg_id or ""
 
     async def send_file(
@@ -732,9 +755,17 @@ class ZaloChatbots:
         msg_id = str(entry.get("msg_id") or "")
         sender_id = str(entry.get("sender_id") or "")
         if entry.get("from_self"):
-            if self._is_echo(account.external_id, chat_id, text) or (
-                msg_id and await asyncio.to_thread(self.store.sent_by_bot, account.id, msg_id)
-            ):
+            echo = self._is_echo(account.external_id, chat_id, text)
+            if await asyncio.to_thread(self.store.sent_by_bot, account.id, msg_id):
+                return False
+            # A message whose end nobody saw (Eve or the sidecar stopped, a long queue) did
+            # arrive: here it is (RQA4-03).
+            settled = await asyncio.to_thread(
+                self.store.settle_echo, account.bot_id or "", account.id, chat_id, text, msg_id
+            )
+            if settled:
+                self.runtime.spawn(self.runtime.echoed(settled))
+            if settled or echo:
                 return False
             # Someone typed on this nick by hand: the owner. The bot yields in this chat. A task
             # like every message, so it is written after the customer messages before it.

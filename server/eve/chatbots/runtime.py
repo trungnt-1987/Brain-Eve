@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
+import hashlib
 import json
 import logging
 import re
@@ -38,7 +39,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import OperationalError
@@ -81,6 +82,8 @@ from eve.chatbots.store import (
     LATE_ANSWER,
     LATE_ARRIVAL,
     LEVEL_NAMES,
+    SENDING,
+    UNKNOWN,
     AccountView,
     BotView,
     ChatbotStore,
@@ -103,6 +106,8 @@ if TYPE_CHECKING:
     from eve.providers.registry import ProviderRegistry
 
 logger = logging.getLogger("eve.chatbots")
+
+T = TypeVar("T")
 
 SILENT_MARK = "[IM]"
 SPLIT_MARK = "[TACH_TIN]"
@@ -137,6 +142,8 @@ TAKEN_MAX = 5000
 #: answers that did not go out are kept in full for "Gửi lại".
 RESEND_WAITS_S = (15.0, 60.0, 180.0)
 UNSENT_MAX = 500
+#: How long the page waits for a message the owner sends from it (the channel may have a queue).
+OWNER_WAIT_S = 15.0
 #: A message that could not be stored is tried again after these seconds, then left out.
 STORE_RETRY_WAITS_S = (0.5, 2.0)
 #: The line a channel leaves for a message with no words of its own: "[photo] https://...".
@@ -1472,7 +1479,7 @@ class ChatbotRuntime:
                 if m.direction == "in":
                     said = self._said(m, seen, 2000)
                     msgs.append(Message(Role.USER, said or "(tin không có chữ)"))
-                elif m.direction in ("out", "owner") and m.text and not m.error:
+                elif m.direction in ("out", "owner") and m.text and not m.lost:
                     msgs.append(Message(Role.ASSISTANT, _data(m.text, 2000)))
             # Drop the tail of the history that repeats the batch being answered.
             while (
@@ -1504,7 +1511,7 @@ class ChatbotRuntime:
     ) -> str:
         lines: list[str] = []
         for m in history:
-            if (m.msg_id and m.msg_id == current.msg_id) or m.error:
+            if (m.msg_id and m.msg_id == current.msg_id) or m.lost:
                 continue
             who = "Bot" if m.direction == "out" else (m.sender_name or m.sender_id or "?")
             if m.text or m.kind in SHAPES:
@@ -1778,7 +1785,7 @@ class ChatbotRuntime:
             (
                 m.at
                 for m in history
-                if m.direction in ("out", "owner") and not m.error and m.text.strip() != APOLOGY
+                if m.direction in ("out", "owner") and not m.lost and m.text.strip() != APOLOGY
             ),
             default=None,
         )
@@ -2145,7 +2152,8 @@ class ChatbotRuntime:
         record: bool = True,
         rest: bool = False,
     ) -> bool:
-        """Send the parts in order; False when the first one failed (nothing went out).
+        """Send the parts in order; False when the first one failed (nothing went out). When
+        nobody can say whether one arrived, the others wait for its echo (``echoed``).
         ``rest``: the start of this answer went out already."""
         if self.senders.get(account.channel) is None:
             return False
@@ -2154,8 +2162,9 @@ class ChatbotRuntime:
             first = index == 0 and not rest
             if not first:
                 await asyncio.sleep(PART_PAUSE_S)
-            msg_id, error, unsent = await self._send_part(account, item, part, first=first)
             if record:
+                # Kept before it goes: when Eve stops meanwhile, the question counts as answered
+                # and its echo is known as Eve's own (RQA4-03).
                 row_id = await asyncio.to_thread(
                     self.store.add_message,
                     bot.id,
@@ -2163,41 +2172,76 @@ class ChatbotRuntime:
                     item.chat_id,
                     "out",
                     part,
-                    msg_id=msg_id,
-                    error=error,
+                    error=SENDING,
                 )
+                error, unsent = await self._send_row(account, item, part, row_id, first=first)
+            else:
+                _, error, unsent = await self._send_part(account, item, part, first=first)
             if error:
-                await asyncio.to_thread(
-                    self.store.log, bot.id, "error", f"Không gửi được: {error}"[:200],
-                    account_id=account.id, chat_id=item.chat_id,
-                )  # fmt: skip
                 if row_id:
                     self._keep_unsent(row_id, item, parts[index:], first=first)
-                    if unsent:
-                        self.spawn(self._send_later(bot.id, item, row_id))
-                return index > 0
+                said = "Chưa rõ đã gửi hay chưa" if error == UNKNOWN else f"Không gửi được: {error}"
+                await asyncio.to_thread(
+                    self.store.log, bot.id, "error", said[:200],
+                    account_id=account.id, chat_id=item.chat_id,
+                )  # fmt: skip
+                if row_id and unsent:
+                    self.spawn(self._send_later(bot.id, item, row_id))
+                return index > 0 or error == UNKNOWN
         if record:
             await asyncio.to_thread(
                 self.store.mark_chat, bot.id, account.id, item.chat_id, bot_spoke=True
             )
         return True
 
+    async def _send_row(
+        self, account: AccountView, item: Incoming, part: str, row_id: int, *, first: bool
+    ) -> tuple[str, bool]:
+        """One stored message out: ``(why it failed, certainly never left Eve)``."""
+        with self.store.on_the_way(account.id, item.chat_id):
+            msg_id, error, unsent = await self._send_part(
+                account, item, part, first=first, row_id=row_id
+            )
+            if await asyncio.to_thread(self.store.settle, row_id, msg_id, error):
+                return "", False  # out, or its echo came although the channel gave no answer
+        return error, unsent
+
+    @staticmethod
+    def _named(sender: Sender, account: AccountView, row_id: int, text: str) -> dict[str, Any]:
+        """The name of a stored message, for a channel that never sends the same name twice."""
+        if not row_id or not getattr(sender, "takes_ref", False):
+            return {}
+        name = f"{account.id}:{row_id}:{text}".encode()
+        return {"ref": hashlib.sha256(name).hexdigest()[:32]}
+
+    async def _in_time(self, send: Coroutine[Any, Any, T], late: T) -> T:
+        """What the owner started from the page is not kept waiting for a long queue: after a
+        while the send goes on by itself (its message in the chat shows how it ends) and the page
+        gets ``late``."""
+        task = self.spawn(send)
+        done, _ = await asyncio.wait({task}, timeout=OWNER_WAIT_S)
+        return task.result() if done else late
+
     async def _send_part(
-        self, account: AccountView, item: Incoming, part: str, *, first: bool
+        self, account: AccountView, item: Incoming, part: str, *, first: bool, row_id: int = 0
     ) -> tuple[str, str, bool]:
         """One message out: ``(its id, why it failed, certainly never left Eve)``."""
         calls = first and item.chat_type == "group"
+        sender = self.senders[account.channel]
         try:
-            msg_id = await self.senders[account.channel].send(
+            msg_id = await sender.send(
                 account,
                 item.chat_id,
                 item.chat_type,
                 part,
                 reply_to=item.msg_id if calls else None,
                 mention=(item.sender_id, item.sender_name) if calls and item.sender_id else None,
+                **self._named(sender, account, row_id, part),
             )
         except EveError as exc:
             logger.warning("chatbot send failed: %s", exc.message[:300])
+            if exc.details.get("unknown"):
+                return "", UNKNOWN, False
             return "", exc.message[:300] or "error", bool(exc.details.get("unsent"))
         return msg_id, "", False
 
@@ -2240,6 +2284,8 @@ class ChatbotRuntime:
     async def _send_failed(self, chat: ChatView, row_id: int) -> tuple[str, bool]:
         """Send a failed answer: ``(why it failed again, certainly never left Eve)``."""
         row = await asyncio.to_thread(self.store.failed_message, chat, row_id)
+        if row.error == SENDING:
+            raise InboxActionError("this message is still being sent", reason="sending")
         bot = await asyncio.to_thread(self.store.bot, chat.bot_id)
         account = self._account(bot, chat.account_id)
         if account is None or self.senders.get(account.channel) is None:
@@ -2259,14 +2305,37 @@ class ChatbotRuntime:
             [row.text],
             False,
         )
-        msg_id, error, unsent = await self._send_part(account, item, parts[0], first=first)
+        await asyncio.to_thread(self.store.send_again, row_id)
+        error, unsent = await self._send_row(account, item, parts[0], row_id, first=first)
         if error:
             return error, unsent
         self._unsent.pop(row_id, None)
-        await asyncio.to_thread(self.store.message_sent, chat, row_id, msg_id)
         if parts[1:]:
             await self._send(bot, account, item, parts[1:], rest=True)
         return "", False
+
+    async def echoed(self, row_id: int) -> None:
+        """The echo of a message shows that it did arrive: the parts after it, which waited for
+        that, go out too, unless somebody wrote in the chat meanwhile. Never raises."""
+        item, parts, _ = self._unsent.pop(row_id, (None, [], False))
+        if item is None or not parts[1:]:
+            return
+        try:
+            bot = await asyncio.to_thread(self.store.bot, item.bot_id)
+            chat = await asyncio.to_thread(self.store.chat, bot.id, item.account_id, item.chat_id)
+            account = self._account(bot, item.account_id)
+            if (
+                chat is None
+                or account is None
+                or await self._now_silent(bot.id, item)
+                or await asyncio.to_thread(self.store.written_since, chat, row_id, item.sender_id)
+            ):
+                return
+            await self._send(bot, account, item, parts[1:], rest=True)
+        except EveError as exc:
+            logger.info("rest of a chatbot answer not sent: %s", exc.message)
+        except Exception:
+            logger.exception("rest of a chatbot answer not sent")
 
     async def resend(self, chat_row_id: int, message_row_id: int) -> None:
         """The owner's "Gửi lại" on an answer of the bot that did not go out."""
@@ -2276,7 +2345,11 @@ class ChatbotRuntime:
                 raise InboxActionError("no bot is on duty in this chat", reason="no_bot")
             if chat.blocked:
                 raise InboxActionError("this chat is blocked", reason="blocked")
-            error, _ = await self._send_failed(chat, message_row_id)
+            if await asyncio.to_thread(self.store.out_of_date, chat, message_row_id):
+                raise InboxActionError(
+                    "the customer has a newer answer already", reason="newer_answer"
+                )
+            error, _ = await self._in_time(self._send_failed(chat, message_row_id), ("", False))
             if error:
                 raise InboxActionError(error, reason="send_failed")
 
@@ -2284,7 +2357,7 @@ class ChatbotRuntime:
     def _target(self, chat: ChatView, history: list[Any]) -> tuple[Incoming, list[Incoming]]:
         """The customer messages a reply answers: those after the last reply, as one turn."""
         last_reply = max(
-            (i for i, m in enumerate(history) if m.direction in ("out", "owner") and not m.error),
+            (i for i, m in enumerate(history) if m.direction in ("out", "owner") and not m.lost),
             default=-1,
         )
         waiting = [m for m in history[last_reply + 1 :] if m.direction == "in"]
@@ -2354,7 +2427,7 @@ class ChatbotRuntime:
         )
         if send:
             # What failed to go out answered nobody (QA4-06).
-            said = [m for m in history if not m.error]
+            said = [m for m in history if not m.lost]
             if not said or said[-1].direction != "in":
                 raise InboxActionError(
                     "the last message is not the customer's", reason="already_answered"
@@ -2385,7 +2458,7 @@ class ChatbotRuntime:
             )
             return {"silent": False, "text": text, "draft": True}
         self._drop_waiting(chat)
-        sent = await self._send(bot, account, item, result.parts)
+        sent = await self._in_time(self._send(bot, account, item, result.parts), True)
         self._count_answer(bot.id, chat.account_id, chat.chat_id)
         if sent and self.judge is not None and chat.chat_type == "group":
             # The bot had stayed silent on a message the owner wanted answered: missed.
@@ -2429,20 +2502,7 @@ class ChatbotRuntime:
         if taken:
             await asyncio.to_thread(self.store.set_mode, chat.id, "human")
         self._drop_waiting(chat)
-        try:
-            msg_id = await sender.send(
-                account,
-                chat.chat_id,
-                chat.chat_type,
-                body,
-                reply_to=quoted.msg_id if quoted and chat.chat_type == "group" else None,
-                owner=True,
-            )
-        except EveError as exc:
-            if taken:
-                await asyncio.to_thread(self.store.set_mode, chat.id, "ai")
-            raise InboxActionError(exc.message[:300], reason="send_failed") from exc
-        await asyncio.to_thread(
+        row_id = await asyncio.to_thread(
             functools.partial(
                 self.store.add_message,
                 chat.bot_id,
@@ -2450,10 +2510,42 @@ class ChatbotRuntime:
                 chat.chat_id,
                 "owner",
                 body,
-                msg_id=msg_id,
+                error=SENDING,
                 sender_name="Chủ",
             )
         )
+
+        async def deliver() -> EveError | None:
+            with self.store.on_the_way(account.id, chat.chat_id):
+                try:
+                    msg_id, failed = (
+                        await sender.send(
+                            account,
+                            chat.chat_id,
+                            chat.chat_type,
+                            body,
+                            reply_to=quoted.msg_id
+                            if quoted and chat.chat_type == "group"
+                            else None,
+                            owner=True,
+                            **self._named(sender, account, row_id, body),
+                        ),
+                        None,
+                    )
+                except EveError as exc:
+                    msg_id, failed = "", exc
+                error = "" if failed is None else failed.message[:300] or "error"
+                if failed is not None and failed.details.get("unknown"):
+                    error, failed = UNKNOWN, None  # the chat shows it; not to be typed again
+                sent = await asyncio.to_thread(self.store.settle, row_id, msg_id, error)
+            return None if sent else failed
+
+        failed = await self._in_time(deliver(), None)
+        if failed is not None:
+            await asyncio.to_thread(self.store.drop_unsent, row_id)
+            if taken:
+                await asyncio.to_thread(self.store.set_mode, chat.id, "ai")
+            raise InboxActionError(failed.message[:300], reason="send_failed") from failed
         await asyncio.to_thread(self.store.clear_draft, chat.id)
         if self.judge is not None and chat.bot_id and chat.chat_type == "group":
             addressee = last_in.sender_id if last_in else ""
@@ -2494,7 +2586,7 @@ class ChatbotRuntime:
             try:
                 await send_file(account, chat.chat_id, chat.chat_type, name, data, note)
             except EveError as exc:
-                if taken:
+                if taken and not exc.details.get("unknown"):
                     await asyncio.to_thread(self.store.set_mode, chat.id, "ai")
                 raise InboxActionError(exc.message[:300], reason="send_failed") from exc
             await asyncio.to_thread(self.store.clear_draft, chat.id)
@@ -2528,7 +2620,7 @@ class ChatbotRuntime:
         item, items = self._target(chat, history)
         item = replace(item, channel=account.channel)
         self._drop_waiting(chat)
-        sent = await self._send(bot, account, item, [body])
+        sent = await self._in_time(self._send(bot, account, item, [body]), True)
         if not sent:
             await asyncio.to_thread(self.store.restore_draft, chat.id, draft)
             raise InboxActionError("the message was not sent", reason="send_failed")

@@ -1100,6 +1100,33 @@ describe("Hộp thư: ảnh và tệp (v0.1.25)", () => {
     );
   });
 
+  it("tells waiting, unknown and out-of-date answers apart (RQA4-03, RQA4-05)", async () => {
+    const user = userEvent.setup();
+    const out = { ...MESSAGE, direction: "out" as const };
+    const unknown = "it is not known whether the message went out";
+    const rows = [
+      { ...out, id: 30, text: "Câu cũ", error: "Zalo cá nhân: internal", can_resend: false },
+      { ...out, id: 31, text: "Còn ạ", error: unknown, can_resend: true },
+      { ...out, id: 32, text: "Giá 50k", error: "sending", can_resend: false },
+    ];
+    api.queue("GET /api/chatbot-inbox/7/messages", jsonResponse(200, rows));
+    api.queue("POST /api/chatbot-inbox/7/messages/31/resend", new Response(null, { status: 204 }));
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    expect(await within(chat).findByText("Đang chờ tới lượt gửi")).toBeInTheDocument();
+    expect(within(chat).getByText("Chưa rõ đã gửi hay chưa")).toBeInTheDocument();
+    expect(within(chat).getAllByText(/^Không gửi được/)).toHaveLength(1);
+    // Only the one that may never have arrived has the button, and it asks first.
+    const again = within(chat).getByRole("button", { name: "Gửi lại" });
+    const ask = answerConfirm(false, true);
+    await user.click(again);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Đã gửi lại cho khách.")).toBeNull();
+    await user.click(again);
+    expect(await screen.findByText("Đã gửi lại cho khách.")).toBeInTheDocument();
+  });
+
   it("plays a video and a voice message, shows an album, and says when a file is gone", async () => {
     const user = userEvent.setup();
     const src = "/api/chatbot-inbox/7/media";

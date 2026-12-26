@@ -15,6 +15,8 @@ const RAW = [
   "Zalo cá nhân: cannot reach the sidecar",
   "channel.zalo_personal.sidecar_secret is not set; set it on the Channels screen",
   "the message was not sent",
+  "it is not known whether the message went out",
+  "Zalo cá nhân: it is not known whether the message went out; it may still arrive, do not send it again",
   "paste the bot token from @BotFather",
   "paste the Page access token",
   "paste the App secret of the Meta app",

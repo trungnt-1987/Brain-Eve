@@ -648,7 +648,11 @@ class Chatbots:
     def start(self, name: str) -> list[asyncio.Task[Any]]:
         if self._tasks:
             return []
+        cut_off = functools.partial(
+            self.runtime.store.sends_cut_off, self.runtime.store.last_message_id()
+        )
         self._tasks = [
+            asyncio.create_task(asyncio.to_thread(cut_off), name=f"eve-chatbot-sends-{name}"),
             asyncio.create_task(self.telegram.supervise(), name=f"eve-chatbot-tg-{name}"),
             asyncio.create_task(self.runtime.profile_loop(), name=f"eve-chatbot-profile-{name}"),
             asyncio.create_task(self.runtime.review_loop(), name=f"eve-chatbot-review-{name}"),

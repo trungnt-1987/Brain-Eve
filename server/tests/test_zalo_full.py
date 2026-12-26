@@ -15,6 +15,7 @@ import httpx
 import pytest
 
 from eve.channels.zalo_personal import ZaloPersonalAdapter, entry_view, sign_eve, sync_view
+from eve.core.errors import EveError
 from eve.mcp.types import Level, Receipt, ToolContext, ToolError
 from eve.state import AppState
 from eve.tools.zalo import ZaloTools, parse_time
@@ -311,3 +312,49 @@ def test_parse_time() -> None:
     day = parse_time("2026-12-06")
     assert day is not None
     assert parse_time("2026-12-06", end=True) == day + 86_400_000 - 1
+
+
+def test_a_send_waits_its_turn_in_the_queue_of_the_sidecar(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RQA4-03: queued, sent, failed or not known; a name is sent once and asked about after."""
+    monkeypatch.setattr("eve.channels.zalo_personal.SEND_ASK_AGAIN_S", 0.0)
+    state.secrets.set("channel.zalo_personal.sidecar_secret", SECRET, actor="t")
+    adapter = adapter_of(state)
+    script: list[Any] = []
+    asked: list[tuple[str, dict[str, Any]]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append((request.url.path, json.loads(request.content)))
+        said = script.pop(0)
+        if isinstance(said, Exception):
+            raise said
+        return httpx.Response(200, json=said)
+
+    adapter._transport = httpx.MockTransport(answer)
+    queued = {"status": "queued"}
+
+    def send(*answers: Any, **kw: Any) -> str | None:
+        script[:] = answers
+        asked.clear()
+        return asyncio.run(adapter.account_send("a" * 12, "42", "chào", "user", **kw))
+
+    lost = httpx.ConnectError("starting again")
+    assert send(queued, queued, lost, {"status": "sent", "msg_id": "9"}, ref="c" * 32) == "9"
+    assert [path for path, _ in asked] == ["/accounts/send"] + ["/accounts/sent"] * 3
+    assert {body["ref"] for _, body in asked} == {"c" * 32}
+    # A sidecar before v0.1.34 knows no names: it answers when the message is out.
+    assert send({"status": "sent", "msg_id": "8"}) == "8"
+    with pytest.raises(EveError) as refused:
+        send(queued, {"status": "failed", "error": "not_logged_in"})
+    assert refused.value.details == {"reason": "not_logged_in", "unsent": True}
+    # No answer to the send itself, a sidecar that forgot it, a queue longer than the patience.
+    for answers in ([httpx.ReadTimeout("20 s")], [queued, {"status": "unknown"}], [queued]):
+        with pytest.raises(EveError) as unknown:
+            send(*answers, patience=0.0 if len(answers) == 1 else 9.0)
+        assert unknown.value.details == {"unknown": True}
+        assert not script
+    # Nothing left Eve: that one is certain.
+    with pytest.raises(EveError) as never:
+        send(lost)
+    assert never.value.details == {"unsent": True}
