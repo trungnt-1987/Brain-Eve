@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../i18n';
 import { setCsrfToken } from '../../api';
+import { setTwoFactorOn } from '../../auth/twoFactor';
 import i18n from '../../i18n';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { CloudStatus, SignIn } from './api';
@@ -56,6 +57,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.unstubAllGlobals();
   setCsrfToken(null);
+  setTwoFactorOn(true);
 });
 
 function sent(key: string): Record<string, unknown>[] {
@@ -97,6 +99,21 @@ describe('CloudBackup', () => {
     expect(await screen.findByText(/Đã xác nhận mã/)).toBeInTheDocument();
     expect(sent('POST /api/backup/cloud/key/confirm')[0]).toEqual({ code: CODE });
     click.mockRestore();
+  });
+
+  it('asks for the password once when two-factor sign-in is off (QA1-10)', async () => {
+    act(() => setTwoFactorOn(false));
+    const user = userEvent.setup();
+    api.queue('POST /api/backup/cloud/key/code', jsonResponse(200, { code: CODE }));
+    render(<CloudBackup data={READY} onChange={vi.fn()} onRestarting={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Xem mã khôi phục' }));
+    const form = screen.getByRole('form');
+    expect(form).not.toHaveTextContent('6 số');
+    expect(form.querySelectorAll('input')).toHaveLength(1);
+    await user.type(within(form).getByLabelText('Mật khẩu hoặc mã PIN'), 'pw');
+    await user.click(within(form).getByRole('button', { name: 'Xem mã khôi phục' }));
+    expect(await screen.findByText(CODE)).toBeInTheDocument();
+    expect(sent('POST /api/backup/cloud/key/code')[0]).toEqual({ secret: 'pw', totp: 'pw' });
   });
 
   it('takes the Google Client ID and secret on the screen, with the password, and never shows the secret', async () => {

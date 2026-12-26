@@ -23,7 +23,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../api';
-import { NO_SECRET, useNoSecret } from '../../auth/twoFactor';
+import { useNoSecret, useTwoFactorOn } from '../../auth/twoFactor';
 import { TotpPrompt } from '../../components/TotpPrompt';
 import { PageNote } from '../../shell/phone/PhoneBar';
 import { Said } from '../../ui/Sheet';
@@ -84,7 +84,8 @@ function size(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 }
 
-/** TOTP prompt with a password (or PIN) field in front: for the recovery key. */
+/** TOTP prompt with a password (or PIN) field in front: for the recovery key. With two-factor
+ * sign-in off the prompt itself asks for the password, which then answers both (QA1-10). */
 export function SecretTotpPrompt(props: {
   title: string;
   help: string;
@@ -97,6 +98,7 @@ export function SecretTotpPrompt(props: {
   const { t } = useTranslation();
   const [secret, setSecret] = useKept(`secret:${props.title}`, '');
   const noSecret = useNoSecret();
+  const field = useTwoFactorOn() && !noSecret;
   return (
     <TotpPrompt
       title={props.title}
@@ -104,11 +106,11 @@ export function SecretTotpPrompt(props: {
       confirmLabel={props.confirmLabel}
       busy={props.busy}
       error={props.error}
-      ready={noSecret || secret.length > 0}
-      onConfirm={(code) => props.onConfirm(noSecret ? NO_SECRET : secret, code)}
+      ready={!field || secret.length > 0}
+      onConfirm={(code) => props.onConfirm(field ? secret : code, code)}
       onCancel={props.onCancel}
     >
-      {!noSecret && (
+      {field && (
         <label className="totp-field">
           <span>{t('cloud.password')}</span>
           <input
