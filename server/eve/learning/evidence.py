@@ -39,6 +39,8 @@ DEFAULT_WEIGHTS: dict[str, float] = {
 }
 HALF_LIFE_DAYS = 30.0
 RETENTION_DAYS = 365
+#: That the memories moved to the new kinds once, and that the owner undid it (N4): kept for good.
+MIGRATION_MARKS = ("memory.migrated", "memory.migration_undone")
 
 
 @dataclass(frozen=True)
@@ -147,8 +149,13 @@ class EvidenceStore:
             return {kind: int(n) for kind, n in session.execute(query)}
 
     def prune(self, *, older_than_days: int = RETENTION_DAYS) -> int:
-        """Delete rows past retention (A.8.10). Returns the number removed."""
+        """Delete rows past retention (A.8.10). Returns the number removed. The marks of the
+        memory migration stay: without them it would run again, also where the owner undid it."""
         cutoff = utcnow() - timedelta(days=older_than_days)
         with self._db.session() as session:
-            result = session.execute(delete(Evidence).where(Evidence.created_at < cutoff))
+            result = session.execute(
+                delete(Evidence).where(
+                    Evidence.created_at < cutoff, Evidence.kind.not_in(MIGRATION_MARKS)
+                )
+            )
             return int(getattr(result, "rowcount", 0) or 0)

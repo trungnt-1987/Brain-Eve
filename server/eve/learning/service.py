@@ -38,7 +38,7 @@ from eve.jobs.models import JobRun, KanbanCard, ScheduledJob
 from eve.learning import capabilities, conversation_log, extract, memory_index, wiki_pages
 from eve.learning.capability_writer import CapabilityWriter
 from eve.learning.curator import CURATOR_ID, Curator
-from eve.learning.evidence import EvidenceStore
+from eve.learning.evidence import MIGRATION_MARKS, EvidenceStore
 from eve.learning.extract import Candidate, WikiItem
 from eve.learning.models import Evidence, LearnedMemory, LearningRun, LearningSettings
 from eve.learning.runtime import LEARNED_PREFIX
@@ -1440,7 +1440,7 @@ class LearningService:
         with self._db.session() as session:
             row = session.scalars(
                 select(Evidence)
-                .where(Evidence.kind.in_(("memory.migrated", "memory.migration_undone")))
+                .where(Evidence.kind.in_(MIGRATION_MARKS))
                 .order_by(Evidence.id.desc())
                 .limit(1)
             ).first()
