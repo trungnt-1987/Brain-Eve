@@ -280,6 +280,28 @@ def test_push_encrypts_checks_and_stores_a_refreshed_token(
     assert not any(Path(c[c.index("--config") + 1]).exists() for c in runner.commands)
 
 
+def test_a_push_that_breaks_keeps_the_refreshed_token(
+    service: tuple[CloudBackup, FakeHttp, FakeRclone], tmp_path: Path
+) -> None:
+    """DEV5-07: rclone had the new token, Eve kept the spent one and the next run failed."""
+    svc, _, runner = service
+    ready_key(svc)
+    connect(svc, "google")
+    runner.refresh = True
+
+    def slow(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        done = runner(args)
+        if args[3] == "copy":
+            raise subprocess.TimeoutExpired(args, 6 * 3600)
+        return done
+
+    svc.runner = slow
+    with pytest.raises(subprocess.TimeoutExpired):
+        svc.push(tmp_path, keep_days=90, actor="t")
+    assert json.loads(svc.secrets.get("sync.cloud.google.token"))["access_token"] == "at-2"
+    assert not any(Path(c[c.index("--config") + 1]).exists() for c in runner.commands)
+
+
 def test_plain_push_after_encryption_is_switched_off(
     service: tuple[CloudBackup, FakeHttp, FakeRclone], tmp_path: Path
 ) -> None:

@@ -856,7 +856,8 @@ class CloudBackup:
         tokens: dict[str, str] | None = None,
         targets: dict[str, dict[str, Any]] | None = None,
     ) -> Iterator[Path]:
-        """A private rclone config for one run; refreshed tokens are stored back after it."""
+        """A private rclone config for one run; refreshed tokens are stored back after it, also
+        when the run failed: the old token may be spent (OneDrive gives a new one each time)."""
         data = self.state()
         if targets is not None:
             data = {**data, "targets": targets}
@@ -872,19 +873,22 @@ class CloudBackup:
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
                 parser.write(handle)
-            yield path
-            if own:
-                after = configparser.ConfigParser(interpolation=None)
-                with contextlib.suppress(OSError, configparser.Error):
-                    after.read(path, encoding="utf-8")
-                for provider in PROVIDERS.values():
-                    new = after.get(provider.remote, "token", fallback="")
-                    if new and new != tokens.get(provider.key):
-                        self.secrets.set(
-                            self._secret(provider.key), new, description="cloud backup"
-                        )
+            try:
+                yield path
+            finally:
+                if own:
+                    self._keep_tokens(path, tokens)
         finally:
             path.unlink(missing_ok=True)
+
+    def _keep_tokens(self, config: Path, tokens: dict[str, str]) -> None:
+        after = configparser.ConfigParser(interpolation=None)
+        with contextlib.suppress(OSError, configparser.Error):
+            after.read(config, encoding="utf-8")
+        for provider in PROVIDERS.values():
+            new = after.get(provider.remote, "token", fallback="")
+            if new and new != tokens.get(provider.key):
+                self.secrets.set(self._secret(provider.key), new, description="cloud backup")
 
     def _remote(self, provider: Provider, encrypted: bool) -> str:
         return f"{provider.remote}-crypt:" if encrypted else f"{provider.remote}:"

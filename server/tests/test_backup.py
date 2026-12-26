@@ -187,6 +187,10 @@ def test_rclone_push(tmp_path: Path) -> None:
     subs = [c[3] for c in runner.calls]
     assert subs == ["listremotes", "copy", "cryptcheck", "delete", "copy"]
     assert runner.calls[0][1:3] == ["--config", str(config)]
+    # What the delete takes away is neither sent nor asked for (DEV5-07: it was sent every time).
+    for sub in ("copy", "cryptcheck"):
+        call = next(c for c in runner.calls if c[3] == sub)
+        assert call[call.index("--max-age") + 1] == "90d"
 
     failing = Rclone("rclone", config, FakeRunner(fail={"cryptcheck"}))
     assert failing.push(tmp_path, ["nas-crypt:eve"])[0].message == "check failed"
