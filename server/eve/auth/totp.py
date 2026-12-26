@@ -50,13 +50,6 @@ def verify(secret: str, code: str, last_step: int | None, now: float | None = No
     return None
 
 
-def current_code(secret: str, now: float | None = None) -> str:
-    """Code for ``now`` (used by tests and the CLI self-check)."""
-    return pyotp.TOTP(secret, digits=DIGITS, interval=PERIOD).at(
-        time.time() if now is None else now
-    )
-
-
 # ---- recovery codes (v0.0.3 Đợt 5, 5B) ------------------------------------------------------
 
 #: No 0/O/1/I/L, so a code copied by hand onto paper is typed back without mistakes.

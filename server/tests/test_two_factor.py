@@ -18,7 +18,7 @@ from eve.auth.setup_code import OwnerSetup
 from eve.core.db import utcnow
 from eve.jobs.inbox import InboxKind
 from eve.state import AppState
-from tests.conftest import PASSWORD
+from tests.conftest import PASSWORD, current_code
 
 
 @pytest.fixture
@@ -53,7 +53,7 @@ def _turn_on(client: TestClient) -> tuple[str, list[str]]:
     assert start.json()["qr"].startswith("data:image/svg+xml;base64,")
     assert start.json()["uri"].startswith("otpauth://totp/Eve:trung")
     done = client.post(
-        "/api/auth/2fa/enable", json={"totp": totp.current_code(secret)}, headers=_csrf(client)
+        "/api/auth/2fa/enable", json={"totp": current_code(secret)}, headers=_csrf(client)
     )
     assert done.status_code == 200, done.text
     return secret, done.json()["recovery_codes"]
@@ -111,7 +111,7 @@ def test_turn_on_then_sign_in_with_code_or_recovery(
     assert bad.json()["error"]["code"] == "wrong_password"
     start = client.post("/api/auth/2fa/start", json={"password": PASSWORD}, headers=_csrf(client))
     wrong = client.post("/api/auth/2fa/enable", json={"totp": "000000"}, headers=_csrf(client))
-    if totp.current_code(start.json()["secret"]) != "000000":
+    if current_code(start.json()["secret"]) != "000000":
         assert wrong.status_code == 400
         assert wrong.json()["error"]["code"] == "wrong_code"
     secret, codes = _turn_on(client)
@@ -133,7 +133,7 @@ def test_turn_on_then_sign_in_with_code_or_recovery(
     assert asked.json()["error"]["code"] == "totp_required"
     assert _user(state).failed_logins == 0  # asking for the code is not a failure
     # The code that turned two-factor on cannot be used again.
-    assert _login(client, totp.current_code(secret)).status_code == 401
+    assert _login(client, current_code(secret)).status_code == 401
     by_recovery = _login(client, codes[3].lower().replace("-", " "))
     assert by_recovery.status_code == 200, by_recovery.text
     assert by_recovery.json()["recovery_left"] == 9
@@ -149,7 +149,7 @@ def test_pending_secret_expires(client: TestClient, state: AppState, plain_owner
     with state.core.db.session() as session:
         session.execute(update(User).values(totp_pending_at=utcnow() - timedelta(minutes=16)))
     late = client.post(
-        "/api/auth/2fa/enable", json={"totp": totp.current_code(secret)}, headers=_csrf(client)
+        "/api/auth/2fa/enable", json={"totp": current_code(secret)}, headers=_csrf(client)
     )
     assert late.status_code == 400
     assert late.json()["error"]["code"] == "two_factor_expired"
@@ -270,7 +270,7 @@ def test_setup_page_with_two_factor_returns_codes(client: TestClient, state: App
             "username": "chu.may",
             "password": PASSWORD,
             "secret": secret,
-            "totp": totp.current_code(secret),
+            "totp": current_code(secret),
         },
     )
     assert done.status_code == 200, done.text

@@ -10,13 +10,12 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from eve.auth import totp
 from eve.core.config import Settings
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, Tool, ToolContext
 from eve.projects.service import InvalidProjectError
 from eve.providers.base import ProviderError, Role, ToolCall
 from eve.state import AppState
-from tests.conftest import login
+from tests.conftest import current_code, login
 from tests.fakes import FakeProvider
 from tests.test_chat import WS_URL, owner_id, reply, ws_headers
 
@@ -230,7 +229,7 @@ def test_plugins_api(client: TestClient, state: AppState, owner_secret: str) -> 
     assert listed[0]["tools"][0]["name"] == "greet"
     refused = client.post("/api/plugins/hello/enable", json={}, headers=headers)
     assert refused.status_code == 400
-    code = totp.current_code(owner_secret, time.time() + 30)
+    code = current_code(owner_secret, time.time() + 30)
     on = client.post(
         "/api/plugins/hello/enable", json={"acknowledge_code": True, "code": code}, headers=headers
     )

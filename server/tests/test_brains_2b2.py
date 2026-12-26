@@ -24,7 +24,6 @@ import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
-from eve.auth import totp
 from eve.auth.models import User
 from eve.backup.archive import verify_backup
 from eve.brains import bundle, sealed
@@ -46,7 +45,7 @@ from eve.security.models import AuditEvent
 from eve.state import AppState
 from eve.teams.acceptance import CHECKING as ACCEPT_CHECKING
 from eve.teams.models import Team, TeamJob, TeamMandate, TeamTurn
-from tests.conftest import login
+from tests.conftest import current_code, login
 from tests.test_brains import err, new_brain
 
 PASSWORD = "mat-khau-xuat-rat-dai"  # test only
@@ -60,7 +59,7 @@ def code(state: AppState, owner_secret: str) -> Any:
         with state.core.db.session() as session:
             for user in session.query(User):
                 user.totp_last_step = None
-        return totp.current_code(owner_secret)
+        return current_code(owner_secret)
 
     return make
 
