@@ -117,6 +117,12 @@ describe('OverviewPage', () => {
     expect(screen.queryByRole('heading', { name: /Trung/ })).not.toBeInTheDocument();
   });
 
+  it('names the day of the next background run when it is not today (QA1-11)', async () => {
+    fetchMock.queue('GET /api/jobs', jsonResponse(200, [job('b', 'Tóm tắt email', { action: 'prompt', next_run_at: '2099-12-30T22:00:00Z' })]));
+    renderPage();
+    expect(await screen.findByRole('link', { name: /Tóm tắt email lúc 3[01]\/12\/2099 \d\d:00/ })).toBeInTheDocument();
+  });
+
   it('shows what needs attention, reminders, chatbots and the system', async () => {
     renderPage();
     const todo = card('Việc cần xử lý');
