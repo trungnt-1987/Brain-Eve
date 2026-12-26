@@ -10,6 +10,7 @@ instructions, so a picker (the chatbot of Đợt 3) can read it cheaply.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -30,6 +31,7 @@ from eve.agents.store import (
 from eve.auth.avatar import MAX_BYTES as AVATAR_MAX_BYTES
 from eve.auth.avatar import InvalidAvatarError
 from eve.auth.routes import BackgroundSessionDep, SessionDep, StateDep
+from eve.auth.service import SessionInfo
 from eve.brain.notes import render_note
 from eve.core.errors import EveError, NotFoundError
 from eve.files.area import FileArea
@@ -481,7 +483,7 @@ async def upload_agent_avatar(
     slug: SlugPath, request: Request, state: StateDep, info: SessionDep
 ) -> dict[str, str | None]:
     """Use a picture for the assistant: the raw bytes of a square PNG the web app made."""
-    state.agents.get(slug)
+    await asyncio.to_thread(state.agents.get, slug)
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "image/png":
         raise InvalidAvatarError("picture must be a PNG file")
     declared = request.headers.get("content-length", "")
@@ -494,8 +496,14 @@ async def upload_agent_avatar(
         if size > AVATAR_MAX_BYTES:
             raise InvalidAvatarError(f"picture must be at most {AVATAR_MAX_BYTES // 1024} KB")
         chunks.append(chunk)
+    return await asyncio.to_thread(_keep_avatar, state, request, info, slug, b"".join(chunks))
+
+
+def _keep_avatar(
+    state: AppState, request: Request, info: SessionInfo, slug: str, data: bytes
+) -> dict[str, str | None]:
     store = _avatars(state)
-    name = store.save(b"".join(chunks))
+    name = store.save(data)
     try:
         commit, before = state.agents.set_avatar_image(slug, name, actor=info.username)
     except BaseException:
@@ -952,13 +960,16 @@ def _plan(state: AppState, data: bytes) -> dict[str, Any]:
 async def preview_import(request: Request, state: StateDep, _: SessionDep) -> dict[str, Any]:
     """What an uploaded ``.zip`` holds; nothing is written. What already exists in this Brain
     is kept as it is (the receiver's version wins, as in ma_nguon-mau)."""
-    return _plan(state, await _body(request))
+    return await asyncio.to_thread(_plan, state, await _body(request))
 
 
 @router.post("/api/agents/import", status_code=201)
 async def import_package(request: Request, state: StateDep, info: SessionDep) -> dict[str, Any]:
     """Add what the package holds and this Brain lacks, in one commit."""
-    data = await _body(request)
+    return await asyncio.to_thread(_import, state, request, info, await _body(request))
+
+
+def _import(state: AppState, request: Request, info: SessionInfo, data: bytes) -> dict[str, Any]:
     package = read_share(data)
     plan = _plan(state, data)
     files: dict[str, str] = {}

@@ -6,6 +6,7 @@ bảo mật (round 12 S3 to S5)."""
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -484,12 +485,13 @@ async def upload_avatar(request: Request, state: StateDep, info: SessionDep) -> 
         if size > AVATAR_MAX_BYTES:
             raise InvalidAvatarError(f"picture must be at most {AVATAR_MAX_BYTES // 1024} KB")
         chunks.append(chunk)
-    state.auth.set_avatar(
+    await asyncio.to_thread(
+        state.auth.set_avatar,
         info.user_id,
         b"".join(chunks),
         ip=client_ip(request.scope, state.settings.trusted_proxy_header),
     )
-    return _fresh(request, state)
+    return await asyncio.to_thread(_fresh, request, state)
 
 
 @router.delete("/avatar")

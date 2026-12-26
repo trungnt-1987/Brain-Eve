@@ -109,7 +109,7 @@ def list_approvals(
     response.headers["Cache-Control"] = "no-store"
     items = state.approvals.listing(which, limit=limit)
     return ApprovalList(
-        items=[ApprovalOut.of(v) for v in items], pending=state.approvals.pending_count()
+        items=[ApprovalOut.of(v) for v in items], pending=state.approvals.pending_count(fresh=True)
     )
 
 
