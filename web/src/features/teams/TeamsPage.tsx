@@ -176,6 +176,9 @@ type Autonomy = (typeof AUTONOMY)[number];
 /** Stops "Thử lại" does not undo: a decision is waited for (approvals, acceptance) or a limit. */
 const NO_RETRY = ['approval', 'limit', 'acceptance_checking', 'acceptance_review'];
 const MESSAGE_POLL = 3000;
+/** Nobody writes and nothing new came for QUIET_AFTER: the chat of a team asks less often. */
+const QUIET_POLL = 12000;
+const QUIET_AFTER = 60000;
 const LIST_POLL = 15000;
 
 function message(err: unknown): string {
@@ -593,6 +596,9 @@ function ChatPane({
   const draftKey = useRef(clickKey());
   const bottom = useRef<HTMLDivElement>(null);
   const last = useRef(0);
+  /** When something last happened here, and whether that is long ago. */
+  const stirred = useRef(0);
+  const [quiet, setQuiet] = useState(false);
   const archived = team.status === 'archived';
 
   /** The owner's emoji of one message, from the answer of the server (no wait for the poll). */
@@ -619,6 +625,8 @@ function ChatPane({
         });
       }
       setPending(page.pending);
+      if (newest || page.pending.length > 0 || stirred.current === 0) stirred.current = Date.now();
+      setQuiet(Date.now() - stirred.current >= QUIET_AFTER);
       const placed = await listReactions(team.id, lastReaction.current);
       if (placed.length) lastReaction.current = Math.max(lastReaction.current, ...placed.map((r) => r.id));
       // The owner's own emoji come back whole each time, so one that was changed or taken away
@@ -629,7 +637,7 @@ function ChatPane({
     }
   }, [team.id, setError]);
 
-  usePoll(poll, MESSAGE_POLL);
+  usePoll(poll, quiet ? QUIET_POLL : MESSAGE_POLL);
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: 'end' });
