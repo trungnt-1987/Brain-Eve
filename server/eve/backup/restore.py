@@ -90,7 +90,7 @@ def read_recovery(raw: bytes) -> RecoveryFile:
         raise RestoreError("Tệp khoá khôi phục quá lớn.")
     try:
         data = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as exc:
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
         raise RestoreError("Đây không phải Tệp khoá khôi phục của Eve.") from exc
     if not isinstance(data, dict) or data.get("format") != "eve-recovery/1":
         raise RestoreError("Đây không phải Tệp khoá khôi phục của Eve.")

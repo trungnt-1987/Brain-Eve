@@ -253,6 +253,8 @@ def test_recovery_file_holds_code_and_keys(
     assert svc.status([brain, "zzzz9999"])["key"]["stale_brains"] == 1
     with pytest.raises(restore.RestoreError):
         restore.read_recovery(b'{"format": "eve-recovery/1", "code": "x"}')
+    with pytest.raises(restore.RestoreError):  # nested past any reading (R3S-05)
+        restore.read_recovery(b"[" * 60_000)
 
 
 # ------------------------------------------------------------------------------- rclone runs

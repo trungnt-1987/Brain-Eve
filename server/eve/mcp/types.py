@@ -172,7 +172,8 @@ class ConfirmRequest:
     source: str
     arguments: str
     max_grant_minutes: int
-    #: Asked because the chat holds third-party text (SR-01), not only for the tool's level.
+    #: Asked because the chat holds third-party text (SR-01), not only for the tool's level. The
+    #: page says so in the owner's language.
     untrusted: bool = False
     #: Only a person who saw this request may say yes (``ConfirmDecision.by_owner``): the Hub
     #: refuses any other yes, so a confirmer that answers by itself cannot let it through.

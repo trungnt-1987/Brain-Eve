@@ -140,7 +140,8 @@
     "lost": {
       "cut": "Mất kết nối khi Eve đang trả lời nên câu trả lời dừng ở đây.",
       "waiting": "Mất kết nối khi Eve đang trả lời và câu trả lời chưa được lưu. Nếu Eve viết xong, câu trả lời sẽ hiện ở đây.",
-      "missing": "Mất kết nối trước khi câu hỏi tới Eve. Câu hỏi chưa được gửi và đã được đặt lại vào ô nhập."
+      "missing": "Mất kết nối trước khi câu hỏi tới Eve. Câu hỏi chưa được gửi và đã được đặt lại vào ô nhập.",
+      "elsewhere": "Mất kết nối trước khi câu hỏi tới Eve. Câu hỏi chưa được gửi, mở lại cuộc trò chuyện đó để thấy nó trong ô nhập."
     },
     "error": {
       "offline": "Chưa kết nối tới máy chủ. Vui lòng chờ giây lát.",
@@ -173,6 +174,7 @@
     "confirm": {
       "title": "Cho phép Eve chạy \"{{name}}\"?",
       "serviceTitle": "{{service}} hỏi trước khi làm việc này",
+      "untrusted": "Cuộc trò chuyện này đã đọc nội dung từ web hoặc bên ngoài, có thể chứa chỉ dẫn ẩn. Hãy xem phần dưới có đúng việc bạn muốn không rồi mới cho phép.",
       "serviceHelp": "Đây là nội dung do dịch vụ gửi đến. Bạn đọc kỹ rồi chọn; nếu từ chối thì không có gì được thực hiện.",
       "once": "Cho phép lần này",
       "minutes": "Cho phép {{count}} phút",

@@ -332,6 +332,20 @@ describe('ChatPage', () => {
       expect(ws.sent).toHaveLength(1);
     });
 
+    it('keeps such a question for its own chat when another one is open meanwhile (R3S-02)', async () => {
+      const user = await cut(false);
+      await user.click(await screen.findByText(CONV.title));
+      await user.type(box(), 'nháp B');
+      const ws = await back();
+      await after(2600);
+      expect(box()).toHaveValue('nháp B');
+      expect(screen.getByText(/mở lại cuộc trò chuyện đó/)).toBeInTheDocument();
+      await user.clear(box());
+      await user.click(screen.getByRole('button', { name: /Cuộc trò chuyện mới/ }));
+      expect(box()).toHaveValue('Kể chuyện dài');
+      expect(ws.sent.map((f) => (f as { type: string }).type)).toEqual(['hello']);
+    });
+
     it('finds the chat a first question started when even its start was lost', async () => {
       const lists = [[], [CONV]];
       const answer = fetchApi.fn.getMockImplementation() as typeof fetch;
@@ -375,9 +389,12 @@ describe('ChatPage', () => {
     });
     // v0.1.13: a running tool shows only soft dots, never its name or count.
     expect(screen.queryByText('Đang chạy 1 công cụ…')).not.toBeInTheDocument();
-    expect(document.querySelector('.cx-typing')).not.toBeNull();
+    expect(document.querySelectorAll('.cx-typing')).toHaveLength(1);
+    const shown = vi.fn();
+    Element.prototype.scrollIntoView = shown;
     act(() => {
       ws.emit({
+        untrusted: true,
         type: 'tool_confirm',
         id: 'q1',
         tool: 'm__fs__delete',
@@ -391,6 +408,9 @@ describe('ChatPage', () => {
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveTextContent('Cho phép Eve chạy "m__fs__delete"?');
     expect(dialog).toHaveTextContent('/tmp/x');
+    expect(dialog).toHaveTextContent('có thể chứa chỉ dẫn ẩn');
+    expect(shown).toHaveBeenCalled(); // below a long chat nobody sees the question (R3B-02)
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
     await user.click(within(dialog).getByRole('button', { name: 'Cho phép 15 phút' }));
     expect(ws.sent.at(-1)).toEqual({ type: 'confirm', id: 'q1', approve: true, minutes: 15 });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();

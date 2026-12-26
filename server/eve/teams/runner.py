@@ -29,7 +29,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
@@ -50,7 +50,14 @@ from eve.mcp.hub import McpHub
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, ToolContext
 from eve.projects.scope import ALL_PROJECTS, ProjectScope, ProjectView, project_ref, work_ref
 from eve.providers import catalog
-from eve.providers.base import Completion, Message, ProviderRequest, Role, ToolCall
+from eve.providers.base import (
+    CancelToken,
+    Completion,
+    Message,
+    ProviderRequest,
+    Role,
+    ToolCall,
+)
 from eve.teams.docs import TeamDocs, flat_line
 from eve.teams.judge import (
     ASK_PEER_PER_TURN,
@@ -365,6 +372,8 @@ class TeamRunner:
         self._tasks: dict[str, asyncio.Task[None]] = {}
         #: Replies being written now; "Dừng" closes any other one left "running".
         self._answering: set[int] = set()
+        #: Work under way: its stop, and whether it is still wanted (see ``_stoppable``).
+        self._live: dict[CancelToken, Callable[[], bool]] = {}
         self.teams.answering = lambda: set(self._answering)
         self._locks: dict[tuple[str, str], asyncio.Lock] = {}
         self._slots: dict[str, asyncio.Semaphore] = {}
@@ -444,8 +453,25 @@ class TeamRunner:
             ).all()
         return list(replies), list(jobs)
 
+    @contextlib.contextmanager
+    def _stoppable(self, wanted: Callable[[], bool]) -> Iterator[CancelToken]:
+        """Work that ends, a running tool too, once it is no longer ``wanted``: the job was
+        cancelled or edited, or its team archived (R3B-01). The owner's action kicks the loop."""
+        stop = CancelToken()
+        self._live[stop] = wanted
+        try:
+            yield stop
+        finally:
+            del self._live[stop]
+
+    async def _stop_unwanted(self) -> None:
+        for stop, wanted in list(self._live.items()):
+            if not stop.cancelled and not await asyncio.to_thread(wanted):
+                stop.cancel()
+
     async def tick(self) -> None:
         self._idle = False
+        await self._stop_unwanted()
         await self._housekeeping()
         # 4E: products waiting for their acceptance check (also after a restart). A check
         # needs no Model, so it runs while the Models rest too.
@@ -942,6 +968,7 @@ class TeamRunner:
         job_id: int | None = None,
         gate: _Gate | None = None,
         steps: list[Any] | None = None,
+        stop: CancelToken | None = None,
     ) -> str:
         steps = steps if steps is not None else await self._steps(agent)
         provider = steps[0].provider if steps else ""
@@ -954,12 +981,12 @@ class TeamRunner:
             await asyncio.to_thread(self._spent, turn_id, job_id)
             answered: list[tuple[Any, str]] = []
             if gate is None:
-                completion, used = await self.providers.complete(request, steps)
+                completion, used = await self.providers.complete(request, steps, stop)
                 answered.append((used, completion.model))
                 await asyncio.to_thread(self._usage, turn_id, completion, used)
                 text = str(completion.text or "")
             else:
-                text = await self._with_tools(request, steps, gate, turn_id, answered)
+                text = await self._with_tools(request, steps, gate, turn_id, answered, stop)
             # Never silently another Model than the assistant's own (QA5-001).
             note = (
                 await asyncio.to_thread(
@@ -993,8 +1020,11 @@ class TeamRunner:
         gate: _Gate,
         turn_id: int | None = None,
         answered: list[tuple[Any, str]] | None = None,
+        stop: CancelToken | None = None,
     ) -> str:
-        """``providers.complete`` in a loop with Eve's tools, every call through the gate."""
+        """``providers.complete`` in a loop with Eve's tools, every call through the gate. ``stop``
+        ends the answer and a tool that runs at once."""
+        stop = stop or CancelToken()
         hub = self.hub
         if hub is None:
             raise EveError("tools are not available")
@@ -1036,7 +1066,7 @@ class TeamRunner:
                     "and end your turn.",
                     "held",
                 )
-            outcome = await hub.call(call, gate.ctx, Mode.FULL, _gate_confirm(gate))
+            outcome = await hub.call(call, gate.ctx, Mode.FULL, _gate_confirm(gate), stop)
             gate.used.append(call.name)
             third_party = tool is not None and tool.untrusted_output
             if third_party or (outcome.receipt is not None and outcome.receipt.untrusted):
@@ -1055,7 +1085,7 @@ class TeamRunner:
         texts: list[str] = []
 
         async def ask(attempt: ProviderRequest) -> Completion:
-            got: tuple[Completion, Any] = await self.providers.complete(attempt, steps)
+            got: tuple[Completion, Any] = await self.providers.complete(attempt, steps, stop)
             completion, used = got
             if answered is not None:
                 answered.append((used, completion.model))
@@ -1075,7 +1105,7 @@ class TeamRunner:
                     max_tool_rounds=WORK_ROUNDS,
                 )
             )
-            if not completion.tool_calls:
+            if not completion.tool_calls or stop.cancelled:
                 break
             messages.append(
                 Message(Role.ASSISTANT, completion.text, tool_calls=completion.tool_calls)
@@ -1083,6 +1113,8 @@ class TeamRunner:
             for call in completion.tool_calls:
                 text, _ = await run(call)
                 messages.append(Message(Role.TOOL, text, tool_call_id=call.id, name=call.name))
+            if stop.cancelled:
+                break
         if said and not texts and not gate.held and await asyncio.to_thread(gate.alive):
             await ask(final_ask(request, said))  # asked once more, as reminders do (RQA3-02)
         return "\n\n".join(texts)
@@ -2309,43 +2341,64 @@ class TeamRunner:
             job = session.get(TeamJob, job_id)
             return bool(job is not None and job.untrusted)
 
+    def _job_running(self, job_id: int) -> bool:
+        with self._db.session() as session:
+            job = session.get(TeamJob, job_id)
+            team = session.get(Team, job.team_id) if job is not None else None
+            return bool(job and team and team.status == "active" and job.status == "running")
+
     def _job_scope(self, job_id: int) -> str | None:
         with self._db.session() as session:
             job = session.get(TeamJob, job_id)
             return work_ref(job.origin) if job is not None else None
 
     async def _run_approved(self, job_id: int, team_id: str) -> None:
-        hub = self.hub
         untrusted = await asyncio.to_thread(self._job_untrusted, job_id)
         scope = await asyncio.to_thread(self._job_scope, job_id)
         while (held := await asyncio.to_thread(self._consume, job_id)) is not None:
             approval_id, step_id, ops = held
-            results = []
-            for op in ops:
-                text = "not run: tools are not available"
-                if hub is not None:
-                    call = ToolCall(
-                        id=uuid.uuid4().hex,
-                        name=str(op.get("tool", "")),
-                        arguments=dict(op.get("arguments") or {}),
-                    )
-                    if fingerprint(call.name, call.arguments) != op.get("fingerprint"):
-                        text = "not run: the call does not match what was approved"
-                    else:
-                        ctx = ToolContext(
-                            actor=f"team:{team_id}",
-                            conversation_id=_conv(team_id, job_id),
-                            untrusted=untrusted,
-                            scope_ref=scope,
-                        )
-                        try:
-                            outcome = await hub.call(call, ctx, Mode.FULL, _approve)
-                            text = f"{outcome.status}: {_clip(outcome.text, 1500)}"
-                        except Exception:  # a tool's own error is an outcome, not this
-                            logger.warning("approved team call failed", exc_info=True)
-                            text = "error: lỗi nội bộ, không rõ lời gọi đã chạy hay chưa"
-                results.append({"tool": op.get("tool"), "result": text})
+            with self._stoppable(lambda: self._job_running(job_id)) as stop:
+                results = await self._run_ops(ops, team_id, job_id, untrusted, scope, stop)
             await asyncio.to_thread(self._approved_results, approval_id, step_id, results)
+
+    async def _run_ops(
+        self,
+        ops: list[dict[str, Any]],
+        team_id: str,
+        job_id: int,
+        untrusted: bool,
+        scope: str | None,
+        stop: CancelToken,
+    ) -> list[dict[str, Any]]:
+        hub = self.hub
+        results = []
+        for op in ops:
+            text = "not run: tools are not available"
+            if stop.cancelled:
+                text = "not run: the job was stopped or changed"
+            elif hub is not None:
+                call = ToolCall(
+                    id=uuid.uuid4().hex,
+                    name=str(op.get("tool", "")),
+                    arguments=dict(op.get("arguments") or {}),
+                )
+                if fingerprint(call.name, call.arguments) != op.get("fingerprint"):
+                    text = "not run: the call does not match what was approved"
+                else:
+                    ctx = ToolContext(
+                        actor=f"team:{team_id}",
+                        conversation_id=_conv(team_id, job_id),
+                        untrusted=untrusted,
+                        scope_ref=scope,
+                    )
+                    try:
+                        outcome = await hub.call(call, ctx, Mode.FULL, _approve, stop)
+                        text = f"{outcome.status}: {_clip(outcome.text, 1500)}"
+                    except Exception:  # a tool's own error is an outcome, not this
+                        logger.warning("approved team call failed", exc_info=True)
+                        text = "error: lỗi nội bộ, không rõ lời gọi đã chạy hay chưa"
+            results.append({"tool": op.get("tool"), "result": text})
+        return results
 
     def _approved_results(
         self, approval_id: int, step_id: int | None, results: list[dict[str, Any]]
@@ -2477,7 +2530,10 @@ class TeamRunner:
                 message = error_text(exc) if isinstance(exc, EveError) else "lỗi nội bộ"
                 if not isinstance(exc, EveError):
                     logger.warning("team step failed", exc_info=True)
+                wanted = await asyncio.to_thread(self._still_running, job_id, step.id)
                 await asyncio.to_thread(self._step_failed, step.id, turn_id, message)
+                if not wanted:  # cancelled or edited meanwhile: nothing to stop for the owner
+                    return "stopped"
                 await asyncio.to_thread(
                     self._block,
                     job_id,
@@ -2610,9 +2666,18 @@ class TeamRunner:
             gate.on_outside = lambda entry: self._remember_run(step.id, entry)
             gate.alive = lambda: self._still_running(job_id, step.id)
             gate.on_taint = lambda: self._taint_job(job_id)
-        text = await self._call(
-            turn_id, team_id, agent, system, prompt, job_id=job_id, gate=gate, steps=steps
-        )
+        with self._stoppable(lambda: self._still_running(job_id, step.id)) as stop:
+            text = await self._call(
+                turn_id,
+                team_id,
+                agent,
+                system,
+                prompt,
+                job_id=job_id,
+                gate=gate,
+                steps=steps,
+                stop=stop,
+            )
         if gate is not None and self.hub is not None:
             untrusted = (
                 untrusted or gate.tainted or await asyncio.to_thread(self.hub.tainted, gate.ctx)

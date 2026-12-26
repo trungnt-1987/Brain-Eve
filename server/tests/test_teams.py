@@ -812,6 +812,66 @@ def test_cancelled_job_runs_no_more_tools_and_secrets_are_not_held(brain: AppSta
     assert brain.team_runner._still_running(10**6, 10**6) is False
 
 
+@pytest.mark.parametrize("approved", [False, True])
+def test_cancel_ends_a_running_tool_and_the_next_job_starts(
+    brain: AppState, approved: bool
+) -> None:
+    """R3B-01: the job said "Đã huỷ" while its tool ran on and the next one waited for it."""
+    ended: list[str] = []
+    began: list[str] = []
+
+    async def slow(args: dict[str, Any], ctx: ToolContext) -> str:
+        began.append(args["to"])
+        try:
+            await asyncio.sleep(60)
+        finally:
+            ended.append(args["to"])
+        return "sent"
+
+    brain.tooling.hub.register(
+        Tool(
+            name="send_mail",
+            description="Send an email.",
+            parameters={"type": "object", "properties": {"to": {"type": "string"}}},
+            level=Level.FULL if approved else Level.READONLY,
+            source="builtin",
+            handler=slow,
+        )
+    )
+    calls = [
+        ToolCall(id=f"t{n}", name="send_mail", arguments={"to": f"{n}@example.com"}) for n in (1, 2)
+    ]
+    first = ["ok", *calls, "chờ duyệt"] if approved else ["ok", calls[0]]
+    provider = Play([*first, "ok", "phần hai", "Xong việc hai."])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    brain.teams.post(tid, "Việc một", client_msg_id="c-0000031", as_job=True, actor="t")
+    if approved:
+        drain(brain)
+        for card in brain.teams.approvals(tid):
+            decide(brain, tid, card.id, "approve", actor="t", key=f"k-000000{card.id}")
+
+    async def scenario() -> None:
+        loop = asyncio.create_task(brain.team_runner.loop_forever())
+        try:
+            while not began:
+                await asyncio.sleep(0.01)
+            [one] = brain.teams.jobs(tid)
+            await asyncio.to_thread(brain.teams.command, tid, one.id, "cancel", actor="t")
+            await asyncio.to_thread(
+                brain.teams.post, tid, "Việc hai", client_msg_id="c-0000032", as_job=True, actor="t"
+            )
+            while "done" not in {j.status for j in brain.teams.jobs(tid)}:
+                await asyncio.sleep(0.01)
+        finally:
+            loop.cancel()
+            await asyncio.gather(loop, return_exceptions=True)
+
+    asyncio.run(real_timeout(scenario()))
+    assert (began, ended) == (["1@example.com"], ["1@example.com"])  # the second call never ran
+    assert sorted(j.status for j in brain.teams.jobs(tid)) == ["cancelled", "done"]
+    assert brain.team_runner._live == {}
+
+
 def test_click_key_of_another_team_is_not_found(brain: AppState) -> None:
     calls: list[dict[str, Any]] = []
     sent_tool(brain, calls)

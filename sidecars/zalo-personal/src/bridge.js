@@ -183,6 +183,8 @@ export class Bridge {
     this.aliases = new Aliases({ now }); // friends' aliases (tên gợi nhớ), pulled every 15 minutes
     this.labelCache = null; // { at, value }
     this.lastDropAt = null;
+    this.wasConnected = false; // since this process started
+    this.leftTimes = 0; // logouts so far: what waited for its turn before one is not sent after it
     this.replayGeneration = 0;
     this.heartbeat = null;
   }
@@ -461,6 +463,10 @@ export class Bridge {
   async onConnected(api) {
     await this.syncLog?.load();
     const first = this.syncLog ? this.syncLog.state.tracking_since === null : false;
+    // This process has seen no drop yet: its coverage ends at the last heartbeat of the one before,
+    // also when that was only seconds ago (R3A-01).
+    const before = this.wasConnected ? null : (this.syncLog?.state.heartbeat ?? null);
+    this.wasConnected = true;
     const gap = (await this.syncLog?.connected()) ?? null;
     clearInterval(this.heartbeat);
     if (this.api === api && !this.aliases.timer) this.aliases.start(() => this.api);
@@ -468,7 +474,7 @@ export class Bridge {
       this.heartbeat = setInterval(() => void this.syncLog.beat(), HEARTBEAT_MS);
       this.heartbeat.unref?.();
     }
-    const starts = [gap?.from, this.lastDropAt].filter((v) => typeof v === 'number');
+    const starts = [gap?.from, this.lastDropAt, before].filter((v) => typeof v === 'number');
     const feedFrom = starts.length ? Math.min(...starts) - REPLAY_SLACK_MS : null;
     if (!first && feedFrom === null) return;
     const generation = ++this.replayGeneration;
@@ -563,6 +569,7 @@ export class Bridge {
 
   /** Forget what this login saw (logout, refused login). */
   forget() {
+    this.leftTimes += 1;
     this.recent.clear();
     this.contacts.clear();
     this.friends = null;
@@ -932,10 +939,20 @@ export class Bridge {
         ttl: 0,
       };
     }
-    const api = this.api;
-    const result = await this.limiter.schedule(() => api.sendMessage(content, id, type), { capped: !bot });
+    const result = await this.inTurn((api) => api.sendMessage(content, id, type), { capped: !bot });
     const msgId = result?.message?.msgId;
     return { status: 'sent', msg_id: msgId === undefined || msgId === null ? null : String(msgId) };
+  }
+
+  /** Send something when its turn comes, which may be long after it was asked: nothing goes out for
+   * an account that was logged out or removed meanwhile (R3S-04). */
+  inTurn(send, options) {
+    const asked = this.api;
+    const left = this.leftTimes;
+    return this.limiter.schedule(() => {
+      if (left !== this.leftTimes) throw new SidecarError('not_logged_in', 'the account was logged out before its turn');
+      return send(this.api ?? asked);
+    }, options);
   }
 
   /** A send Eve gave a name (``ref``, v0.1.34). Sends are paced, so one may wait behind many: the
@@ -977,7 +994,6 @@ export class Bridge {
     if (!bytes.length || bytes.length > FILE_MAX_BYTES) throw new SidecarError('too_large', 'file must be 1 byte to 25 MB');
     if (typeof caption !== 'string' || caption.length > MAX_TEXT) throw new SidecarError('invalid_text', 'caption too long');
     const { id, type } = await this.target(threadId, threadType, purpose);
-    const api = this.api;
     // A picture sent from memory needs its size (zca-js cannot read it without a file), else Zalo gets
     // a photo of unknown size (v0.1.25). Any other file only needs its length.
     const metadata = { totalSize: bytes.length };
@@ -988,7 +1004,7 @@ export class Bridge {
     const content = { msg: caption, attachments: [{ data: bytes, filename, metadata }] };
     // The owner's own file from Eve's Hộp thư is not counted in the hourly cap, like the owner's text.
     const uncapped = purpose === 'owner' || purpose === 'bot';
-    await this.limiter.schedule(() => api.sendMessage(content, id, type), { capped: !uncapped });
+    await this.inTurn((api) => api.sendMessage(content, id, type), { capped: !uncapped });
     return { status: 'sent' };
   }
 
@@ -1001,8 +1017,7 @@ export class Bridge {
     let cli = cliMsgId && /^[0-9]{1,40}$/.test(String(cliMsgId)) ? String(cliMsgId) : null;
     if (!cli) cli = (await this.stored(id, msgId)).cli_msg_id;
     if (!cli || !/^[0-9]{1,40}$/.test(String(msgId))) throw new SidecarError('invalid_text', 'the message has no client id');
-    const api = this.api;
-    await this.limiter.schedule(() => api.addReaction(code, { data: { msgId: String(msgId), cliMsgId: cli }, threadId: id, type }), { capped: !bot });
+    await this.inTurn((api) => api.addReaction(code, { data: { msgId: String(msgId), cliMsgId: cli }, threadId: id, type }), { capped: !bot });
     return { status: 'sent' };
   }
 
@@ -1192,8 +1207,7 @@ export class Bridge {
     if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT) {
       throw new SidecarError('invalid_text', `text must be 1..${MAX_TEXT} characters`);
     }
-    const api = this.api;
-    await this.limiter.schedule(() => api.sendMessage({ msg: text }, String(threadId), ThreadType.User));
+    await this.inTurn((api) => api.sendMessage({ msg: text }, String(threadId), ThreadType.User));
     return { status: 'sent' };
   }
 

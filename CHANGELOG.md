@@ -14,9 +14,10 @@ Bản rà soát toàn bộ mã nguồn: sửa lỗi, tăng bảo mật, chạy n
 - **Zalo và Telegram không mất tin của khách.** Trước đây khi có hơn 100 tin chờ hoặc Eve dừng đúng lúc đang đọc thì một phần tin mất hẳn.
 - **Chatbot không gửi hai lần cho khách** khi hàng đợi Zalo dài. Tin có thêm trạng thái "Đang chờ tới lượt gửi" và "Chưa rõ đã gửi hay chưa". Câu trả lời hỏng vì mất mạng được gửi lại, có nút **Gửi lại**.
 - **Tin khách tới trễ** đứng đúng giờ gửi; tin cũ hơn 24 giờ vào "Cần bạn", bot không tự trả lời.
-- **Zalo cá nhân tự nối lại** sau khi mất mạng, không bắt quét lại mã QR.
+- **Zalo cá nhân tự nối lại** sau khi mất mạng, không bắt quét lại mã QR. Khởi động lại nhanh cũng đọc bù tin khách. Gỡ tài khoản thì tin còn chờ không gửi nữa.
 - **Khôi phục bản sao lưu và khởi động lại** xong ngay cả khi còn trang Eve đang mở. **Bản sao lưu** tạo trong lúc đang ghi dữ liệu luôn khôi phục được.
-- **Team:** bấm **Yêu cầu sửa** thì kế hoạch cũ không còn chạy; vòng sửa của nghiệm thu giao cho người có công cụ; lỗi cơ sở dữ liệu không làm việc kẹt "đang chạy".
+- **Team:** bấm **Yêu cầu sửa** thì kế hoạch cũ không còn chạy; vòng sửa của nghiệm thu giao cho người có công cụ; lỗi cơ sở dữ liệu không làm việc kẹt "đang chạy". **Huỷ** hoặc sửa một việc thì công cụ đang chạy dừng ngay, việc kế tiếp không phải chờ.
+- **Thẻ xin phép** trong Trò chuyện luôn được cuộn tới; lời cảnh báo hiện đúng ngôn ngữ giao diện.
 - **Thông báo:** thẻ chờ duyệt và sự kiện webhook khác nhau không còn bị coi là tin lặp.
 - **Model việc nền** dùng đúng Model đang chọn trên thẻ. Tắt key duy nhất của thẻ thì vẫn bật lại được.
 - **Nút Dừng** dừng cả công cụ đang chạy. Mất kết nối giữa câu trả lời thì khung chat tự về trạng thái đúng.

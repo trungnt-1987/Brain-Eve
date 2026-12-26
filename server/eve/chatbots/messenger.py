@@ -224,8 +224,11 @@ class MessengerApi:
                 ) as client:
                     response = await client.request(method, url, params=params, json=body)
             except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
+                unsent = never_sent(exc)
                 raise MessengerError(
-                    f"Messenger: cannot reach Meta ({type(exc).__name__})", unsent=never_sent(exc)
+                    f"Messenger: cannot reach Meta ({type(exc).__name__})",
+                    unsent=unsent,
+                    unknown=not unsent,
                 ) from None
             try:
                 payload = response.json()
@@ -901,6 +904,17 @@ class MessengerChatbots:
     async def _echo(self, account: AccountView, event: Event) -> None:
         """The Page wrote: Eve's own words are ignored; a person's words make the bot yield."""
         if event.tagged:
+            # One whose answer never came back from Meta did arrive (R3A-02).
+            settled = await asyncio.to_thread(
+                self.store.settle_echo,
+                account.bot_id or "",
+                account.id,
+                event.chat_id,
+                event.text,
+                event.mid,
+            )
+            if settled:
+                self.runtime.spawn(self.runtime.echoed(settled))
             return
         ours = await asyncio.to_thread(self.store.sent_by_bot, account.id, event.mid)
         if ours:

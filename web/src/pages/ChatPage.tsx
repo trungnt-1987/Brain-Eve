@@ -148,6 +148,8 @@ interface Pending {
 
 /** A question on its way, with what goes back in the box if it never reached Eve. */
 interface Sent extends Asked {
+  /** The Trợ lý it was asked of. */
+  persona: string | undefined;
   draft: string;
   files: StagedFile[];
 }
@@ -485,6 +487,11 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
   const activityRef = useRef(onActivity);
   /** The question whose answer is awaited (RQA1-04). */
   const asked = useAsked<Sent>();
+  /** Questions that never reached Eve while another chat was on screen: each goes back in the box
+   * when its own chat is open again, not into the one the owner is in (R3S-02). */
+  const unsent = useRef<Sent[]>([]);
+  /** The chats of this Trợ lý have come at least once. */
+  const listed = useRef(false);
   /** Words added mid-answer that the answer could not take (5C): sent next. */
   const steerLeft = useRef<string[]>([]);
   const autoReadId = useRef<number | null>(null);
@@ -560,6 +567,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
       // Another Trợ lý, filter or project was picked meanwhile: a newer load is on its way.
       if (!mine() || who !== personaRef.current || filter !== personaFilterRef.current) return;
       setChats(rows);
+      listed.current = true;
       setMoreChats(more);
       setNow(new Date());
     } catch {
@@ -920,18 +928,35 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     setRun((r) => (r ? { ...r, finished: true } : r));
   }, []);
 
+  /** A question that never reached Eve, back in the box it was written in. */
+  const putBack = useCallback(
+    (sent: Sent) => {
+      if (sent.draft) setDraft((d) => (d ? `${sent.draft}\n\n${d}` : sent.draft));
+      setFiles((rows) => [...sent.files, ...rows]);
+      setError(t('chat.lost.missing'));
+    },
+    [t],
+  );
+
+  useEffect(() => {
+    const here = (q: Sent) => q.conversationId === activeId && q.persona === persona;
+    const back = unsent.current.filter(here);
+    unsent.current = unsent.current.filter((q) => !here(q));
+    back.forEach(putBack);
+  }, [activeId, persona, putBack]);
+
   /** Connected again after a drop mid-answer: show what the server has of it. */
   const recover = useCallback(
     () =>
       asked.follow((sent) => {
         const fresh = sent.conversationId === null;
         const waiting = t('chat.lost.waiting');
-        const shown = () => activeRef.current === sent.conversationId;
+        const shown = () => activeRef.current === sent.conversationId && personaRef.current === sent.persona;
         return {
           listChats: () => listConversations(scopeRef.current, false, personaRef.current, personaFilterRef.current),
           background: personaRef.current?.startsWith('workflow:'),
           onRows: (id, rows) => {
-            if (fresh && activeRef.current === null) {
+            if (fresh && activeRef.current === null && personaRef.current === sent.persona) {
               activeRef.current = id;
               setActiveId(id);
             }
@@ -944,10 +969,13 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
             else void refreshChats();
             activityRef.current?.();
             if (lost.state === 'missing') {
-              if (shown()) setMessages((rows) => rows.filter((m) => m.id > 0));
-              if (sent.draft) setDraft((d) => (d ? `${sent.draft}\n\n${d}` : sent.draft));
-              setFiles((rows) => [...sent.files, ...rows]);
-              setError(t('chat.lost.missing'));
+              if (shown()) {
+                setMessages((rows) => rows.filter((m) => m.id > 0));
+                putBack(sent);
+              } else if (sent.draft || sent.files.length) {
+                unsent.current.push(sent);
+                setError(t('chat.lost.elsewhere'));
+              } else setError(t('chat.lost.missing'));
             } else if (!shown()) return;
             else if (lost.state !== 'answered') setError(waiting);
             else if (lost.answer.status === 'cancelled') setError(t('chat.lost.cut'));
@@ -958,7 +986,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
           },
         };
       }),
-    [asked, refreshChats, release, seen, t],
+    [asked, putBack, refreshChats, release, seen, t],
   );
 
   /** "Dừng": an answer whose connection is gone has nobody to tell, the box is freed at once. */
@@ -1024,6 +1052,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     if (personaRef.current === persona) return;
     personaRef.current = persona;
     setChats([]);
+    listed.current = false;
     setArchivedChats([]);
     setPersonaCounts(null);
     personaFilterRef.current = null;
@@ -1065,7 +1094,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
       return;
     }
     bottom.current?.scrollIntoView?.({ block: 'end' });
-  }, [messages, pending]);
+  }, [messages, pending, confirming]);
 
   // A link to one chat, from a card on Nhiệm vụ (round 10, C4): /chat?c=<id>, and to one of its
   // messages, from "Học từ" on Tự học (round 11, H2): /chat?c=<id>&m=<message id>.
@@ -1406,7 +1435,9 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
       conversationId: activeId,
       replaceFrom,
       before: new Map(messages.map((m) => [m.id, m.created_at])),
-      chats: new Set([...chats, ...archivedChats].map((c) => c.id)),
+      chats: listed.current ? new Set([...chats, ...archivedChats].map((c) => c.id)) : null,
+      sentAt: sentAt.getTime(),
+      persona,
       // Asked again as it was: the question is still in the chat.
       draft:
         replaceFrom !== undefined && messages.find((m) => m.id === replaceFrom)?.content === text
@@ -2510,6 +2541,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
                     ? t('chat.confirm.serviceTitle', { service: confirming.service })
                     : t('chat.confirm.title', { name: confirming.tool })}
                 </h3>
+                {confirming.untrusted && <p>{t('chat.confirm.untrusted')}</p>}
                 <p>{confirming.service ? t('chat.confirm.serviceHelp') : confirming.description}</p>
                 <p className="muted">
                   {confirming.source} · {t(`tools.levels.${confirming.level}`)}

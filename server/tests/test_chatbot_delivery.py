@@ -146,6 +146,15 @@ def test_the_place_moves_only_past_stored_messages(
     assert len({s[0] for s in sender.sent}) == len(sender.sent) == 6 - cut_off
 
 
+def test_an_update_that_cannot_be_read_does_not_come_back(brain: AppState) -> None:
+    store = brain.chatbots.store
+    account = store.add_account("telegram", "Shop", external_id="z1", actor="t")
+    odd = {**_update("x", {"id": 3, "type": "private"}, message_id=3), "update_id": 3}
+    odd["message"]["voice"] = {"file_id": "f", "mime_type": ["a"]}
+    asyncio.run(brain.chatbots.telegram._handle(store.account(account.id), [odd]))
+    assert store.account_state(account.id)["offset"] == 4
+
+
 def test_a_message_that_cannot_be_stored_does_not_hold_the_others(
     brain: AppState, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -672,3 +681,4 @@ def test_only_a_failed_connection_counts_as_never_sent() -> None:
             with pytest.raises(EveError) as raised:
                 asyncio.run(call)
             assert raised.value.details["unsent"] is unsent
+            assert raised.value.details["unknown"] is not unsent  # "Chưa rõ đã gửi hay chưa"

@@ -27,7 +27,7 @@ import { ComposerTools, type ComposerToolsProps, contextTokens, type Effort, isE
 import '../../chat/chat.css';
 import { Markdown } from '../../chat/Markdown';
 import { errorReason, errorText, MessageError, MessageFooter } from '../../chat/MessageFooter';
-import { useAsked } from '../../chat/lost';
+import { type Asked, useAsked } from '../../chat/lost';
 import { ChatSocket, type ConnectionState, type ServerEvent } from '../../chat/socket';
 import {
   chatsOutsideProjects,
@@ -103,6 +103,11 @@ export function ProjectChat({
   const socket = useRef<ChatSocket | null>(null);
   /** The question whose answer is awaited (RQA1-04). */
   const asked = useAsked();
+  /** Questions that never reached Eve while another chat was on screen: each goes back in the box
+   * when its own chat is open again (R3S-02). */
+  const unsent = useRef<Asked[]>([]);
+  /** The project's chats have come at least once. */
+  const listed = useRef(false);
   const activeRef = useRef<string | null>(activeId);
   const onOpenRef = useRef(onOpen);
   const bottom = useRef<HTMLDivElement | null>(null);
@@ -142,7 +147,9 @@ export function ProjectChat({
     let active = true;
     projectChats(project.id)
       .then((rows) => {
-        if (active) setChats(rows);
+        if (!active) return;
+        setChats(rows);
+        listed.current = true;
       })
       .catch(() => undefined); // keep the old list
     return () => {
@@ -262,6 +269,21 @@ export function ProjectChat({
     setPending((p) => (p ? { ...p, lost: true } : p));
   }, [asked]);
 
+  /** A question that never reached Eve, back in the box it was written in. */
+  const putBack = useCallback(
+    (sent: Asked) => {
+      setDraft((d) => (d ? `${sent.text}\n\n${d}` : sent.text));
+      setError(t('chat.lost.missing'));
+    },
+    [setDraft, setError, t],
+  );
+
+  useEffect(() => {
+    const back = unsent.current.filter((q) => q.conversationId === activeId);
+    unsent.current = unsent.current.filter((q) => q.conversationId !== activeId);
+    back.forEach(putBack);
+  }, [activeId, putBack]);
+
   /** Connected again after a drop mid-answer: show what the server has of it. */
   const recover = useCallback(
     () =>
@@ -284,9 +306,13 @@ export function ProjectChat({
             refreshChats();
             onChanged();
             if (lost.state === 'missing') {
-              if (shown()) setLoaded((l) => ({ ...l, rows: l.rows.filter((m) => m.id > 0) }));
-              setDraft((d) => (d ? `${sent.text}\n\n${d}` : sent.text));
-              setError(t('chat.lost.missing'));
+              if (shown()) {
+                setLoaded((l) => ({ ...l, rows: l.rows.filter((m) => m.id > 0) }));
+                putBack(sent);
+              } else {
+                unsent.current.push(sent);
+                setError(t('chat.lost.elsewhere'));
+              }
             } else if (!shown()) return;
             else if (lost.state !== 'answered') setError(waiting);
             else if (lost.answer.status === 'cancelled') setError(t('chat.lost.cut'));
@@ -294,7 +320,7 @@ export function ProjectChat({
           },
         };
       }),
-    [asked, onChanged, project.id, setDraft, setError, t],
+    [asked, onChanged, project.id, putBack, setError, t],
   );
 
   useEffect(() => {
@@ -370,7 +396,8 @@ export function ProjectChat({
       text,
       conversationId: activeId,
       before: new Map(messages.map((m) => [m.id, m.created_at])),
-      chats: new Set(chats.map((c) => c.id)),
+      chats: listed.current ? new Set(chats.map((c) => c.id)) : null,
+      sentAt: new Date().getTime(),
     });
     setPending({ ...EMPTY_PENDING });
   }
@@ -531,6 +558,7 @@ export function ProjectChat({
           ? t('chat.confirm.serviceTitle', { service: confirming.service })
           : t('chat.confirm.title', { name: confirming.tool })}
       </h3>
+      {confirming.untrusted && <p>{t('chat.confirm.untrusted')}</p>}
       <p>{confirming.service ? t('chat.confirm.serviceHelp') : confirming.description}</p>
       <p className="muted">
         {confirming.source} · {t(`tools.levels.${confirming.level}`)}

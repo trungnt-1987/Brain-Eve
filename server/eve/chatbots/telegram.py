@@ -92,7 +92,8 @@ class TelegramApi:
             )
         except TimeoutError:
             raise TelegramError(
-                "Telegram: no answer from api.telegram.org (the server may not reach Telegram)"
+                "Telegram: no answer from api.telegram.org (the server may not reach Telegram)",
+                unknown=True,
             ) from None
 
     async def _call(self, method: str, body: dict[str, Any] | None, *, read_timeout: float) -> Any:
@@ -106,9 +107,11 @@ class TelegramApi:
             ) as client:
                 response = await client.post(f"{API}/bot{self._token}/{method}", json=body or {})
         except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
+            unsent = never_sent(exc)
             raise TelegramError(
                 f"Telegram: cannot reach the platform ({type(exc).__name__})",
-                unsent=never_sent(exc),
+                unsent=unsent,
+                unknown=not unsent,
             ) from None
         try:
             payload = response.json()
@@ -450,9 +453,13 @@ class TelegramChatbots:
         given: list[HandOver] = []
         asked: list[str] = []
         for update in updates:
-            item, asked_id = parse_update(
-                update, account, account.bot_id or "", account.external_id
-            )
+            try:
+                item, asked_id = parse_update(
+                    update, account, account.bot_id or "", account.external_id
+                )
+            except Exception:  # one odd message must not come back for ever and stop the others
+                logger.warning("a Telegram update could not be read", exc_info=True)
+                continue
             if asked_id is not None:
                 asked.append(asked_id)
             elif item is not None:

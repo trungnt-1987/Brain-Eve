@@ -535,17 +535,10 @@ class McpHub:
         untrusted: bool = False,
         owner_only: bool = False,
     ) -> ConfirmDecision:
-        description = tool.description[:500]
-        if untrusted:
-            description = (
-                "This chat has read web or external content that may contain hidden "
-                "instructions. Check that the arguments below are what you expect before "
-                "allowing. " + description
-            )[:700]
         request = ConfirmRequest(
             id=uuid.uuid4().hex,
             tool=tool.name,
-            description=description,
+            description=tool.description[:500],
             level=tool.level,
             source=tool.source,
             arguments=preview_arguments(

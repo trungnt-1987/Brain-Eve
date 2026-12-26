@@ -65,6 +65,7 @@ const STATUS = {
   not_found: 404,
   bad_media: 400,
   media_unavailable: 502,
+  refused: 502,
 };
 
 /** A time boundary from Eve: epoch ms, or null. */
@@ -178,7 +179,10 @@ function waitOf(input) {
   return int(input.wait_ms, 0, 0, MAX_WAIT_MS);
 }
 
+/** "refused": Zalo answered no. "internal" says nothing about what Zalo did: a message may have
+ * gone out (R3S-01). */
 function codeOf(error) {
+  if (error?.name === 'ZcaApiError' && Number.isInteger(error.code)) return 'refused';
   return error?.code && STATUS[error.code] ? error.code : 'internal';
 }
 

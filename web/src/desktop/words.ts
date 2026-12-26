@@ -260,7 +260,7 @@ const PHRASES: { vi: Rule[]; en: Rule[] } = {
 };
 
 /** About other servers (MCP), or never shown in the Windows program. */
-export const LEFT_ALONE = /^(connections|update|setup|login|sub|desktop)\.|^settings\.log\.|^projects\.icons\.|^brains\.(imp\.off|del\.mcp)|^models\.ollama\.guide(Install|Host|Fail)$/;
+export const LEFT_ALONE = /^(connections|update|setup|login|sub|desktop)\.|^sandbox\.reasons\.(not_started|unreachable|no_answer)$|^settings\.log\.|^projects\.icons\.|^brains\.(imp\.off|del\.mcp)|^models\.ollama\.guide(Install|Host|Fail)$/;
 
 type Tree = { [key: string]: string | Tree };
 

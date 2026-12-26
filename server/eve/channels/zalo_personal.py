@@ -106,13 +106,16 @@ NOT_KNOWN = (
     "Zalo cá nhân: it is not known whether the message went out; it may still arrive, "
     "do not send it again"
 )
+#: Errors of the sidecar that say nothing about what Zalo did: its connection to Zalo may have
+#: broken after the message left (R3S-01).
+SAYS_NOTHING = frozenset({"internal", "sidecar_error"})
 
 
 def is_wake_up(body: bytes) -> bool:
     """Whether an event only says that accounts have new entries (no content in it)."""
     try:
         data = json.loads(body)
-    except ValueError:
+    except (ValueError, RecursionError):
         return False
     return isinstance(data, dict) and data.get("type") == "feed" and "op" not in data
 
@@ -532,6 +535,10 @@ class ZaloPersonalAdapter(ChannelAdapter):
             if exc.details.get("unsent"):
                 raise
             raise ChannelSendError(NOT_KNOWN, unknown=True) from None
+        except ZaloAccountError as exc:
+            if exc.details.get("reason") in SAYS_NOTHING:
+                raise ChannelSendError(NOT_KNOWN, unknown=True) from None
+            raise
 
     # -- several accounts (M12a) --------------------------------------------------------------
 
@@ -1055,12 +1062,13 @@ class ZaloPersonalAdapter(ChannelAdapter):
                 if misses >= SEND_ASK_MISSES:
                     break
                 await asyncio.sleep(SEND_ASK_AGAIN_S)
-        if result.get("status") in ("queued", "unknown"):
+        reason = str(result.get("error") or "")
+        if not _REASON.match(reason):
+            reason = "sidecar_error"
+        failed = result.get("status") == "failed"
+        if result.get("status") in ("queued", "unknown") or (failed and reason in SAYS_NOTHING):
             raise ChannelSendError(NOT_KNOWN, unknown=True)
-        if result.get("status") == "failed":
-            reason = str(result.get("error") or "")
-            if not _REASON.match(reason):
-                reason = "sidecar_error"
+        if failed:
             raise ZaloAccountError(reason, 409, unsent=reason == "not_logged_in")
         return result
 

@@ -23,7 +23,7 @@ from eve.chatbots.messenger import (
     signature,
     token_secret,
 )
-from eve.chatbots.store import InvalidChatbotError
+from eve.chatbots.store import UNKNOWN, InvalidChatbotError
 from eve.core.errors import ConflictError, NotFoundError
 from eve.meta.graph import Graph
 from eve.state import AppState
@@ -426,6 +426,26 @@ def test_a_message_without_words_or_kind_is_not_answered(brain: AppState) -> Non
     make_bot(brain, account_id)
     assert deliver(brain, body(event(""))) == 0
     assert meta.sends() == []
+
+
+def test_an_answer_without_a_word_from_meta_is_settled_by_its_echo(brain: AppState) -> None:
+    """R3A-02: it said "Không gửi được", and "Gửi lại" sent it to the customer a second time."""
+    account_id, meta = add_page(brain)
+    bot_id = make_bot(brain, account_id)
+
+    def lost(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/me/messages") and b'"text"' in request.content:
+            raise httpx.ReadTimeout("slow")
+        return meta(request)
+
+    brain.chatbots.messenger.transport = httpx.MockTransport(lost)
+    deliver(brain, body(event("Còn không?")))
+    chat = brain.chatbots.store.chat(bot_id, account_id, PSID)
+    assert chat is not None
+    said = brain.chatbots.inbox.messages(chat.id)[-1]
+    assert said["error"] == UNKNOWN
+    deliver(brain, body(echo("m.out9", said["text"], metadata=EVE_TAG)))
+    assert brain.chatbots.inbox.messages(chat.id)[-1]["error"] == ""
 
 
 def test_staff_answering_by_hand_makes_the_bot_yield(brain: AppState) -> None:

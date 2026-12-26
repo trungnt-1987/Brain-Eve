@@ -301,7 +301,7 @@ def test_egress_after_untrusted_output_needs_confirmation(hub: McpHub) -> None:
     assert out.status == "denied"
     assert "untrusted" in out.text
     assert call("send_out", yes).status == "ok"
-    assert "hidden instructions" in asked[0].description
+    assert asked[0].untrusted  # the page warns in the owner's language (R3B-03)
     assert asked[0].max_grant_minutes == 0  # the web app hides "allow for N minutes"
     # Other chats are not affected.
     other = ToolContext(actor="trung", user_id=1, conversation_id="taint-2")

@@ -734,6 +734,7 @@ class _Socket:
                     "arguments": request.arguments,
                     "max_minutes": request.max_grant_minutes,
                     "service": request.service,
+                    "untrusted": request.untrusted,
                 }
             )
             return await future

@@ -140,7 +140,8 @@
     "lost": {
       "cut": "The connection was lost while Eve was answering, so the answer stops here.",
       "waiting": "The connection was lost while Eve was answering and no answer is stored yet. If Eve finishes it, it will appear here.",
-      "missing": "The connection was lost before the question reached Eve. It was not sent and is back in the box."
+      "missing": "The connection was lost before the question reached Eve. It was not sent and is back in the box.",
+      "elsewhere": "The connection was lost before the question reached Eve. It was not sent; open that chat again to find it in the box."
     },
     "error": {
       "offline": "Not connected to the server yet. Please wait a moment.",
@@ -173,6 +174,7 @@
     "confirm": {
       "title": "Allow Eve to run \"{{name}}\"?",
       "serviceTitle": "{{service}} asks before doing this",
+      "untrusted": "This chat has read web or outside content that may hold hidden instructions. Check that the details below are what you want before you allow it.",
       "serviceHelp": "This text comes from the service. Read it and choose; if you deny, nothing is done.",
       "once": "Allow once",
       "minutes": "Allow for {{count}} minutes",

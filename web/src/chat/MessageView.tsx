@@ -190,7 +190,7 @@ function Pictures({
 
 /**
  * While Eve searches or thinks (a tool is open), only three soft dots show: what Eve is doing is
- * not written out (v0.1.13). Notes and tools used are listed in the right panel (About this chat).
+ * not written out (v0.1.13). An answer without a word yet shows its own three dots. Notes and tools used are listed in the right panel (About this chat).
  */
 function RunningTools({ tools }: { tools: LiveTool[] }) {
   const { t } = useTranslation();
@@ -280,7 +280,7 @@ export const MessageView = memo(function MessageView({
   const body = (
     <>
       <MessageReroute message={message} labels={labels} />
-      {live && <RunningTools tools={live.tools} />}
+      {live && message.content && <RunningTools tools={live.tools} />}
       {live?.compacting && <p className="muted">{t('chat.compacting')}</p>}
       {live?.notice && (
         <p className="muted" role="status">
@@ -344,7 +344,7 @@ export const MessageView = memo(function MessageView({
       ) : message.content ? (
         <Markdown text={message.content} />
       ) : live ? (
-        <p className="cx-typing" aria-label={t('chat.writing')}>
+        <p className="cx-typing" role="status" aria-label={t('chat.writing')}>
           <span />
           <span />
           <span />

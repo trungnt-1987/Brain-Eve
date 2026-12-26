@@ -18,8 +18,11 @@ export interface Asked {
   replaceFrom?: number;
   /** The messages on screen when it was sent: number and time. */
   before: Map<number, string>;
-  /** The chats listed when it was sent: the one it started is not among them. */
-  chats: Set<string>;
+  /** The chats listed when it was sent: the one it started is not among them. Null when the list
+   * had not come yet: then only a chat as new as the question is its own. */
+  chats: Set<string> | null;
+  /** When it was sent, by this device's clock. */
+  sentAt: number;
 }
 
 /** ``answered``: its answer is stored, whole or cut off. ``waiting``: Eve has the question and no
@@ -50,6 +53,8 @@ function isNew(asked: Asked, m: ChatMessage): boolean {
 const HELD_MS = [0, 1000, 1500, 2500, 3000];
 /** A question not seen after this many looks never arrived. */
 const MISSING_LOOKS = 3;
+/** How far the clocks of this device and of the server may be apart. */
+const CLOCK_SLACK_MS = 2 * 60_000;
 /** After that the box is free. A server that has not noticed the drop yet may still finish the
  * answer, so the chat is read a while longer. */
 const WATCH_MS = Array.from({ length: 12 }, () => 5000);
@@ -109,7 +114,9 @@ async function readLost(
     return { lost: lostState(asked, rows), rows, chat: asked.conversationId };
   }
   // The first question of a new chat, cut before its ``start``: the chat may exist by now.
-  for (const { id } of (await listChats()).filter((c) => !asked.chats.has(c.id)).slice(0, 3)) {
+  const started = ({ id, created_at: at }: Conversation) =>
+    asked.chats ? !asked.chats.has(id) : Date.parse(at) > asked.sentAt - CLOCK_SLACK_MS;
+  for (const { id } of (await listChats()).filter(started).slice(0, 3)) {
     const rows = await listMessages(id);
     const lost = lostState(asked, rows);
     if (lost.state !== 'missing') return { lost, rows, chat: id };

@@ -268,6 +268,40 @@ test('bridge: replay after the first connect and after a drop, deduplicated, syn
   assert.equal(all.sync.complete, true, 'the replay covered the drop');
 });
 
+test('R3A-01: a restart within seconds of the last heartbeat is caught up too', async () => {
+  let now = T0;
+  const dir = await tmp('zb-');
+  const start = async () => {
+    const history = new MessageHistory(join(dir, 'h'), SECRET, { now: () => now, label: 'a' });
+    const bridge = await bridgeWith({ now: () => now, history, syncLog: new SyncLog(join(dir, 'sync.json'), { now: () => now }) });
+    const api = fakeApi();
+    api.asked = 0;
+    api.batches = { 0: [], 1: [] };
+    api.listener.requestOldMessages = (type) => {
+      api.asked += 1;
+      setImmediate(() => api.listener.emit('old_messages', api.batches[type].shift() ?? [], type));
+    };
+    bridge.attach(api);
+    return { bridge, api };
+  };
+  const first = await start();
+  await first.bridge.onConnected(first.api);
+  now += 60_000;
+  await first.bridge.syncLog.beat();
+  // Stopped half a second after the beat, a message is written, up again 2 seconds after the beat.
+  now += 2000;
+  const { bridge, api } = await start();
+  api.batches[0] = [[text('42', '21', 'lúc đang khởi động lại', { ts: now - 1000 })]];
+  await bridge.onConnected(api);
+  const { messages, sync } = await bridge.messages({ since: 0 });
+  assert.deepEqual(messages.map((m) => [m.msg_id, m.recovered]), [['21', true]]);
+  assert.deepEqual(bridge.feedSeen, ['text']);
+  assert.equal(sync.complete, true);
+  const asked = api.asked;
+  await bridge.onConnected(api);
+  assert.equal(api.asked, asked, 'later connects replay only after a drop');
+});
+
 test('bridge: a read that is up to date comes from memory, the day files only when it must (v0.1.34)', async () => {
   let now = T0;
   const dir = await tmp('zm-');
@@ -832,6 +866,13 @@ test('RQA4-03: a named send says queued, sent or failed, and is never sent twice
     assert.deepEqual(await call('/accounts/send', other), [200, { status: 'queued' }]);
     await turn();
     assert.deepEqual(await call('/accounts/sent', { ref: other.ref, wait_ms: 1000 }), [200, { status: 'failed', error: 'internal' }]);
+    // Zalo's own no is told apart from an error that says nothing about what it did (R3S-01).
+    api.sendMessage = async () => { throw Object.assign(new Error('no'), { name: 'ZcaApiError', code: 114 }); };
+    limiter.last = Date.now() + 60_000;
+    const refused = { ...message, ref: 'd'.repeat(32) };
+    await call('/accounts/send', refused);
+    await turn();
+    assert.deepEqual(await call('/accounts/sent', { ref: refused.ref, wait_ms: 1000 }), [200, { status: 'failed', error: 'refused' }]);
     api.sendMessage = works;
     limiter.last = 0;
     assert.deepEqual((await call('/accounts/send', other))[1], { status: 'sent', msg_id: '77' });
@@ -840,6 +881,15 @@ test('RQA4-03: a named send says queued, sent or failed, and is never sent twice
     const old = call('/accounts/send', { thread_id: '42', text: 'cũ', thread_type: 'user' });
     await turn();
     assert.deepEqual(await old, [200, { status: 'sent', msg_id: '77' }]);
+    // What still waits when the account is removed does not go out (R3S-04).
+    limiter.last = Date.now() + 60_000;
+    const out = api.sent.length;
+    const waiting = bridge.sendNamed('e'.repeat(32), 5000, () => bridge.sendTo('42', 'còn chờ', 'user'));
+    while (!opened.length) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal((await call('/accounts/remove', {}))[0], 200);
+    await turn();
+    await assert.rejects(waiting, { code: 'not_logged_in' });
+    assert.equal(api.sent.length, out);
   } finally {
     server.close();
   }
