@@ -22,10 +22,12 @@ any marks the chat as having seen untrusted content (SR-01). Not offered to cust
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
 import sqlite3
 import threading
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -47,6 +49,8 @@ PROMPT_LIMIT = 5
 PASSAGE_CHARS = 1200
 MAX_FILES = 5000
 LAYERS = ("wiki", "sources")
+#: Shape of the index file; another one is thrown away and built again.
+INDEX_VERSION = 2
 KIND_WEIGHT = {"wiki": 1.0, "sources": 0.85}
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 NO_NOTES = (
@@ -117,6 +121,11 @@ def _budget(value: Any, default: int) -> int:
         return default
 
 
+def _damaged(exc: sqlite3.DatabaseError) -> bool:
+    """Whether the file itself is broken, not busy or out of disk (``OperationalError``)."""
+    return type(exc) is sqlite3.DatabaseError
+
+
 class WikiRecall:
     """The index of one Brain's wiki layer."""
 
@@ -129,13 +138,51 @@ class WikiRecall:
     def _connect(self) -> sqlite3.Connection:
         self.db_file.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.db_file)
-        conn.executescript(
-            "CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY, stamp TEXT, links TEXT, "
-            "untrusted INTEGER NOT NULL DEFAULT 0);"
-            "CREATE VIRTUAL TABLE IF NOT EXISTS passages USING fts5("
-            "path UNINDEXED, heading, text, folded, tokenize='unicode61');"
-        )
+        try:
+            if conn.execute("PRAGMA user_version").fetchone() != (INDEX_VERSION,):
+                conn.executescript(
+                    "DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS passages;"
+                    # first, last: the rows of the file in passages, where a look by path
+                    # reads the whole table.
+                    "CREATE TABLE files(path TEXT PRIMARY KEY, stamp TEXT, links TEXT, "
+                    "untrusted INTEGER NOT NULL DEFAULT 0, first INTEGER, last INTEGER);"
+                    "CREATE VIRTUAL TABLE passages USING fts5("
+                    "path UNINDEXED, heading, text, folded, tokenize='unicode61');"
+                    f"PRAGMA user_version = {INDEX_VERSION};"
+                )
+        except BaseException:
+            conn.close()
+            raise
         return conn
+
+    @contextlib.contextmanager
+    def _index(self) -> Iterator[sqlite3.Connection]:
+        """The index, up to date and ours alone. A damaged file is built again from the notes:
+        at once, or with the next question when only this one's rows are damaged."""
+        with self._lock:
+            conn = self._connect_fresh()
+            try:
+                yield conn
+            except sqlite3.DatabaseError as exc:
+                conn.close()
+                if _damaged(exc):
+                    self._drop()
+                raise
+            finally:
+                conn.close()
+
+    def _connect_fresh(self) -> sqlite3.Connection:
+        try:
+            return self.refresh()
+        except sqlite3.DatabaseError as exc:
+            if not _damaged(exc):
+                raise
+        self._drop()
+        return self.refresh()
+
+    def _drop(self) -> None:
+        for end in ("", "-journal", "-wal", "-shm"):
+            Path(f"{self.db_file}{end}").unlink(missing_ok=True)
 
     def _files(self) -> dict[str, Path]:
         found: dict[str, Path] = {}
@@ -149,10 +196,18 @@ class WikiRecall:
     def refresh(self) -> sqlite3.Connection:
         """Bring the index in line with the files (only changed files are read again)."""
         conn = self._connect()
+        try:
+            self._bring_up(conn)
+        except BaseException:
+            conn.close()
+            raise
+        return conn
+
+    def _bring_up(self, conn: sqlite3.Connection) -> None:
         files = self._files()
-        known = dict(conn.execute("SELECT path, stamp FROM files").fetchall())
+        known = {r[0]: r[1:] for r in conn.execute("SELECT path, stamp, first, last FROM files")}
         for rel in set(known) - set(files):
-            conn.execute("DELETE FROM passages WHERE path = ?", (rel,))
+            conn.execute("DELETE FROM passages WHERE rowid BETWEEN ? AND ?", known[rel][1:])
             conn.execute("DELETE FROM files WHERE path = ?", (rel,))
         for rel, full in files.items():
             try:
@@ -160,24 +215,27 @@ class WikiRecall:
             except OSError:
                 continue
             stamp = f"{st.st_mtime_ns}:{st.st_size}"
-            if known.get(rel) == stamp:
+            if rel in known and known[rel][0] == stamp:
                 continue
             text = full.read_text(encoding="utf-8", errors="replace")
             fm, body = split_frontmatter(text)
-            conn.execute("DELETE FROM passages WHERE path = ?", (rel,))
-            for heading, chunk in _passages(body):
+            if rel in known:
+                conn.execute("DELETE FROM passages WHERE rowid BETWEEN ? AND ?", known[rel][1:])
+            rows = [
                 conn.execute(
                     "INSERT INTO passages(path, heading, text, folded) VALUES (?, ?, ?, ?)",
                     (rel, heading, chunk, fold(f"{_name(rel)} {heading} {chunk}")),
-                )
+                ).lastrowid
+                for heading, chunk in _passages(body)
+            ]
             links = "\n".join(extract_wikilinks(body))
             marked = rel.startswith("sources/") or fm.get("untrusted") is True
             conn.execute(
-                "INSERT OR REPLACE INTO files(path, stamp, links, untrusted) VALUES (?, ?, ?, ?)",
-                (rel, stamp, links, int(marked)),
+                "INSERT OR REPLACE INTO files(path, stamp, links, untrusted, first, last)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (rel, stamp, links, int(marked), *((rows[0], rows[-1]) if rows else (None, None))),
             )
         conn.commit()
-        return conn
 
     def _graph(self, conn: sqlite3.Connection) -> tuple[dict[str, str], dict[str, list[str]]]:
         """Pages by key, and each page's outgoing links (as keys)."""
@@ -193,7 +251,7 @@ class WikiRecall:
 
     # ------------------------------------------------------------------- ops
     def map_text(self, budget: int = MAP_MAX) -> tuple[str, bool]:
-        with self._lock, self.refresh() as conn:
+        with self._index() as conn:
             by_key, out = self._graph(conn)
         if not out:
             return NO_NOTES, False
@@ -232,7 +290,7 @@ class WikiRecall:
         self, match: str, limit: int
     ) -> tuple[list[Passage], dict[str, str], dict[str, list[str]], set[str]] | None:
         """The best passages with the link graph; None when the wiki is empty."""
-        with self._lock, self.refresh() as conn:
+        with self._index() as conn:
             if not conn.execute("SELECT 1 FROM files LIMIT 1").fetchone():
                 return None
             rows = conn.execute(
@@ -312,7 +370,7 @@ class WikiRecall:
     def read_text(
         self, pid: Any = None, page: str = "", section: str = "", budget: int = READ_MAX
     ) -> tuple[str, bool]:
-        with self._lock, self.refresh() as conn:
+        with self._index() as conn:
             if pid not in (None, ""):
                 try:
                     row = conn.execute(
