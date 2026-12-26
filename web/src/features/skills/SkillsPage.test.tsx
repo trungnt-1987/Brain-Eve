@@ -139,6 +139,15 @@ describe('SkillsPage', () => {
     });
   });
 
+  it('finds a skill typed without accents (QA2-15)', async () => {
+    show();
+    const user = userEvent.setup();
+    await screen.findByRole('row', { name: /Báo cáo tuần/ });
+    await user.type(screen.getByRole('searchbox'), 'bao cao tuan');
+    expect(screen.getByRole('row', { name: /Báo cáo tuần/ })).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /query-wiki/ })).toBeNull();
+  });
+
   it('asks before deleting a skill, as in the sample (K3)', async () => {
     show();
     const user = userEvent.setup();

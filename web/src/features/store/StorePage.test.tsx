@@ -222,6 +222,30 @@ describe('StorePage', () => {
     expect(await screen.findByText('Name van-phong')).toBeInTheDocument();
   });
 
+  it('finds packs without accents and says when "Tất cả" holds more (QA2-15)', async () => {
+    show();
+    const user = userEvent.setup();
+    await screen.findByText('Tên seo');
+    await user.type(screen.getByRole('searchbox'), 'van phong');
+    expect(screen.getByText('Không có mục nào khớp.')).toBeInTheDocument();
+    expect(screen.getByText(/Mục Tất cả có 1 gói khớp\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xem tất cả' }));
+    expect(screen.getByText('Tên van-phong')).toBeInTheDocument();
+    expect(screen.queryByText(/gói khớp/)).toBeNull();
+  });
+
+  it('names the groups in English on the English page (QA2-22)', async () => {
+    await i18n.changeLanguage('en');
+    show();
+    const user = userEvent.setup();
+    await screen.findByText('Name seo');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Kind' }), 'all');
+    expect(screen.getByRole('tab', { name: /^Office/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Văn phòng/)).toBeNull();
+    await user.type(screen.getByRole('searchbox'), 'office');
+    expect(screen.getByText('Name van-phong')).toBeInTheDocument();
+  });
+
   it('shows 16 cards a page and moves between pages', async () => {
     const many = Array.from({ length: 45 }, (_, i) => item(`goi-${String(i + 1).padStart(2, '0')}`));
     api = routedFetch({

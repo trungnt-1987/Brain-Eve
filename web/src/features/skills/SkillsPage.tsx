@@ -28,6 +28,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo,
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
+import { fold } from '../../notes/search';
 import { PageNote, PhoneHead, BarButton } from '../../shell/phone/PhoneBar';
 import { type Column, DataTable } from '../../ui/DataTable';
 import { formatDate } from '../../ui/datetime';
@@ -123,11 +124,11 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
   }, [skills]);
 
   const groups = useMemo(() => {
-    const words = query.trim().toLocaleLowerCase();
+    const words = fold(query.trim());
     const shown = (skills ?? []).filter(
       (s) =>
         (group === null || s.group === group) &&
-        (!words || `${s.name} ${s.slug} ${s.description}`.toLocaleLowerCase().includes(words)),
+        (!words || fold(`${s.name} ${s.slug} ${s.description}`).includes(words)),
     );
     const byGroup = new Map<string, SkillSummary[]>();
     for (const skill of shown) byGroup.set(skill.group, [...(byGroup.get(skill.group) ?? []), skill]);
