@@ -13,7 +13,7 @@ import os
 import time
 from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -252,7 +252,7 @@ def test_a_failed_check_gets_a_fix_round_then_passes(brain: AppState) -> None:
     tid, job_id, slugs = setup(brain, answers, crit)
     answers[1] = write(brain, "out/bai.md", "ngắn")
     answers[3] = write(brain, "out/bai.md", "Một bài viết đủ dài cho khách hàng")
-    provider = brain.chat.registry.get("fake")
+    provider = cast(Act, brain.chat.registry.get("fake"))
     drain(brain)
     assert job_row(brain, job_id) == ("done", "")
     steps = sorted(brain.teams.job(tid, job_id).step_list, key=lambda s: s.id)

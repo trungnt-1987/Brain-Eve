@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
 from eve.core.errors import ConflictError, NotFoundError
 from eve.mcp.types import Level, Tool, ToolContext
@@ -375,6 +376,71 @@ def test_model_without_tools_stops_the_job(brain: AppState) -> None:
     job = brain.teams.job(tid, job_id)
     assert (job.status, job.blocked) == ("blocked", "no_tools")
     assert "Đổi Model" in job.blocked_note
+
+
+@pytest.mark.parametrize("where", ["_next_step", "_begin_step_checked", "_job_state"])
+def test_a_database_error_between_steps_stops_the_job(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    """DEV5-10: the job is not left "running" for ever; "Thử lại" finishes it."""
+    provider = Play(["kế hoạch", "làm", "tổng kết"])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    job_id = brain.teams.post(tid, "Việc", client_msg_id="c-0000091", as_job=True, actor="t").job.id  # type: ignore[union-attr]
+    runner = brain.team_runner
+    broken = {where: 1, "_block": 1}
+
+    def once(name: str) -> None:
+        real = getattr(runner, name)
+
+        def call(*args: Any) -> Any:
+            if broken[name]:
+                broken[name] -= 1
+                raise OperationalError("x", None, Exception("database is locked"))
+            return real(*args)
+
+        monkeypatch.setattr(runner, name, call)
+
+    once(where)
+    once("_block")  # the first try at stopping it fails too
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert (job.status, job.blocked) == ("blocked", "error")
+    assert "Thử lại" in job.blocked_note
+    brain.teams.command(tid, job_id, "retry", actor="t")
+    drain(brain)
+    assert brain.teams.job(tid, job_id).status == "done"
+
+
+def test_an_error_while_a_step_is_stored_runs_the_step_again(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = Play(["kế hoạch", "làm lần 1", "làm lần 2", "tổng kết"])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    job_id = brain.teams.post(tid, "Việc", client_msg_id="c-0000092", as_job=True, actor="t").job.id  # type: ignore[union-attr]
+    runner = brain.team_runner
+    real = runner._after_step
+    failed: list[int] = []
+
+    def after(step: TeamStep, *args: Any) -> str:
+        if step.kind == "work" and not failed:
+            failed.append(1)
+            raise OperationalError("x", None, Exception("disk I/O error"))
+        return real(step, *args)
+
+    def lost(*_: Any) -> None:
+        raise OperationalError("x", None, Exception("disk I/O error"))
+
+    monkeypatch.setattr(runner, "_after_step", after)
+    monkeypatch.setattr(runner, "_step_failed", lost)
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert (job.status, job.blocked) == ("blocked", "error")
+    assert [s.status for s in job.step_list] == ["done", "error"]
+    brain.teams.command(tid, job_id, "retry", actor="t")
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert job.status == "done"
+    assert [s.output for s in job.step_list if s.kind == "work"] == ["làm lần 2"]
 
 
 def test_restart_gives_back_or_resumes(brain: AppState) -> None:
