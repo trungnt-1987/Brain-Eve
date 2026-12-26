@@ -59,7 +59,13 @@ from eve.channels.telegram import TelegramAdapter
 from eve.channels.whatsapp import WhatsAppAdapter
 from eve.channels.zalo_bot import ZaloBotAdapter
 from eve.channels.zalo_oa import ZaloOaAdapter
-from eve.channels.zalo_personal import ZaloAccountError, ZaloPersonalAdapter, read_link, write_link
+from eve.channels.zalo_personal import (
+    ZaloAccountError,
+    ZaloPersonalAdapter,
+    is_wake_up,
+    read_link,
+    write_link,
+)
 from eve.chat.service import ChatService
 from eve.core import load, secrets_registry
 from eve.core.config import Settings
@@ -293,6 +299,8 @@ class ChannelService:
         self._owner_limiter = RateLimiter(settings.channel_owner_rate_per_minute)
         self.webhook_limiter = RateLimiter(settings.channel_webhook_rate_per_minute)
         self._reject_audit = RateLimiter(20)
+        #: Whether a chatbot uses a Zalo cá nhân account (set by the state).
+        self.wake_ups_wanted: Callable[[], bool] = lambda: False
         self._check_limiter = RateLimiter(6)
         self._test_limiter = RateLimiter(6)
         self._locks: dict[str, asyncio.Lock] = {}
@@ -891,8 +899,11 @@ class ChannelService:
                 details={"reason": reason},
             )
 
-    def _check_path(self, channel_id: str, token: str) -> tuple[ChannelAdapter | None, bool]:
-        """Adapter and whether the token matches an enabled channel (constant-time compare)."""
+    def _check_path(
+        self, channel_id: str, token: str, *, in_use: bool = False
+    ) -> tuple[ChannelAdapter | None, bool]:
+        """Adapter and whether the token matches an enabled channel (constant-time compare).
+        ``in_use``: the channel may be off, something else of Eve's lives on its account."""
         adapter = self.adapters.get(channel_id)
         expected, enabled = self._dummy_token, False
         if adapter is not None:
@@ -901,7 +912,8 @@ class ChannelService:
                 if row is not None:
                     expected, enabled = row.path_token, row.enabled
         token_ok = hmac.compare_digest(expected.encode(), token[:64].encode())
-        return adapter, token_ok and enabled and adapter is not None and adapter.available
+        on = enabled or in_use
+        return adapter, token_ok and on and adapter is not None and adapter.available
 
     def handshake(
         self, channel_id: str, token: str, query: Mapping[str, str], *, ip: str | None = None
@@ -932,13 +944,22 @@ class ChannelService:
         as seen, so the platform's retry after the Brain runs again is handled.
         """
         wall = time.time() if now is None else now
-        adapter, ok = self._check_path(channel_id, token)
-        if adapter is not None and self.polling_mode(adapter):
-            ok = False  # the platform no longer posts here: close the old webhook (review L1)
+        adapter = self.adapters.get(channel_id)
         try:
             verified = adapter is not None and adapter.verify(body, headers, wall)
         except Exception:  # a malformed request must get the same 401, never a 500
             verified = False
+        # "New entries" of the Zalo sidecar carries no message; with the owner's channel off it is
+        # still for the chatbots (RQA4-04). Everything else needs the channel to be on.
+        wake_up = (
+            verified
+            and channel_id == "zalo_personal"
+            and is_wake_up(body)
+            and self.wake_ups_wanted()
+        )
+        adapter, ok = self._check_path(channel_id, token, in_use=wake_up)
+        if adapter is not None and self.polling_mode(adapter):
+            ok = False  # the platform no longer posts here: close the old webhook (review L1)
         if not (ok and verified) or adapter is None:
             if adapter is not None:
                 with self._db.session() as session:

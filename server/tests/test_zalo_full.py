@@ -14,8 +14,9 @@ from typing import Any
 import httpx
 import pytest
 
+from eve.channels.models import ChannelState
 from eve.channels.zalo_personal import ZaloPersonalAdapter, entry_view, sign_eve, sync_view
-from eve.core.errors import EveError
+from eve.core.errors import AuthenticationError, EveError
 from eve.mcp.types import Level, Receipt, ToolContext, ToolError
 from eve.state import AppState
 from eve.tools.zalo import ZaloTools, parse_time
@@ -159,6 +160,49 @@ def test_feed_wakeups_reach_listeners_without_content(full: Any) -> None:
     bad = {"type": "feed", "accounts": [{"account": "../", "cursor": 1}]}
     adapter.parse(json.dumps(bad).encode())
     assert len(seen) == 1, "a bad account id is ignored"
+
+
+def test_wake_ups_reach_the_chatbots_with_the_owner_channel_off(
+    state: AppState, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    """RQA4-04: Zalo used for chatbots only. The same signature, and nothing else gets in."""
+    wanted = state.channels.wake_ups_wanted  # as the state wires it
+    request.getfixturevalue("zalo")
+    service, adapter = state.channels, adapter_of(state)
+    monkeypatch.setattr(service, "wake_ups_wanted", wanted)
+    service.set_enabled("zalo_personal", False, actor="t")
+    seen: list[dict[str, Any]] = []
+    adapter.on_feed(seen.append)
+    with state.db.session() as session:
+        row = session.get(ChannelState, "zalo_personal")
+        assert row is not None
+        path = row.path_token
+
+    def post(event: dict[str, Any], secret: str = SECRET, token: str = path) -> list[Any]:
+        body = json.dumps({**event, "nonce": os.urandom(4).hex()}).encode()
+        stamp = int(time.time())
+        headers = {"x-eve-timestamp": str(stamp), "x-eve-signature": sign_eve(secret, stamp, body)}
+        got: list[Any] = service.receive("zalo_personal", token, body, headers)
+        return got
+
+    feed = {"type": "feed", "accounts": [{"account": "a1b2c3d4e5f6", "kinds": [], "cursor": 9}]}
+    with pytest.raises(AuthenticationError):
+        post(feed)  # no chatbot on Zalo either: nobody asked for it
+    state.chatbots.store.add_account("zalo_personal", "Shop", external_id="a1b2c3d4e5f6", actor="t")
+    assert post(feed) == []
+    assert len(seen) == 1
+    message = {"type": "message", "sender_id": "1", "thread_id": "1", "msg_id": "5", "text": "x"}
+    status = {"type": "status", "state": "logged_in"}
+    calls: list[tuple[dict[str, Any], str, str]] = [
+        (message, SECRET, path),
+        (status, SECRET, path),
+        (feed, "z" * 40, path),
+        (feed, SECRET, "0" * 32),
+    ]
+    for event, secret, token in calls:
+        with pytest.raises(AuthenticationError):
+            post(event, secret, token)
+    assert len(seen) == 1
 
 
 def test_tool_set_levels_and_reads(full: Any) -> None:

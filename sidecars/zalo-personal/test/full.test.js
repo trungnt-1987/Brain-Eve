@@ -589,6 +589,7 @@ test('server: new signed routes, big bodies only for send_file; feed pushes coal
   await bridge.onMessage(text('42', '4', 'd'));
   await new Promise((r) => setTimeout(r, 250));
   assert.equal(events.filter((e) => e.type === 'feed').length, 2, 'after a refusal pushes pause');
+  assert.ok(accounts.feedOffUntil > now);
 
   const server = buildServer({ accounts, secret: SECRET });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -602,6 +603,8 @@ test('server: new signed routes, big bodies only for send_file; feed pushes coal
   assert.equal(s1, 200);
   assert.deepEqual(hist.messages.map((m) => m.msg_id), ['1', '3', '4']);
   assert.equal(hist.sync.connected, false, 'no connect event in this fake');
+  assert.equal((await call('/accounts/messages', { id: acc.id, since: 0, oldest_first: true }))[0], 200);
+  assert.equal(accounts.feedOffUntil, 0, 'a chatbot reads here: the pushes start again (RQA4-04)');
   assert.equal((await call('/accounts/react', { id: acc.id, thread_id: '42', msg_id: '1', reaction: 'nope' }))[0], 400);
   assert.equal((await call('/accounts/typing', { id: acc.id, thread_id: '777' }))[0], 200, 'any chat (D2)');
   assert.equal((await call('/accounts/mark_read', { id: acc.id, cursor: hist.messages[0].seq }))[1].discarded, 1);

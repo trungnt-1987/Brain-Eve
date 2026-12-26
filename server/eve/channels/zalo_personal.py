@@ -108,6 +108,15 @@ NOT_KNOWN = (
 )
 
 
+def is_wake_up(body: bytes) -> bool:
+    """Whether an event only says that accounts have new entries (no content in it)."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return False
+    return isinstance(data, dict) and data.get("type") == "feed" and "op" not in data
+
+
 def _text(value: object, limit: int) -> str:
     return value[:limit] if isinstance(value, str) else ""
 

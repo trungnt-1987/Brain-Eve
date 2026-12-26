@@ -95,13 +95,16 @@ function accountRoutes(accounts) {
     '/accounts/remove': (input) => accounts.remove(input.id),
     '/accounts/threads': (input) =>
       accounts.entry(input.id).bridge.threads(input.query, ['user', 'group'].includes(input.type) ? input.type : 'all'),
-    '/accounts/messages': (input) =>
-      accounts.entry(input.id).bridge.messages({
+    '/accounts/messages': (input) => {
+      // Only a chatbot reads oldest first: Eve wants the wake-ups again, whatever she said before.
+      if (input.oldest_first === true) accounts.feedOffUntil = 0;
+      return accounts.entry(input.id).bridge.messages({
         threadId: input.thread_id,
         since: ms(input.since),
         limit: int(input.limit, 50, 1, 100),
         oldestFirst: input.oldest_first === true,
-      }),
+      });
+    },
     '/accounts/send': (input) => {
       const { bridge } = accounts.entry(input.id);
       const send = () =>
