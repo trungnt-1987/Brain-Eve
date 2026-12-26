@@ -61,6 +61,7 @@ import { TaskRow } from './phone';
 import { TaskTable } from './TaskTable';
 import { TasksCalendar } from './TasksCalendar';
 import { inNote, type Undo } from './UndoToasts';
+import './i18n';
 
 const EMPTY: Board = { backlog: [], todo: [], doing: [], done: [] };
 export type View = 'board' | 'list' | 'calendar';

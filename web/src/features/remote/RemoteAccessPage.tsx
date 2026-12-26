@@ -14,6 +14,7 @@ import { PageNote } from '../../shell/phone/PhoneBar';
 import { useKept, useKeptNote } from '../../ui/useKept';
 import { disableRemote, enableRemote, getRemote, type RemoteAccess } from './api';
 import { useCopy } from '../../ui/copy';
+import '../channels/i18n';
 import './i18n';
 import './remote.css';
 

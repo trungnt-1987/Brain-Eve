@@ -12,6 +12,7 @@ import { EveTab } from './EveTab';
 import { MyTasks } from './MyTasks';
 import { usePhone } from './phone';
 import { UndoToasts, useUndo } from './UndoToasts';
+import './i18n';
 
 export type TaskTab = 'mine' | 'eve';
 const TABS: readonly TaskTab[] = ['mine', 'eve'];

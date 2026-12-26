@@ -24,6 +24,7 @@ import { useKept, useKeptNote } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
 import { FieldError, focusFirstInvalid, invalidProps, RequiredMark } from '../../ui/FieldError';
 import { useCopy } from '../../ui/copy';
+import './i18n';
 
 /** The whole address a sending system needs: this page's own site and the webhook's path
  * (QA3-012: only the path was shown, the owner had to add the site by hand). */
