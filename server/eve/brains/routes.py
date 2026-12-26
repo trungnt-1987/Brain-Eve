@@ -260,6 +260,10 @@ class ExportBody(BaseModel):
     password: str = Field(default="", max_length=1024)
 
 
+#: Names of files left out of an export that the page shows; the count is always whole.
+LEFT_NAMES = 50
+
+
 class ExportOut(BaseModel):
     id: str
     kind: str
@@ -267,12 +271,15 @@ class ExportOut(BaseModel):
     name: str
     size: int
     error: str | None
+    #: Files that stay behind (hidden, programs, unknown types), and the first of their names.
+    left_out: int
+    left_names: list[str]
 
     @classmethod
     def of(cls, job: ExportJob) -> ExportOut:
         return cls(
             id=job.id, kind=job.kind, state=job.state, name=job.name, size=job.size,
-            error=job.error,
+            error=job.error, left_out=len(job.left_out), left_names=job.left_out[:LEFT_NAMES],
         )  # fmt: skip
 
 

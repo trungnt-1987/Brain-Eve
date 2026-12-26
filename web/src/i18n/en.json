@@ -1577,7 +1577,7 @@
     "exp": {
       "title": "Export \"{{name}}\" to a file",
       "knowledge": "Knowledge only (.zip)",
-      "knowledgeHelp": "Notes (Markdown, images, documents), what Eve learned and Projects. Opens in Obsidian or any unzip tool. No database, no secrets.",
+      "knowledgeHelp": "Notes (Markdown, images, sound, video, documents), skills with their files, what Eve learned and Projects. Opens in Obsidian or any unzip tool. No database, no secrets.",
       "full": "Everything (.eve-brain, encrypted)",
       "fullHelp": "Adds chats, tasks, reminders and settings. Always encrypted with a password you choose; only Eve opens it again. No secrets, bot tokens or MCP secret values.",
       "fullTitle": "A full export needs a file password and a TOTP code",
@@ -1591,11 +1591,12 @@
       "ready": "The file is ready.",
       "download": "Download {{name}} ({{size}})",
       "keepKnowledge": "The file is deleted from the server after 30 minutes.",
-      "keepFull": "The file is deleted from the server after 30 minutes. Keep the file and its password in two different places."
+      "keepFull": "The file is deleted from the server after 30 minutes. Keep the file and its password in two different places.",
+      "left": "{{count}} items are not in this file (hidden files, programs, types Eve does not import again)"
     },
     "imp": {
       "title": "Import a brain",
-      "lead": "Make a new brain from a file Eve exported (.zip or .eve-brain) or a .zip of Markdown notes (an Obsidian vault, for example). Hidden files (.obsidian, .git), programs and scripts are skipped.",
+      "lead": "Make a new brain from a file Eve exported (.zip or .eve-brain) or a .zip of Markdown notes (an Obsidian vault, for example). Hidden files (.obsidian, .git), programs and scripts outside the skills folder are skipped.",
       "file": "File",
       "isSealed": "Encrypted \"Everything\" file: needs its password",
       "isZip": ".zip file",
@@ -1620,6 +1621,7 @@
         "mcp_servers": "HTTP MCP servers (type header values again); command MCP servers are not imported",
         "reminders": "Reminders and schedules",
         "loops": "Loops",
+        "skills": "Skills that carry code (read them, then turn on)",
         "auto": "Assistants on Auto",
         "goals": "Goals under way (paused)",
         "mandates": "Department goals of teams",
@@ -1635,6 +1637,7 @@
         "mcp_servers": "MCP connections",
         "reminders": "Tasks, Eve does tab",
         "loops": "Recurring work",
+        "skills": "Skills",
         "auto": "Assistants",
         "goals": "Assistants",
         "mandates": "Teams",

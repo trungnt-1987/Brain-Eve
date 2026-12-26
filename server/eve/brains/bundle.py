@@ -18,8 +18,9 @@ Everything in an uploaded file is untrusted (ISO 27001 A.8.7):
 
 * a name that is absolute, has ``..``, a drive letter or a NUL byte, or a member that is a
   link, makes the whole file refused (zip-slip);
-* only the file types of :data:`ALLOWED` are unpacked; hidden files and folders (``.git``,
-  ``.obsidian`` with its plugins, ``.env``), programs and scripts are skipped and listed;
+* only the file types of :data:`ALLOWED` are unpacked, and in the folder of a skill the files a
+  skill may carry; hidden files and folders (``.git``, ``.obsidian`` with its plugins, ``.env``),
+  programs and other scripts are skipped and listed;
 * sizes are checked against the limits before a byte is written, and again while unpacking
   (a member cannot give more bytes than it announced, and very high compression is refused).
 """
@@ -43,6 +44,7 @@ from typing import Any
 from eve import __version__
 from eve.core import hostos
 from eve.core.errors import EveError
+from eve.skills.store import IMPORT_SUFFIXES as SKILL_SUFFIXES
 
 MANIFEST = "eve-brain.json"
 FORMAT = "eve-brain"
@@ -54,14 +56,23 @@ MCP_SERVERS = "mcp_servers.json"
 DATABASE = "brain.db"
 KINDS = ("knowledge", "full")
 
+#: Pictures, sound and video beside the notes; Eve shows or downloads them, nothing runs them.
+MEDIA: frozenset[str] = frozenset(
+    {
+        "png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "ico", "heic", "svg",
+        "mp3", "wav", "m4a", "aac", "ogg", "oga", "opus", "flac",
+        "mp4", "m4v", "webm", "mov", "mkv",
+    }
+)  # fmt: skip
 #: File types a Brain file may carry into the notes folder. Everything else is skipped.
-ALLOWED: frozenset[str] = frozenset(
+ALLOWED: frozenset[str] = MEDIA | frozenset(
     {
         "md", "markdown", "txt", "csv", "tsv", "canvas",
-        "png", "jpg", "jpeg", "gif", "webp", "bmp",
         "pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp",
     }
 )  # fmt: skip
+#: Hidden files of Eve, git and the system: made again where they are needed, never missed.
+_OWN_HIDDEN = frozenset({".git", ".gitignore", ".gitkeep", ".trash", ".DS_Store"})
 MAX_FILES = 200_000
 #: A member that shrank more than this is refused (zip bomb), above 1 MiB.
 MAX_RATIO = 200
@@ -98,17 +109,30 @@ def allowed(rel: str) -> bool:
         p.startswith(".") or p in {"", ".."} or not hostos.plain_name(p) for p in parts
     ):
         return False
-    suffix = PurePosixPath(rel).suffix.lower().lstrip(".")
-    return suffix in ALLOWED
+    if len(rel) > 400 or _long_name(rel):
+        return False
+    suffix = PurePosixPath(rel).suffix.lower()
+    if parts[0] == "skills" and len(parts) > 2 and suffix in SKILL_SUFFIXES:
+        return True  # scripts too: the skill arrives switched off (eve.brains.transfer)
+    return suffix.lstrip(".") in ALLOWED
+
+
+def _long_name(rel: str) -> bool:
+    """Whether a name in ``rel`` is longer than a disk takes."""
+    return any(len(part.encode("utf-8", "replace")) > 255 for part in rel.split("/"))
 
 
 # ----------------------------------------------------------------------------------- export
-def vault_files(vault_dir: Path, *, skip_dirs: Iterable[str] = ()) -> Iterator[tuple[Path, str]]:
+def vault_files(
+    vault_dir: Path, *, skip_dirs: Iterable[str] = (), left_out: list[str] | None = None
+) -> Iterator[tuple[Path, str]]:
     """Files of the notes folder that go into an export, with their vault-relative path.
 
     Links are not followed; hidden folders are not entered. ``skip_dirs`` are vault-relative
-    folders left out (the folders of projects in the project trash).
+    folders left out (the folders of projects in the project trash). ``left_out`` gets every
+    other file and hidden folder that stays behind, so the owner can be told (QA2-18).
     """
+    missed = [] if left_out is None else left_out
     skip = {s.strip("/") for s in skip_dirs}
     if not vault_dir.is_dir():
         return
@@ -116,15 +140,19 @@ def vault_files(vault_dir: Path, *, skip_dirs: Iterable[str] = ()) -> Iterator[t
         here = Path(dirpath)
         rel_dir = here.relative_to(vault_dir).as_posix()
         rel_dir = "" if rel_dir == "." else rel_dir
+        prefix = f"{rel_dir}/" if rel_dir else ""
+        missed += [
+            f"{prefix}{d}/" for d in sorted(dirnames) if d.startswith(".") and d not in _OWN_HIDDEN
+        ]
         dirnames[:] = sorted(
-            d
-            for d in dirnames
-            if not d.startswith(".") and (f"{rel_dir}/{d}" if rel_dir else d) not in skip
+            d for d in dirnames if not d.startswith(".") and f"{prefix}{d}" not in skip
         )
         for name in sorted(filenames):
             full = here / name
-            rel = f"{rel_dir}/{name}" if rel_dir else name
+            rel = f"{prefix}{name}"
             if full.is_symlink() or not full.is_file() or not allowed(rel):
+                if name not in _OWN_HIDDEN:
+                    missed.append(rel)
                 continue
             yield full, rel
 
@@ -154,7 +182,9 @@ def write_zip(
         zipfile.ZipFile(raw, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf,
     ):
         for source, rel in vault:
-            zf.write(source, VAULT + rel)
+            # Sound and video are packed already: another round costs time and saves nothing.
+            packed = source.suffix.lower().lstrip(".") in MEDIA - {"svg", "bmp", "wav"}
+            zf.write(source, VAULT + rel, zipfile.ZIP_STORED if packed else None)
             count += 1
         for name, value in documents.items():
             zf.writestr(name, json.dumps(value, ensure_ascii=False, indent=1, default=str))
@@ -271,7 +301,7 @@ def inspect(path: Path, *, sealed: bool, max_bytes: int) -> Inspection:
                 report.skipped.append(name)
                 continue
             rel = name[len(prefix) :]
-            if not allowed(rel) or len(rel) > 400 or _long_name(rel):
+            if not allowed(rel):
                 report.skipped.append(name)
                 continue
             report.vault.append((info, rel))
@@ -283,11 +313,6 @@ def inspect(path: Path, *, sealed: bool, max_bytes: int) -> Inspection:
         if kind == "notes" and not any(r.lower().endswith(".md") for _, r in report.vault):
             raise BadBundleError("the .zip has no Markdown note")
         return report
-
-
-def _long_name(rel: str) -> bool:
-    """Whether a name in ``rel`` is longer than a disk takes."""
-    return any(len(part.encode("utf-8", "replace")) > 255 for part in rel.split("/"))
 
 
 def _read_json(zf: zipfile.ZipFile, info: zipfile.ZipInfo) -> dict[str, Any]:

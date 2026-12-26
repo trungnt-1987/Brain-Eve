@@ -8,7 +8,8 @@ Export
     reminders, inbox...) without any secret, sealed with a password (:mod:`eve.brains.sealed`)
     and only after a fresh TOTP code (round 7 B4, round 8 Z2). Files are packed in the
     background and downloaded once ready, so a large Brain never hits a proxy timeout. A ready
-    file is deleted 30 minutes later.
+    file is deleted 30 minutes later. Files that no Brain file may carry (hidden files, programs,
+    unknown types) stay behind, and the answer names them.
 
 Import
     The browser sends the file in pieces of 32 MB (Cloudflare cuts bodies past ~100 MB), up to
@@ -16,8 +17,9 @@ Import
     ``EVE_BRAIN_MIN_FREE_MB`` free (round 7 B5). The file always becomes a NEW Brain, built in
     a work folder and moved into place only when complete. Whatever could run by itself
     arrives switched off (round 8 Z4): plugins, MCP servers, schedules and reminders, loops,
-    goals, assistants on Auto, the work of teams, incoming webhooks, messaging channels; the
-    owner turns each back on, and a notice lists them with a link to each (Trung's note on Z4).
+    skills that carry code, goals, assistants on Auto, the work of teams, incoming webhooks,
+    messaging channels; the owner turns each back on, and a notice lists them with a link to
+    each (Trung's note on Z4).
 """
 
 from __future__ import annotations
@@ -52,8 +54,9 @@ from eve.core import hostos, migrate
 from eve.core.config import Settings
 from eve.core.errors import ConflictError, DiskFullError, EveError, NotFoundError
 from eve.jobs.service import RUN_ERROR_CHARS, RUN_OUTPUT_CHARS
-from eve.loops import store as loops
+from eve.loops.store import switched_off
 from eve.security.vault import init_master_key
+from eve.skills.store import switch_off_with_code
 
 if TYPE_CHECKING:
     from eve.state import AppState, CoreState
@@ -123,6 +126,8 @@ class ExportJob:
     #: Sessions that already fetched the file. A download manager asks for it many times
     #: (pieces, retries), and the audit trail should show one download, not a dozen.
     fetched_by: set[str] = field(default_factory=set)
+    #: Files and hidden folders of the notes that are not in the file (QA2-18).
+    left_out: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -288,7 +293,7 @@ class TransferService:
             job.state = "ready"
             audit.record(
                 "brain.export", "success", actor=actor, target=job.brain_id,
-                details={"kind": job.kind, "bytes": job.size},
+                details={"kind": job.kind, "bytes": job.size, "left_out": len(job.left_out)},
             )  # fmt: skip
         except Exception as exc:
             job.state, job.error = "failed", _error_code(exc)
@@ -305,7 +310,9 @@ class TransferService:
         state = self._core.brains.get(job.brain_id)
         info = self._core.brains.info(job.brain_id)
         projects, skip = state.projects.export_listing()
-        files = list(bundle.vault_files(state.paths.vault_dir, skip_dirs=skip))
+        files = list(
+            bundle.vault_files(state.paths.vault_dir, skip_dirs=skip, left_out=job.left_out)
+        )
         need = sum(f.stat().st_size for f, _ in files)
         db_size = state.paths.db_file.stat().st_size if job.kind == "full" else 0
         # Zip, plus the database copy and the sealed copy for a full export.
@@ -559,7 +566,7 @@ class TransferService:
             staging.mkdir(mode=0o700, parents=True)
             database = staging / "brain.db" if report.kind == "full" else None
             bundle.extract(plain, report, staging / "vault", database)
-            notes["disabled"] = {"loops": _loops_off(staging / "vault")}
+            notes["disabled"] = _notes_off(staging / "vault")
             paths.key_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             init_master_key(paths.key_file)
             made_key = True
@@ -740,19 +747,21 @@ _CARD_JOBS_SQL: tuple[str, ...] = (
 )
 
 
-def _loops_off(vault: Path) -> int:
-    """Switch off the loops among the notes of the file; returns how many were on. Windows
-    finds the folder and the notes whatever the case of their names."""
-    on = 0
+def _notes_off(vault: Path) -> dict[str, int]:
+    """Switch off what runs from the notes of the file: loops, and skills with code. Returns
+    how many were on. Windows finds folders and notes whatever the case of their names."""
+    on = {"loops": 0, "skills": 0}
     for folder in vault.iterdir():
-        if folder.name.casefold() != loops.FOLDER or not folder.is_dir():
+        kind = folder.name.casefold()
+        if kind not in on or not folder.is_dir():
             continue
-        for note in folder.iterdir():
-            if note.suffix.casefold() != ".md" or not note.is_file():
-                continue
-            text, was_on = loops.switched_off(note.read_text(encoding="utf-8", errors="replace"))
-            note.write_text(text, encoding="utf-8", newline="\n")
-            on += was_on
+        for item in folder.iterdir():
+            if kind == "skills" and item.is_dir():
+                on[kind] += switch_off_with_code(item)
+            elif kind == "loops" and item.suffix.casefold() == ".md" and item.is_file():
+                text, was_on = switched_off(item.read_text(encoding="utf-8", errors="replace"))
+                item.write_text(text, encoding="utf-8", newline="\n")
+                on[kind] += was_on
     return on
 
 
@@ -799,6 +808,7 @@ _SCREENS: dict[str, tuple[str, str, str]] = {
     ),
     "reminders": ("Nhắc hẹn và việc định kỳ", "Nhiệm vụ, thẻ Eve làm", "/tasks?tab=eve"),
     "loops": ("Việc lặp", "Việc định kỳ", "/recurring"),
+    "skills": ("Kỹ năng có kèm tệp mã (đọc lại rồi bật)", "Kỹ năng", "/skills"),
     "auto": ("Trợ lý đang bật Auto", "Trợ lý", "/partners"),
     "goals": ("Mục tiêu đang làm (tạm dừng)", "Trợ lý", "/partners"),
     "mandates": ("Mục tiêu phòng ban của Team", "Team", "/teams"),

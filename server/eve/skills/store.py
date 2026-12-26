@@ -186,6 +186,23 @@ def _extra_files(folder: Path) -> tuple[str, ...]:
     return tuple(found[:IMPORT_MAX_FILES])
 
 
+def switch_off_with_code(folder: Path) -> bool:
+    """A skill in the file of a whole Brain that carries more than Markdown (a script, or code
+    in a .txt, RSEC-N02) starts OFF, like an imported skill. True when it was on."""
+    if not any(p.is_file() and p.suffix.lower() != ".md" for p in folder.rglob("*")):
+        return False
+    was_on = False
+    for smd in folder.iterdir():
+        if smd.name.casefold() != "skill.md" or not smd.is_file():
+            continue
+        frontmatter, body = split_frontmatter(smd.read_text(encoding="utf-8", errors="replace"))
+        if frontmatter.get("enabled", True) is not False:
+            text = render_note(frontmatter | {"enabled": False}, body)
+            smd.write_text(text, encoding="utf-8", newline="\n")
+            was_on = True
+    return was_on
+
+
 class SkillStore:
     """The skills of one Brain plus Eve's system skills."""
 

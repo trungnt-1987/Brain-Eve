@@ -487,6 +487,83 @@ def test_what_a_whole_brain_does_by_itself_arrives_switched_off(
     assert f"Việc lặp: 1 — bật lại ở [Việc định kỳ](/b/{done['brain_id']}/recurring)" in str(notice)
 
 
+@pytest.mark.parametrize("kind", ["knowledge", "full"])
+def test_a_brain_file_carries_skill_files_and_media_and_names_the_rest(
+    api: TestClient, state: AppState, code: Any, kind: str
+) -> None:
+    """QA2-18: 19 file types travelled and nothing said what did not; a skill arrived switched
+    on without its script."""
+    src = new_brain(api, "Đủ tệp")
+    vault = state.core.brains.get(src).paths.vault_dir
+    skill = "---\nname: Tính\ndescription: Tính vật tư khi hỏi định mức.\n---\nChạy script.\n"
+    files = {
+        "skills/tinh/SKILL.md": skill,
+        "skills/tinh/scripts/tinh.py": "print(1)\n",
+        "skills/tinh/du-lieu.json": "{}",
+        "skills/chi-doc/SKILL.md": skill.replace("Tính", "Đọc"),
+        "skills/chi-doc/references/a.md": "# A",
+        "attachments/ghi-am.m4a": "am thanh",
+        "attachments/quay.mp4": "video",
+        "notes/chay.py": "print(2)\n",
+        "notes/bo-cai.exe": "MZ",
+        ".obsidian/app.json": "{}",
+        "notes/.env": "KEY=1",
+    }
+    for rel, text in files.items():
+        (vault / rel).parent.mkdir(parents=True, exist_ok=True)
+        (vault / rel).write_text(text, encoding="utf-8", newline="\n")
+    extra = {"code": code(), "password": PASSWORD} if kind == "full" else {}
+    job, data = export(api, src, kind=kind, **extra)
+    left = {".obsidian/", "notes/chay.py", "notes/bo-cai.exe", "notes/.env"}
+    assert (set(job["left_names"]), job["left_out"]) == (left, 4)
+
+    done = finish(api, upload(api, data), password=extra.get("password", ""))
+    assert (done["state"], done["skipped"]) == ("done", 0), done
+    copy = state.core.brains.get(done["brain_id"])
+    for rel, text in files.items():
+        target = copy.paths.vault_dir / rel
+        if rel == "skills/tinh/SKILL.md" or any(rel.startswith(x) for x in left):
+            continue
+        assert target.read_text(encoding="utf-8") == text, rel
+        if os.name == "posix":
+            assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert not (copy.paths.vault_dir / "notes" / "chay.py").exists()
+    assert not (copy.paths.vault_dir / ".obsidian").exists()
+    # Code from a file waits for the owner; a skill of plain Markdown works as before.
+    skills = {k.slug: k for k in copy.skills.all() if k.source == "brain"}
+    assert (skills["tinh"].enabled, skills["chi-doc"].enabled) == (False, True)
+    assert skills["tinh"].references == ("du-lieu.json", "scripts/tinh.py")
+    assert {d["key"]: d["count"] for d in done["disabled"]}["skills"] == 1
+
+
+def test_a_strange_zip_brings_no_program_through_the_skills_folder(
+    api: TestClient, state: AppState
+) -> None:
+    done = finish(
+        api,
+        upload(
+            api,
+            zip_of(
+                {
+                    "a.md": "x",
+                    "skills/s/SKILL.md": "---\ndescription: d\n---\nx",
+                    "skills/s/chay.exe": b"MZ",
+                    "skills/s/run.bat": "dir",
+                    "skills/s/.git/hooks/pre-commit": "x",
+                    "skills/lac.py": "x",
+                    "notes/skills/x.sh": "x",
+                    "skills/s/ma.sh": "echo",
+                }
+            ),
+        ),
+    )
+    assert (done["state"], done["skipped"]) == ("done", 5), done
+    copy = state.core.brains.get(done["brain_id"])
+    found = [p.name for p in (copy.paths.vault_dir / "skills").rglob("*") if p.is_file()]
+    assert sorted(found) == [".gitkeep", "SKILL.md", "ma.sh"]
+    assert copy.skills.get("s").enabled is False
+
+
 # ------------------------------------------------------------------------------ import
 def test_loops_of_a_plain_zip_arrive_switched_off(api: TestClient, state: AppState) -> None:
     """SEC3-01: a loop among the notes of somebody's .zip ran within seconds of the import."""

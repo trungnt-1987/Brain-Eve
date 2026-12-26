@@ -1577,7 +1577,7 @@
     "exp": {
       "title": "Xuất \"{{name}}\" ra tệp",
       "knowledge": "Chỉ tri thức (.zip)",
-      "knowledgeHelp": "Ghi chú (Markdown, ảnh, tài liệu), Eve đã học và Dự án. Mở được bằng Obsidian hay trình giải nén bất kỳ. Không có cơ sở dữ liệu, không có secret.",
+      "knowledgeHelp": "Ghi chú (Markdown, ảnh, âm thanh, video, tài liệu), kỹ năng kèm tệp của kỹ năng, Eve đã học và Dự án. Mở được bằng Obsidian hay trình giải nén bất kỳ. Không có cơ sở dữ liệu, không có secret.",
       "full": "Toàn bộ (.eve-brain, mã hoá)",
       "fullHelp": "Thêm hội thoại, công việc, nhắc hẹn, cài đặt. Luôn mã hoá bằng mật khẩu bạn đặt; chỉ Eve mở lại được. Không có secret, token bot hay giá trị bí mật của MCP.",
       "fullTitle": "Xuất toàn bộ cần mật khẩu tệp và mã xác thực",
@@ -1591,11 +1591,12 @@
       "ready": "Tệp đã sẵn sàng.",
       "download": "Tải về {{name}} ({{size}})",
       "keepKnowledge": "Tệp tự xoá khỏi máy chủ sau 30 phút.",
-      "keepFull": "Tệp tự xoá khỏi máy chủ sau 30 phút. Cất tệp và mật khẩu ở hai nơi khác nhau."
+      "keepFull": "Tệp tự xoá khỏi máy chủ sau 30 phút. Cất tệp và mật khẩu ở hai nơi khác nhau.",
+      "left": "{{count}} mục không nằm trong tệp này (tệp ẩn, chương trình, loại tệp Eve không nhập lại)"
     },
     "imp": {
       "title": "Nhập bộ não",
-      "lead": "Tạo bộ não mới từ tệp Eve đã xuất (.zip hoặc .eve-brain) hoặc tệp .zip chứa ghi chú Markdown (ví dụ thư mục Obsidian). Tệp ẩn (.obsidian, .git), chương trình và script được bỏ qua.",
+      "lead": "Tạo bộ não mới từ tệp Eve đã xuất (.zip hoặc .eve-brain) hoặc tệp .zip chứa ghi chú Markdown (ví dụ thư mục Obsidian). Tệp ẩn (.obsidian, .git), chương trình và script ngoài thư mục kỹ năng được bỏ qua.",
       "file": "Tệp",
       "isSealed": "Tệp \"Toàn bộ\" đã mã hoá: cần mật khẩu tệp",
       "isZip": "Tệp .zip",
@@ -1620,6 +1621,7 @@
         "mcp_servers": "Máy chủ MCP qua HTTP (nhập lại header); máy chủ chạy lệnh trên máy không được nhập",
         "reminders": "Nhắc hẹn và việc định kỳ",
         "loops": "Việc lặp",
+        "skills": "Kỹ năng có kèm tệp mã (đọc lại rồi bật)",
         "auto": "Trợ lý đang bật Auto",
         "goals": "Mục tiêu đang làm (tạm dừng)",
         "mandates": "Mục tiêu phòng ban của Team",
@@ -1635,6 +1637,7 @@
         "mcp_servers": "Kết nối MCP",
         "reminders": "Nhiệm vụ, thẻ Eve làm",
         "loops": "Việc định kỳ",
+        "skills": "Kỹ năng",
         "auto": "Trợ lý",
         "goals": "Trợ lý",
         "mandates": "Team",
