@@ -14,7 +14,7 @@ Mỗi thay đổi đi qua: đầu việc trên bảng tiến độ → nhánh `e
 ## 2. Yêu cầu bảo mật (A.8.26)
 
 - Mỗi đầu việc ghi kiểm soát ISO liên quan; PR mô tả tác động bảo mật.
-- Mặc định an toàn: quyền tool mặc định `safe`; kênh nhắn tin chỉ nhận lệnh từ chủ; tính năng
+- Mặc định an toàn: quyền tool mặc định của kênh nhắn tin là `readonly` (trò chuyện web của chủ mặc định `full` từ v0.1.13, chủ quyết định 16/12/2026, xem R180); kênh nhắn tin chỉ nhận lệnh từ chủ; tính năng
   rủi ro (Zalo cá nhân) mặc định tắt.
 
 ## 3. Kiến trúc an toàn (A.8.27)

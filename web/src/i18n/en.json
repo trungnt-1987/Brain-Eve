@@ -231,7 +231,7 @@
       "modeHelp": {
         "off": "Eve only answers and runs no tools.",
         "readonly": "Only tools that read data, never change anything.",
-        "safe": "Eve reads and creates, but does not change, delete or send: tools at Full cannot be used here.",
+        "safe": "Eve can read, create and change: files in the pinned folder, wiki pages, memories, assistants, skills, workflows, and connected Google calendars and files. It does not change or delete notes, send messages or mail, or publish posts: those need Full.",
         "full": "Every enabled tool runs at once without asking, including changing, deleting and sending outside."
       },
       "usedHere": "Used in this chat",
