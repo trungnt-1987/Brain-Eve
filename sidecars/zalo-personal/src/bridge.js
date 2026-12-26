@@ -38,6 +38,7 @@ export const QrEvent = {
 };
 const REPLY_WINDOW_MS = 24 * 3_600_000;
 const MAX_TEXT = 2000;
+const OUTBOX_MAX = 5000;
 const QR_MAX_CHARS = 200_000;
 const MAX_RECENT = 10_000;
 const BUFFER_MAX = 500;
@@ -171,6 +172,7 @@ export class Bridge {
     this.replayTimeoutMs = replayTimeoutMs;
     this.fetch = fetch;
     this.mediaMaxBytes = mediaMaxBytes;
+    this.outbox = new Map(); // ref -> { answer, error, done }: the texts Eve named (sendNamed)
     this.ids = new Map(); // "<kind>:<msg id>" -> time kept, so a replayed message is kept once
     this.idsPrimed = false;
     this.readMark = 0; // cursor of zalo_mark_read: a read without ``since`` starts after it
@@ -934,6 +936,36 @@ export class Bridge {
     const result = await this.limiter.schedule(() => api.sendMessage(content, id, type), { capped: !bot });
     const msgId = result?.message?.msgId;
     return { status: 'sent', msg_id: msgId === undefined || msgId === null ? null : String(msgId) };
+  }
+
+  /** A send Eve gave a name (``ref``, v0.1.34). Sends are paced, so one may wait behind many: the
+   * answer comes after ``waitMs`` at the latest, "queued" while the message has not gone out, and
+   * Eve asks on with ``sentState``. The same name is never sent twice, unless it failed. */
+  async sendNamed(ref, waitMs, send) {
+    if (!this.outbox.has(ref)) {
+      const job = { answer: null, error: null };
+      job.done = send().then(
+        (answer) => (job.answer = answer),
+        (error) => (job.error = error),
+      );
+      this.outbox.set(ref, job);
+      while (this.outbox.size > OUTBOX_MAX) this.outbox.delete(this.outbox.keys().next().value);
+    }
+    return this.sentState(ref, waitMs);
+  }
+
+  /** What became of a named send; "unknown": this sidecar has no such name (it was restarted). */
+  async sentState(ref, waitMs) {
+    const job = this.outbox.get(ref);
+    if (!job) return { status: 'unknown' };
+    let timer;
+    await Promise.race([job.done, new Promise((resolve) => (timer = setTimeout(resolve, waitMs)))]);
+    clearTimeout(timer);
+    if (job.error) {
+      this.outbox.delete(ref);
+      throw job.error;
+    }
+    return job.answer ?? { status: 'queued' };
   }
 
   /** Send one file (bytes from Eve) with an optional caption. Same rules as sendTo. */

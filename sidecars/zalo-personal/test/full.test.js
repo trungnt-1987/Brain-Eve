@@ -785,3 +785,59 @@ test('bridge: editLabels reads fresh, sends the whole list with the version, one
   assert.equal(none.changed, false);
   assert.equal(sent.length, 2, 'nothing sent when nothing changes');
 });
+
+test('RQA4-03: a named send says queued, sent or failed, and is never sent twice', async () => {
+  const api = fakeApi();
+  const opened = []; // one resolve per send the limiter lets through
+  const limiter = new SendLimiter({ minIntervalMs: 1, jitterMs: 0, sleep: () => new Promise((resolve) => opened.push(resolve)) });
+  limiter.last = Date.now() + 60_000; // as after a send a moment ago: the next one waits its turn
+  const accounts = new AccountManager({ dir: await tmp('zq-'), secret: SECRET, createZalo: () => ({}), eve: { async event() { return 200; } }, limiterFor: () => limiter });
+  await accounts.load();
+  const meta = { id: 'abcdefabcdef', nickname: '', zalo_name: '', own_id: '1', chat: true };
+  const bridge = accounts.bridgeFor(meta);
+  bridge.api = api;
+  accounts.accounts.set(meta.id, { meta, bridge });
+  const server = buildServer({ accounts, secret: SECRET });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  let n = 0;
+  const call = async (path, payload) => {
+    const body = Buffer.from(JSON.stringify({ id: meta.id, ...payload, op: path, nonce: String((n += 1)) }));
+    const res = await fetch(`http://127.0.0.1:${server.address().port}${path}`, { method: 'POST', headers: signedHeaders(SECRET, body), body });
+    return [res.status, await res.json()];
+  };
+  const turn = async () => {
+    while (!opened.length) await new Promise((resolve) => setTimeout(resolve, 5));
+    opened.shift()();
+  };
+  try {
+    const ref = 'a'.repeat(32);
+    const message = { thread_id: '42', text: 'chào', thread_type: 'user', ref, wait_ms: 20 };
+    assert.deepEqual(await call('/accounts/send', message), [200, { status: 'queued' }]);
+    assert.deepEqual(await call('/accounts/send', message), [200, { status: 'queued' }], 'the same name again: not a second send');
+    assert.deepEqual(await call('/accounts/sent', { ref, wait_ms: 1 }), [200, { status: 'queued' }]);
+    const asked = call('/accounts/sent', { ref, wait_ms: 5000 });
+    await turn();
+    assert.deepEqual(await asked, [200, { status: 'sent', msg_id: '77' }], 'answered the moment it is out');
+    assert.deepEqual(await call('/accounts/send', message), [200, { status: 'sent', msg_id: '77' }]);
+    assert.equal(api.sent.length, 1);
+    assert.deepEqual(await call('/accounts/sent', { ref: 'b'.repeat(32), wait_ms: 1 }), [200, { status: 'unknown' }]);
+    // A send Zalo refused: said once, and the same name may then be tried again.
+    const works = api.sendMessage;
+    api.sendMessage = async () => { throw new Error('refused'); };
+    limiter.last = Date.now() + 60_000;
+    const other = { ...message, ref: 'c'.repeat(32) };
+    assert.deepEqual(await call('/accounts/send', other), [200, { status: 'queued' }]);
+    await turn();
+    assert.deepEqual(await call('/accounts/sent', { ref: other.ref, wait_ms: 1000 }), [200, { status: 'failed', error: 'internal' }]);
+    api.sendMessage = works;
+    limiter.last = 0;
+    assert.deepEqual((await call('/accounts/send', other))[1], { status: 'sent', msg_id: '77' });
+    // An Eve before v0.1.34 gives no name: the answer comes when the message is out.
+    limiter.last = Date.now() + 60_000;
+    const old = call('/accounts/send', { thread_id: '42', text: 'cũ', thread_type: 'user' });
+    await turn();
+    assert.deepEqual(await old, [200, { status: 'sent', msg_id: '77' }]);
+  } finally {
+    server.close();
+  }
+});
