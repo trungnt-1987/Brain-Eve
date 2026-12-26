@@ -461,6 +461,7 @@ def run(args: Namespace) -> int:
         import uvicorn
 
         from eve.app import build_app
+        from eve.chat.routes import max_frame
         from eve.desktop.claude_code import ABOUT_FILE, FOLDER, ClaudeCode, read_about
         from eve.desktop.host import Desktop
         from eve.desktop.update import WindowsUpdates
@@ -527,6 +528,7 @@ def run(args: Namespace) -> int:
             server_header=False,
             log_config=None,
             timeout_graceful_shutdown=3,
+            ws_max_size=max_frame(settings) * 4,  # as ``eve serve``
         )
     )
     code = STOPPED

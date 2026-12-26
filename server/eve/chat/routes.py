@@ -856,7 +856,7 @@ class _Socket:
             return True
         try:
             frame = json.loads(raw)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):  # not JSON, or nested past any reading
             await self.error("bad_frame", "frames must be JSON objects")
             return True
         if not isinstance(frame, dict):
@@ -1033,7 +1033,7 @@ async def chat_socket(ws: WebSocket) -> None:
         hello = json.loads(await asyncio.wait_for(ws.receive_text(), HELLO_TIMEOUT))
     except WebSocketDisconnect:
         return  # the tab closed right after it opened: nobody to close it for (SEC1-01)
-    except (TimeoutError, json.JSONDecodeError, KeyError):
+    except (TimeoutError, ValueError, KeyError, RecursionError):
         with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await ws.close(code=WS_POLICY_VIOLATION)
         return

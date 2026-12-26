@@ -385,6 +385,17 @@ def test_ws_requires_csrf_hello(client: TestClient, owner_secret: str) -> None:
     assert info.value.code == 1008
 
 
+@pytest.mark.parametrize("hello", ["[" * 50_000, "9" * 5_000, "{"])
+def test_ws_hello_that_cannot_be_read(client: TestClient, owner_secret: str, hello: str) -> None:
+    """RSEC-02: very deep JSON dropped the socket with a traceback."""
+    login(client, owner_secret)
+    with client.websocket_connect(WS_URL, headers=ws_headers(client)) as ws:
+        ws.send_text(hello)
+        with pytest.raises(WebSocketDisconnect) as info:
+            ws.receive_json()
+    assert info.value.code == 1008
+
+
 def test_ws_chat_flow(
     client: TestClient, state: AppState, owner_secret: str, fake: FakeProvider
 ) -> None:
@@ -394,8 +405,9 @@ def test_ws_chat_flow(
         assert ws.receive_json()["type"] == "ready"
         ws.send_json({"type": "ping"})
         assert ws.receive_json() == {"type": "pong"}
-        ws.send_text("not json")
-        assert ws.receive_json()["code"] == "bad_frame"
+        for unreadable in ("not json", "[" * 50_000, "9" * 5_000):
+            ws.send_text(unreadable)
+            assert ws.receive_json()["code"] == "bad_frame"
         ws.send_json(["list"])
         assert ws.receive_json()["code"] == "bad_frame"
         ws.send_json({"type": "nope"})
