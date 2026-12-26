@@ -313,6 +313,46 @@ def test_plan_approval_changes_and_approve(brain: AppState) -> None:
     assert [s.status for s in job.step_list if s.kind == "work"] == ["cancelled", "done"]
 
 
+@pytest.mark.parametrize("action", ["changes", "reject", "approve"])
+def test_question_while_planning_voids_the_old_parts(brain: AppState, action: str) -> None:
+    """QA3-09: the plan is made again after the decision; only the new parts run."""
+    ask = block("ask_approval", title="Thuê thợ chụp ảnh 5 triệu")
+    old = block("assign", agent="Bán hàng", brief="CŨ thuê thợ chụp ảnh")
+    new = block("assign", agent="Bán hàng", brief="MỚI chỉ viết bài")
+    provider = Play([f"Kế hoạch A {old} {ask}", f"Kế hoạch B {new}", "làm xong", "tổng kết"])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    job_id = brain.teams.post(
+        tid, "Giới thiệu bình", client_msg_id="c-0000071", as_job=True, actor="t"
+    ).job.id  # type: ignore[union-attr]
+    drain(brain)
+    [card] = brain.teams.approvals(tid)
+    assert card.kind == "question"
+    decide(brain, tid, card.id, action, actor="t", key="k-00000071", note="bỏ chụp ảnh")
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert job.status == "done"
+    assert [(s.brief, s.status) for s in job.step_list if s.kind == "work"] == [
+        ("CŨ thuê thợ chụp ảnh", "cancelled"),
+        ("MỚI chỉ viết bài", "done"),
+    ]
+
+
+def test_questions_while_planning_do_not_pile_up_whole_job_parts(brain: AppState) -> None:
+    ask = block("ask_approval", title="Chọn hướng nào")
+    provider = Play([f"hỏi 1 {ask}", f"hỏi 2 {ask}", f"hỏi 3 {ask}", "kế hoạch", "làm", "tổng"])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    job_id = brain.teams.post(tid, "Việc", client_msg_id="c-0000072", as_job=True, actor="t").job.id  # type: ignore[union-attr]
+    for i in range(3):
+        drain(brain)
+        [card] = brain.teams.approvals(tid)
+        decide(brain, tid, card.id, "changes", actor="t", key=f"k-0000008{i}", note="hỏi lại")
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert job.status == "done"
+    work = [s.status for s in job.step_list if s.kind == "work"]
+    assert work == ["cancelled", "cancelled", "cancelled", "done"]
+
+
 def test_limits_block_and_extend(brain: AppState) -> None:
     provider = Play(["kế hoạch", "làm", "tổng kết"])
     tid, _ = team_with(brain, provider, "Bán hàng")

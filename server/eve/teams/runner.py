@@ -2617,6 +2617,13 @@ class TeamRunner:
                 job_id=job_id,
             )
             if row.kind == "plan":
+                # The plan was made again (after the owner's answer): the parts its earlier
+                # version gave out are void, whatever the decision was.
+                session.execute(
+                    update(TeamStep)
+                    .where(TeamStep.parent_id == row.id, TeamStep.status == "pending")
+                    .values(status="cancelled", finished_at=now)
+                )
                 seq = 10
                 for op in assigns:
                     who = self._resolve(members, op.get("agent")) or row.agent
