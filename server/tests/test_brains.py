@@ -133,6 +133,36 @@ def test_unknown_or_core_paths_with_an_id_are_404(api: TestClient, state: AppSta
         pass
 
 
+def test_a_stranger_cannot_tell_which_brains_exist(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """SEC1-02 (v0.1.34): the same 401 for every id, with no cookie or with a made-up one."""
+    paths = [
+        f"/api/b/{brain_id}/{tail}"
+        for brain_id in (state.brain_id, "zzzzzzzz", "ABC")
+        for tail in ("chat/conversations", "auth/me", "no-such-page")
+    ]
+    for cookie in (None, "made-up"):
+        client.cookies.clear()
+        if cookie:
+            client.cookies.set("eve_session", cookie)
+        answers = {(r.status_code, r.content) for r in map(client.get, paths)}
+        answers |= {(r.status_code, r.content) for r in map(client.post, paths)}
+        assert len(answers) == 1, answers
+        [(status, _)] = answers
+        assert status == 401
+        assert err(client.get(paths[0])) == "unauthenticated"
+    # Webhooks carry their own secret, never a session: they go to their Brain as before.
+    hook = client.post(f"/webhooks/b/{state.brain_id}/in/none", json={})
+    assert err(hook) != "brain_not_found"
+    assert err(client.post("/webhooks/b/zzzzzzzz/in/none", json={})) == "brain_not_found"
+
+    client.cookies.clear()
+    login(client, owner_secret)
+    assert client.get(paths[0]).status_code == 200
+    assert err(client.get("/api/b/zzzzzzzz/chat/conversations")) == "brain_not_found"
+
+
 def test_each_brain_keeps_its_own_data(api: TestClient, state: AppState) -> None:
     other = new_brain(api, "Công việc")
     b = brain(state, other)

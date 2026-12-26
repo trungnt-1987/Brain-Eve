@@ -13,6 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
+from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp
 
 from eve import __version__
@@ -20,6 +21,7 @@ from eve.agents.routes import router as agents_router
 from eve.approvals.routes import router as approvals_router
 from eve.audit.routes import router as audit_router
 from eve.auth.routes import router as auth_router
+from eve.auth.routes import session_token
 from eve.auth.setup_routes import router as setup_router
 from eve.backup.cloud_routes import router as cloud_router
 from eve.backup.github_routes import router as github_sync_router
@@ -35,7 +37,7 @@ from eve.chatbots.inbox_routes import router as chatbot_inbox_router
 from eve.chatbots.routes import router as chatbots_router
 from eve.core.config import Settings, legacy_env_in_use
 from eve.core.db import Database
-from eve.core.errors import install_error_handlers
+from eve.core.errors import AuthenticationError, install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
 from eve.desktop.routes import router as desktop_router
 from eve.files.routes import router as files_router
@@ -245,7 +247,16 @@ def build_app(
             "environment variable %s is no longer read: rename it to %s in .env", old, new
         )
     core = build_core(settings, db, vault)
-    app: ASGIApp = BrainPathMiddleware(create_fastapi(core), core.brains.is_open)
+
+    def signed_in(request: HTTPConnection) -> bool:
+        """A live session, locked or not: the route itself still answers 423 to a locked one."""
+        try:
+            core.auth.validate(session_token(request, settings), allow_locked=True, touch=False)
+        except AuthenticationError:
+            return False
+        return True
+
+    app: ASGIApp = BrainPathMiddleware(create_fastapi(core), core.brains.is_open, signed_in)
     secured = install_web_security(
         app,
         settings,
