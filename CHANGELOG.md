@@ -5,6 +5,40 @@
 
 ## [Unreleased]
 
+## [0.1.34] - 2026-12-27
+
+Bản rà soát toàn bộ mã nguồn: sửa lỗi, tăng bảo mật, chạy nhẹ hơn. Có đổi cơ sở dữ liệu (thêm chỉ mục, tự chạy khi cập nhật). Chi tiết ở [docs/release/v0.1.34.md](docs/release/v0.1.34.md).
+
+### Sửa lỗi
+
+- **Zalo và Telegram không mất tin của khách.** Trước đây khi có hơn 100 tin chờ hoặc Eve dừng đúng lúc đang đọc thì một phần tin mất hẳn.
+- **Chatbot không gửi hai lần cho khách** khi hàng đợi Zalo dài. Tin có thêm trạng thái "Đang chờ tới lượt gửi" và "Chưa rõ đã gửi hay chưa". Câu trả lời hỏng vì mất mạng được gửi lại, có nút **Gửi lại**.
+- **Tin khách tới trễ** đứng đúng giờ gửi; tin cũ hơn 24 giờ vào "Cần bạn", bot không tự trả lời.
+- **Zalo cá nhân tự nối lại** sau khi mất mạng, không bắt quét lại mã QR.
+- **Khôi phục bản sao lưu và khởi động lại** xong ngay cả khi còn trang Eve đang mở. **Bản sao lưu** tạo trong lúc đang ghi dữ liệu luôn khôi phục được.
+- **Team:** bấm **Yêu cầu sửa** thì kế hoạch cũ không còn chạy; vòng sửa của nghiệm thu giao cho người có công cụ; lỗi cơ sở dữ liệu không làm việc kẹt "đang chạy".
+- **Thông báo:** thẻ chờ duyệt và sự kiện webhook khác nhau không còn bị coi là tin lặp.
+- **Model việc nền** dùng đúng Model đang chọn trên thẻ. Tắt key duy nhất của thẻ thì vẫn bật lại được.
+- **Nút Dừng** dừng cả công cụ đang chạy. Mất kết nối giữa câu trả lời thì khung chat tự về trạng thái đúng.
+- **Máy chủ MCP** chưa lên lúc Eve khởi động được tự nối lại; nhiều cuộc chat dùng chung một máy chủ không chặn nhau.
+- **Ghi chú, kỹ năng, gói Eve Store đã xoá** có nút Hoàn tác và lịch sử để lấy lại. Chữ vừa gõ trong ghi chú không mất khi chuyển màn.
+- **Xuất bộ não** mang theo tệp của kỹ năng, âm thanh, video, dự án chưa có tệp; tệp không mang theo được liệt kê.
+- **Nút Chép** dùng được khi mở Eve qua `http` trong mạng nội bộ.
+- Hơn 60 lỗi nhỏ khác về chữ, biểu mẫu, màn hình điện thoại và mã lỗi.
+
+### Thay đổi
+
+- **Chạy nhẹ hơn:** lần tải đầu giảm từ 1,2 MB xuống khoảng 0,3 MB nhờ nén; mở ghi chú trong bộ não 3.000 ghi chú nhanh hơn khoảng 5 lần; sao lưu nhanh hơn 40 %; bộ nhớ lúc chờ giảm khoảng 15 MB; việc nền lúc rảnh giảm gần một nửa.
+- **Dọn mã:** bỏ các hàm, chuỗi giao diện và kiểu hiển thị không còn nơi dùng.
+- **Mức 1 của Team** đổi tên từ "Hỏi tôi trước" thành **"Chỉ mở việc bạn nhờ"** cho đúng cách chạy.
+- **Tệp log của mỗi container** giữ tối đa 30 MB. Giới hạn bộ nhớ và CPU của `eve-server` đặt được trong `.env`, mặc định không giới hạn.
+
+### Bảo mật
+
+- **Bộ não nhập vào** luôn về ở trạng thái tắt: việc lặp, Tự động, mục tiêu phòng ban, kỹ năng có mã chạy.
+- **Đăng nhập OAuth của máy chủ MCP** không dẫn được Eve gửi dữ liệu tới mạng nội bộ.
+- Hộp cát dọn sạch cả khi lệnh dùng hết số tiến trình. Tệp nhập lồng quá sâu không còn làm hỏng danh sách.
+
 ## [0.1.33] - 2026-12-25
 
 Bản đầu tiên của Eve cho Windows 10 và 11: một phần mềm có cửa sổ riêng, cài bằng tệp `.exe`. Không đổi cơ sở dữ liệu. Chi tiết ở [docs/release/v0.1.33.md](docs/release/v0.1.33.md).
