@@ -476,10 +476,10 @@ class CoreState:
                 return True
         return False
 
-    def scheduled_backup(self, now: datetime | None = None) -> bool:
-        """Start the daily backup chosen on the Backup screen when its time came (A5, D1). A
-        machine that was off at that time runs it once when it is back."""
-        now = now or datetime.now(UTC)
+    def _backup_due(self, now: datetime) -> str | None:
+        """The slot of the daily backup to run now, or None (reads files and the log)."""
+        if self.cloud.due(now, None) is None:  # off, or done for today: no look at the log
+            return None
         good = [
             e
             for e in self.audit.latest(("backup.create",))
@@ -489,7 +489,12 @@ class CoreState:
         if good:
             ts = good[0].ts
             last = ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts
-        slot = self.cloud.due(now, last)
+        return self.cloud.due(now, last)
+
+    async def scheduled_backup(self, now: datetime | None = None) -> bool:
+        """Start the daily backup chosen on the Backup screen when its time came (A5, D1). A
+        machine that was off at that time runs it once when it is back."""
+        slot = await asyncio.to_thread(self._backup_due, now or datetime.now(UTC))
         if slot is None:
             return False
         self.cloud.mark_slot(slot)
@@ -504,15 +509,16 @@ class CoreState:
         """Background task of the server: the in-server backup schedule (A5, D1)."""
         while True:
             try:
-                self.scheduled_backup()
+                await self.scheduled_backup()
             except Exception:  # pragma: no cover - logged, tried next minute
                 logger.exception("backup schedule failed")
             await asyncio.sleep(every)
 
-    async def remote_loop(self, every: float = 5.0) -> None:
+    async def remote_loop(self, every: float = 5.0, without: float = 60.0) -> None:
         """Background task of the server: when the public address changes (Remote access turned
         on, off, or a quick tunnel restarted with a new address), Telegram and Zalo Bot register
-        their webhook at the new one; without an address they go back to polling by themselves."""
+        their webhook at the new one; without an address they go back to polling by themselves.
+        ``without``: the pause of an install that has no tunnel, whose address never changes."""
         last: str | None = None
         while True:
             try:
@@ -525,7 +531,8 @@ class CoreState:
                     last = current
             except Exception:  # pragma: no cover - logged, tried again next round
                 logger.exception("remote access check failed")
-            await asyncio.sleep(load.look_again(every))
+            pause = every if self.remote.available else without
+            await asyncio.sleep(load.look_again(pause))
 
     def update_busy(self) -> bool:
         """A run is in progress or a request waits: the page and the bell follow it closely."""

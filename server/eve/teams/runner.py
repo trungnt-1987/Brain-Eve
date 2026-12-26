@@ -138,6 +138,9 @@ WORK_ROUNDS = 12
 #: A step cut short by a restart runs again by itself at most this many times.
 RESUME_MAX = 2
 TICK_SECONDS = 2.0
+#: ... and when the last look found nothing at all: whoever queues work calls ``kick``, this is
+#: only the net below (DEV1-01).
+IDLE_SECONDS = 10.0
 #: Model calls at the same time on one card: plan cards (subscriptions) and API keys.
 SLOTS_PLAN = 3
 SLOTS_API = 6
@@ -370,6 +373,8 @@ class TeamRunner:
         #: The text of a skill by slug, or None (wired by the app: the Brain's skills).
         self.skill_text: Callable[[str], str | None] | None = None
         self._kept_at = -HOUSEKEEP_SECONDS
+        #: The last look found no work and none is under way.
+        self._idle = False
         self._reporting: asyncio.Task[None] | None = None
         self._judge_slots: asyncio.Semaphore | None = None
         #: Department goals (4D), wired by the app; observed in their own task.
@@ -406,8 +411,9 @@ class TeamRunner:
                     raise
                 except Exception:
                     logger.exception("team tick failed")
+                pause = IDLE_SECONDS if self._idle else TICK_SECONDS
                 with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(self._wake.wait(), load.look_again(TICK_SECONDS))
+                    await asyncio.wait_for(self._wake.wait(), load.look_again(pause))
                 self._wake.clear()
         finally:
             for task in list(self._tasks.values()):
@@ -435,6 +441,7 @@ class TeamRunner:
         return list(replies), list(jobs)
 
     async def tick(self) -> None:
+        self._idle = False
         await self._housekeeping()
         # 4E: products waiting for their acceptance check (also after a restart). A check
         # needs no Model, so it runs while the Models rest too.
@@ -455,6 +462,7 @@ class TeamRunner:
                 task = asyncio.create_task(work(team_id), name=f"eve-team-{key}")
                 self._tasks[key] = task
                 task.add_done_callback(self._forget(key))
+        self._idle = not self._tasks
 
     async def _housekeeping(self) -> None:
         """Shared-queue upkeep (void items of stopped jobs, cards that expired there) and the

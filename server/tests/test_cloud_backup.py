@@ -366,10 +366,18 @@ def test_core_starts_the_scheduled_backup(state: AppState, monkeypatch: pytest.M
     core = state.core
     started: list[str] = []
     monkeypatch.setattr(core.backup, "start", lambda kind, actor: started.append(actor))
+    looks: list[tuple[str, ...]] = []
+    latest = core.audit.latest
+    monkeypatch.setattr(
+        core.audit, "latest", lambda actions: looks.append(tuple(actions)) or latest(actions)
+    )
+    assert asyncio.run(core.scheduled_backup()) is False
+    assert looks == []  # off: the log is not read every minute (DEV1-07)
     core.cloud.set_schedule(enabled=True, at="02:30", actor="t")
-    assert core.scheduled_backup() is True
-    assert core.scheduled_backup() is False
+    assert asyncio.run(core.scheduled_backup()) is True
+    assert asyncio.run(core.scheduled_backup()) is False
     assert started == ["lich-sao-luu"]
+    assert len(looks) == 1  # done for today: neither
 
 
 # ------------------------------------------------------------------------------- restore
