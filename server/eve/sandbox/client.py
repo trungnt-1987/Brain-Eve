@@ -24,6 +24,7 @@ import stat
 import tarfile
 import tempfile
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -270,10 +271,12 @@ class SandboxClient:
             archive.seek(0)
             # The sandbox may wait up to a minute for a free slot, then runs the command.
             with self._connect(timeout + 120) as sock:
-                sock.sendall(json.dumps(header).encode() + b"\n")
-                while chunk := archive.read(1024 * 1024):
-                    sock.sendall(chunk)
                 try:
+                    # A refusal can come before the whole archive is sent: its reason is waiting.
+                    with suppress(BrokenPipeError, ConnectionResetError):
+                        sock.sendall(json.dumps(header).encode() + b"\n")
+                        while chunk := archive.read(1024 * 1024):
+                            sock.sendall(chunk)
                     reply = self._reply(sock)
                 except (OSError, ValueError) as exc:
                     raise SandboxError(f"Hộp cát không trả lời: {exc}") from exc

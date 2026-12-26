@@ -20,6 +20,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 from collections.abc import Iterator
@@ -191,6 +192,27 @@ def test_bad_requests_are_refused(agent: SandboxClient) -> None:
         reply = json.loads(sock.makefile("rb").readline())
     assert reply["ok"] is False
     assert "outside" in reply["error"]
+
+
+def test_a_refusal_before_the_archive_is_sent_keeps_its_reason(tmp_path: Path) -> None:
+    """The sandbox may refuse from the first line and close: the rest of the archive has nowhere
+    to go, but the reason still reaches Eve."""
+    path = tmp_path / "s.sock"
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(str(path))
+        server.listen(1)
+
+        def refuse() -> None:
+            peer, _ = server.accept()
+            with peer:
+                peer.recv(16)
+                peer.sendall(b'{"ok": false, "error": "bad cwd"}\n')
+
+        thread = threading.Thread(target=refuse)
+        thread.start()
+        with pytest.raises(SandboxError, match="bad cwd"):
+            SandboxClient(path).run(SandboxJob(argv=["true"], inputs={"a": b"x" * 4_000_000}))
+        thread.join(5)
 
 
 def test_the_job_folder_is_removed_afterwards(agent: SandboxClient) -> None:
