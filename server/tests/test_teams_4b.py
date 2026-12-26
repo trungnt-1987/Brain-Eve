@@ -146,7 +146,7 @@ def test_edit_and_delete_void_the_shared_items(brain: AppState) -> None:
     assert brain.approvals.get(item.id).status == "superseded"
     brain.teams.archive(tid, True, actor="t")
     brain.teams.delete(tid, confirm=True, actor="t")
-    assert brain.approvals.of_ref("team", tid) == []
+    assert brain.approvals.listing("pending") + brain.approvals.listing("done") == []
 
 
 # -- eve_team ---------------------------------------------------------------------------------

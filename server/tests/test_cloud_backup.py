@@ -32,6 +32,7 @@ from eve.backup import cloud as cloud_mod
 from eve.backup import cloud_routes, restore, setup_restore
 from eve.backup.cloud import CloudBackup, CloudError, normalize_code, obscure, reveal, show_code
 from eve.core.config import Settings
+from eve.security.models import AuditEvent
 from eve.state import AppState
 from tests.conftest import PASSWORD, login
 
@@ -367,10 +368,12 @@ def test_core_starts_the_scheduled_backup(state: AppState, monkeypatch: pytest.M
     started: list[str] = []
     monkeypatch.setattr(core.backup, "start", lambda kind, actor: started.append(actor))
     looks: list[tuple[str, ...]] = []
-    latest = core.audit.latest
-    monkeypatch.setattr(
-        core.audit, "latest", lambda actions: looks.append(tuple(actions)) or latest(actions)
-    )
+
+    def latest(actions: tuple[str, ...]) -> list[AuditEvent]:
+        looks.append(actions)
+        return []
+
+    monkeypatch.setattr(core.audit, "latest", latest)
     assert asyncio.run(core.scheduled_backup()) is False
     assert looks == []  # off: the log is not read every minute (DEV1-07)
     core.cloud.set_schedule(enabled=True, at="02:30", actor="t")

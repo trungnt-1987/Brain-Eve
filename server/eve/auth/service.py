@@ -535,22 +535,6 @@ class AuthService:
                     changed += 1
         return changed
 
-    def reencrypt_totp(self) -> int:
-        """Re-encrypt TOTP secrets under the newest master key."""
-        count = 0
-        with self._db.session() as session:
-            for user in session.scalars(select(User).where(User.totp_secret_enc.is_not(None))):
-                user.totp_secret_enc = self._vault.rotate(user.totp_secret_enc or "")
-                count += 1
-            # A secret waiting for its first code is simply dropped: start again.
-            session.execute(
-                update(User)
-                .where(User.totp_pending_enc.is_not(None))
-                .values(totp_pending_enc=None, totp_pending_at=None)
-                .execution_options(synchronize_session=False)
-            )
-        return count
-
     # ---- login and sessions -----------------------------------------------------------
 
     def login(
@@ -2306,20 +2290,6 @@ class AuthService:
             query = query.where(_signed_in_at() < older_than)
         result = session.execute(query)
         return int(cast("CursorResult[Any]", result).rowcount)
-
-    def purge_expired(self) -> int:
-        """Delete sessions that can no longer be used. Login also purges the user's own."""
-        cutoff = utcnow()
-        with self._db.session() as session:
-            rows = session.scalars(
-                select(AuthSession).where(
-                    (AuthSession.expires_at <= cutoff) | (AuthSession.revoked_at.is_not(None)),
-                    self._not_desktop(),
-                )
-            ).all()
-            for row in rows:
-                session.delete(row)
-            return len(rows)
 
     # ---- helpers ----------------------------------------------------------------------
 

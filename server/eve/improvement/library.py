@@ -42,7 +42,6 @@ from eve.improvement.models import (
     POINTER_MODELS,
     ImprovementAutoScope,
     ImprovementProcedure,
-    ImprovementRefinement,
     PointerColumns,
 )
 from eve.improvement.pointers import pointer_view
@@ -51,8 +50,6 @@ from eve.learning.safety import secret_findings
 
 SOURCES = ("owner_request", "repeated_failure", "owner_feedback", "review_trace")
 SEVERITY = {"critical": 3, "high": 2, "normal": 1}
-MAX_STEPS = 2
-NO_PROGRESS = 3
 FORMAT = "eve-improvement-package"
 VERSION = 1
 MAX_IMPORT = 20
@@ -93,22 +90,6 @@ def rank_needs(signals: Any, *, now: float, half_life_s: float = 7 * 86400) -> l
         for f, v in needs.items()
     ]
     return sorted(out, key=lambda x: (-x["score"], x["family"]))
-
-
-def refinement_decision(
-    steps: list[dict[str, Any]],
-    *,
-    new_evidence: bool,
-    owner_assigned: bool,
-    holdout_consumed: bool,
-) -> dict[str, Any]:
-    if holdout_consumed:
-        return {"allowed": False, "reason": "holdout_consumed"}
-    if len(steps) >= NO_PROGRESS and not any(s.get("changed") for s in steps[-NO_PROGRESS:]):
-        return {"allowed": False, "reason": "no_progress"}
-    if len(steps) >= MAX_STEPS and not (new_evidence or owner_assigned):
-        return {"allowed": False, "reason": "refinement_limit"}
-    return {"allowed": True, "reason": ""}
 
 
 def shareable(text: str) -> str:
@@ -179,60 +160,6 @@ class Library:
 
     def needs(self) -> list[dict[str, Any]]:
         return rank_needs(self.signals(), now=time.time())
-
-    # -------------------------------------------------------------- refinement
-    def steps(self, family: str, cycle: str) -> list[dict[str, Any]]:
-        with self.core.read() as session:
-            return [
-                {
-                    "changed": r.changed,
-                    "evidence_ref": r.evidence_ref,
-                    "owner_assigned": r.owner_assigned,
-                    "created_at": r.created_at.isoformat(),
-                }
-                for r in session.scalars(
-                    select(ImprovementRefinement)
-                    .where(
-                        ImprovementRefinement.family == family, ImprovementRefinement.cycle == cycle
-                    )
-                    .order_by(ImprovementRefinement.id)
-                ).all()
-            ]
-
-    def record_step(
-        self,
-        family: str,
-        cycle: str,
-        *,
-        changed: bool,
-        evidence_ref: str = "",
-        owner_assigned: bool = False,
-        holdout_consumed: bool = False,
-    ) -> dict[str, Any]:
-        if not _FAMILY.match(family or "") or not _FAMILY.match(cycle or ""):
-            raise ImprovementError("invalid family or cycle")
-        steps = self.steps(family, cycle)
-        used = {s["evidence_ref"] for s in steps if s["evidence_ref"]}
-        new_evidence = bool(evidence_ref) and evidence_ref not in used
-        decision = refinement_decision(
-            steps,
-            new_evidence=new_evidence,
-            owner_assigned=owner_assigned,
-            holdout_consumed=holdout_consumed,
-        )
-        if not decision["allowed"]:
-            return decision
-        with self.core.write() as session:
-            session.add(
-                ImprovementRefinement(
-                    family=family,
-                    cycle=cycle,
-                    changed=bool(changed),
-                    evidence_ref=evidence_ref[:80],
-                    owner_assigned=bool(owner_assigned),
-                )
-            )
-        return decision
 
     # ---------------------------------------------------------- export/import
     def export(self, procedure_ids: list[str], *, event_key: str, actor: str) -> dict[str, Any]:

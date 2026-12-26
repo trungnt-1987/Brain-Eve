@@ -42,6 +42,10 @@ class Clock:
         self.now += seconds
 
 
+def _mode(policy: NotifyPolicy, group: str) -> str:
+    return next(str(g["mode"]) for g in policy.status()["groups"] if g["group"] == group)
+
+
 def _policy(at: datetime | None = None) -> tuple[NotifyPolicy, dict[str, str | None], Clock]:
     store: dict[str, str | None] = {"raw": None}
     clock = Clock(at or datetime(2026, 12, 6, 2, 0, tzinfo=UTC))
@@ -113,7 +117,7 @@ def test_off_drops_and_counts_and_urgent_only() -> None:
     assert status["job"]["dropped"] == 1
     # Stored on the way out, read back by a new instance.
     again = NotifyPolicy(lambda: store["raw"], lambda raw: None)
-    assert again.mode_of("job")["mode"] == "off"
+    assert _mode(again, "job") == "off"
 
 
 def test_repeat_rule_n10() -> None:
@@ -193,7 +197,7 @@ def test_group_moves_one_notch_after_enough_feedback() -> None:
     assert (step[0]["from"], step[0]["to"], step[0]["set_by"]) == ("important", "urgent", "eve")
     # Undo the step: back to "important", the rules stay.
     assert policy.undo(step[0]["id"]) is not None
-    assert policy.mode_of("cost")["mode"] == "important"
+    assert _mode(policy, "cost") == "important"
 
 
 def test_eve_off_never_hides_urgent() -> None:
@@ -215,7 +219,7 @@ def test_bad_state_reads_as_defaults() -> None:
     policy = NotifyPolicy(lambda: '{"groups": [1], "rules": "x"}', lambda raw: None)
     assert policy.decide("job", "important", "x").verdict == "loud"
     broken = NotifyPolicy(lambda: "not json", lambda raw: None)
-    assert broken.mode_of("job")["mode"] == "important"
+    assert _mode(broken, "job") == "important"
 
 
 # -- the phone (N12) --------------------------------------------------------------------------
@@ -352,12 +356,12 @@ def test_round_11_bell_switches_carried_over_once(state: AppState, owner_secret:
     state.auth.owner_notify = lambda: prefs  # type: ignore[method-assign]
     state.core.migrate_notify()
     # Reminders were off on the bell: only urgent ones ring now (all reminders are urgent).
-    assert state.core.notify_policy.mode_of("reminder")["mode"] == "urgent"
+    assert _mode(state.core.notify_policy, "reminder") == "urgent"
     # Job results share a group with failures, webhooks and loops: not all were off.
-    assert state.core.notify_policy.mode_of("job")["mode"] == "important"
+    assert _mode(state.core.notify_policy, "job") == "important"
     state.core.notify_policy.set_mode("reminder", "all")
     state.core.migrate_notify()
-    assert state.core.notify_policy.mode_of("reminder")["mode"] == "all"
+    assert _mode(state.core.notify_policy, "reminder") == "all"
 
 
 # -- the API ----------------------------------------------------------------------------------
@@ -446,7 +450,7 @@ def test_eve_notify_tool() -> None:
     assert not isinstance(receipt, str)
     assert receipt.undo is not None
     assert receipt.undo["kind"] == "notify"
-    assert policy.mode_of("connection")["mode"] == "urgent"
+    assert _mode(policy, "connection") == "urgent"
     tools.run({"op": "mute", "group": "connection", "kind": "Đăng nhập Zalo lần 2"}, ALL_PROJECTS)
     assert policy.decide("connection", "urgent", "Đăng nhập Zalo lần 7").verdict == "quiet"
     assert "connection" in str(tools.run({"op": "status"}, ALL_PROJECTS))
@@ -455,7 +459,7 @@ def test_eve_notify_tool() -> None:
     assert policy.decide("connection", "urgent", "Đăng nhập Zalo lần 8").verdict == "loud"
     done = tools.run({"op": "undo", "id": receipt.undo["id"]}, ALL_PROJECTS)
     assert str(done).startswith("Đã hoàn tác")
-    assert policy.mode_of("connection")["mode"] == "important"
+    assert _mode(policy, "connection") == "important"
     assert tools.tool().guard_tainted is True
     from eve.mcp.types import ToolError
 

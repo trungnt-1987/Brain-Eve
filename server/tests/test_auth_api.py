@@ -140,14 +140,6 @@ def test_idle_lock_and_absolute_expiry(
     assert client.get("/api/auth/session").status_code == 401  # quick-unlock window over
 
 
-def test_purge_expired(
-    client: TestClient, owner_secret: str, clock: Clock, state: AppState
-) -> None:
-    csrf = login(client, owner_secret)
-    client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf})
-    assert state.auth.purge_expired() == 1
-
-
 def test_login_rate_limit(client: TestClient, state: AppState) -> None:
     state.login_limiter.limit = 2
     body = {"username": "x", "password": "y", "totp": "000000"}
@@ -171,7 +163,6 @@ def test_owner_management(state: AppState, owner_secret: str, clock: Clock) -> N
         "trung", "a brand new passphrase", totp.current_code(enrollment.totp_secret or "")
     )
     assert state.auth.validate(result.token).username == "trung"
-    assert state.auth.reencrypt_totp() == 1
 
 
 @pytest.mark.parametrize("username", ["ab", "has space", "x" * 65])

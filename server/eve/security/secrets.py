@@ -186,16 +186,3 @@ class SecretStore:
             return own
         core = [n for n in self._core.names() if is_core_secret(n)]
         return sorted({*core, *(n for n in own if not is_core_secret(n))})
-
-    def reencrypt_all(self, *, actor: str | None = None) -> int:
-        """Re-encrypt every secret of this store under its newest key (``eve keys rotate``).
-
-        A Brain's store does only its own rows; the core store is rotated on its own.
-        """
-        count = 0
-        with self._db.session() as session:
-            for record in session.scalars(select(SecretRecord)):
-                record.ciphertext = self._vault.rotate(record.ciphertext)
-                count += 1
-        self._audit.record("secret.reencrypt", "success", actor=actor, details={"count": count})
-        return count

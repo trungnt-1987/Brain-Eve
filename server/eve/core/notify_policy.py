@@ -328,10 +328,6 @@ class NotifyPolicy:
 
     # -- modes and rules -------------------------------------------------------------------------
 
-    def mode_of(self, group: str) -> dict[str, Any]:
-        with self._lock:
-            return self._mode(self._data(), group)
-
     @staticmethod
     def _mode(data: dict[str, Any], group: str) -> dict[str, Any]:
         stored = data["groups"].get(group) or {}
