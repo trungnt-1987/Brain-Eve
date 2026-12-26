@@ -20,6 +20,7 @@ from eve.agents.store import InvalidAgentError, merge_bullets, read_share
 from eve.chat.commands import find_command
 from eve.chat.models import Conversation
 from eve.core.errors import ConflictError, NotFoundError
+from eve.mcp.background import NO_ANSWER
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, Tool, ToolContext
 from eve.providers.base import CancelToken, ToolCall
 from eve.state import AppState
@@ -328,6 +329,28 @@ def test_workflow_runs_steps_with_input_and_prev(brain: AppState, owner_id: int)
     provider.answers = ["r2", "w2"]
     reply(brain, owner_id, "viết ngắn hơn", conversation_id=conv)
     assert "# Kết quả lần trước" in provider.requests[2].messages[0].content
+
+
+def test_a_workflow_step_without_a_word_is_an_error(brain: AppState, owner_id: int) -> None:
+    """RQA3-02: the step was "done" and the next one worked on nothing."""
+    provider = Script(["", "không bao giờ tới"])
+    brain.chat.registry.override("fake", lambda: provider)
+    agent = make_agent(brain, provider="fake")
+    brain.workflows.save(
+        "wf",
+        name="W",
+        description="",
+        group="",
+        steps=[Step(agent, "a"), Step(agent, "b")],
+        actor="t",
+        agent_exists=brain.agents.exists,
+    )
+    events = reply(brain, owner_id, "x", persona="workflow:wf")
+    run = brain.workflow_runner.runs("wf")[0]
+    assert (run.status, run.steps[0]["status"]) == ("error", "error")
+    assert NO_ANSWER in run.error
+    assert NO_ANSWER in "".join(e["text"] for e in events if e["type"] == "delta")
+    assert len(provider.requests) == 1
 
 
 @pytest.mark.parametrize("steps", [1, 2])

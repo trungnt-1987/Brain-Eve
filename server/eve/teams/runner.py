@@ -44,6 +44,7 @@ from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.core.log import redact_text
+from eve.mcp.background import NO_ANSWER, final_ask
 from eve.mcp.finder import unwrap
 from eve.mcp.hub import McpHub
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, ToolContext
@@ -961,8 +962,15 @@ class TeamRunner:
             raise EveError("tools are not available")
         specs = tuple(hub.specs(Mode.FULL))
 
+        said: list[str] = []  # what the Model read back from each call
+
         async def run(call: ToolCall) -> tuple[str, str]:
             call = unwrap(call)  # the gate looks at the tool inside, as the Hub does
+            text, status = await gated(call)
+            said.append(f"## {call.name}\n{text}")
+            return text, status
+
+        async def gated(call: ToolCall) -> tuple[str, str]:
             tool = await asyncio.to_thread(hub.find, call.name)
             tainted = gate.tainted or await asyncio.to_thread(hub.tainted, gate.ctx)
             outside = gate.outside(tool, tainted)
@@ -1007,14 +1015,9 @@ class TeamRunner:
 
         messages = list(request.messages)
         texts: list[str] = []
-        for round_no in range(WORK_ROUNDS + 1):
-            attempt = replace(
-                request,
-                messages=messages,
-                tools=specs if round_no < WORK_ROUNDS else (),
-                tool_runner=run,
-                max_tool_rounds=WORK_ROUNDS,
-            )
+
+        async def ask(attempt: ProviderRequest) -> Completion:
+            completion: Completion
             completion, used = await self.providers.complete(attempt, steps)
             if answered is not None:
                 answered.append((used, completion.model))
@@ -1022,6 +1025,18 @@ class TeamRunner:
                 await asyncio.to_thread(self._usage, turn_id, completion, used)
             if completion.text.strip():
                 texts.append(completion.text.strip())
+            return completion
+
+        for round_no in range(WORK_ROUNDS + 1):
+            completion = await ask(
+                replace(
+                    request,
+                    messages=messages,
+                    tools=specs if round_no < WORK_ROUNDS else (),
+                    tool_runner=run,
+                    max_tool_rounds=WORK_ROUNDS,
+                )
+            )
             if not completion.tool_calls:
                 break
             messages.append(
@@ -1030,6 +1045,8 @@ class TeamRunner:
             for call in completion.tool_calls:
                 text, _ = await run(call)
                 messages.append(Message(Role.TOOL, text, tool_call_id=call.id, name=call.name))
+        if said and not texts and not gate.held and await asyncio.to_thread(gate.alive):
+            await ask(final_ask(request, said))  # asked once more, as reminders do (RQA3-02)
         return "\n\n".join(texts)
 
     # ------------------------------------------------------------------ replies
@@ -1157,6 +1174,8 @@ class TeamRunner:
             tainted = tainted or docs_untrusted
             text = await self._call(turn_id, team_id, agent, system, prompt)
             text, lessons = self._take_lessons(text)
+            if not text.strip() and volunteer is None:
+                raise EveError(NO_ANSWER)  # somebody waits for it (RQA3-02)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -2561,6 +2580,11 @@ class TeamRunner:
         if untrusted and not state.get("untrusted"):
             await asyncio.to_thread(self._taint_job, job_id)
         text, lessons = self._take_lessons(text)
+        waits = gate is not None and bool(gate.held)  # a card for the owner is an answer too
+        if not (text.strip() or waits) and await asyncio.to_thread(
+            self._still_running, job_id, step.id
+        ):
+            raise EveError(NO_ANSWER)
         result = await asyncio.to_thread(
             self._after_step, step, turn_id, state, text, gate, untrusted
         )

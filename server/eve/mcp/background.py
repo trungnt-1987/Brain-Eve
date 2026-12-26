@@ -47,6 +47,14 @@ def unattended_confirm(hub: McpHub, ctx: ToolContext) -> Confirmer:
     return approve
 
 
+def final_ask(request: ProviderRequest, said: list[str]) -> ProviderRequest:
+    """``request`` asked once more without tools, with what its tools said (``said``)."""
+    question = request.messages[-1]
+    results = "\n\n".join(said)
+    ask = f"{question.content}\n\n{FINAL_ASK.format(results=results)}"
+    return replace(request, messages=[*request.messages[:-1], replace(question, content=ask)])
+
+
 @dataclass
 class BackgroundResult:
     """The answer and what the work tried but was not allowed to do."""
@@ -146,13 +154,9 @@ class BackgroundTools:
             if stop is not None and stop.cancelled:
                 break
         if must_answer and said and not texts and not (stop is not None and stop.cancelled):
-            question = request.messages[-1]
-            results = "\n\n".join(said)
-            ask = f"{question.content}\n\n{FINAL_ASK.format(results=results)}"
-            last = replace(
-                request, messages=[*request.messages[:-1], replace(question, content=ask)]
+            completion, result.step = await providers.complete(
+                final_ask(request, said), steps, stop
             )
-            completion, result.step = await providers.complete(last, steps)
             result.model = completion.model
             texts.append(completion.text.strip())
         result.text = "\n\n".join(texts)

@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
 from eve.core.errors import ConflictError, NotFoundError
+from eve.mcp.background import NO_ANSWER
 from eve.mcp.types import Level, Tool, ToolContext
 from eve.providers.base import ProviderEvent, ProviderRequest, ToolCall
 from eve.state import AppState
@@ -235,6 +236,43 @@ def test_job_plans_works_and_synthesizes(brain: AppState) -> None:
     with brain.db.session() as session:
         turns = session.query(TeamTurn).filter(TeamTurn.job_id == job.id).all()
         assert [(t.provider, t.model) for t in turns] == [("fake", "fake-1")] * 3
+
+
+def test_a_step_without_a_word_is_asked_once_more_then_fails(brain: AppState) -> None:
+    """RQA3-02: such a step was "Xong" with "(không có nội dung)" in the group."""
+    call = ToolCall(id="t1", name="brain_search", arguments={"query": "kho"})
+    provider = Play(["kế hoạch", call, "", "Kho còn 12 máy.", "tổng kết"])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    job_id = brain.teams.post(tid, "Kho?", client_msg_id="c-0000201", as_job=True, actor="t").job.id  # type: ignore[union-attr]
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert job.status == "done"
+    assert job.step_list[1].output == "Kho còn 12 máy."
+    asked = provider.requests[3]
+    assert not asked.tools
+    assert "## brain_search" in asked.messages[-1].content
+
+    silent: list[list[Any]] = [["kế hoạch", call, "", ""], [""], ["kế hoạch", "ok", ""]]
+    for number, answers in enumerate(silent):
+        provider.answers = list(answers)
+        job_id = brain.teams.post(
+            tid, "Kho?", client_msg_id=f"c-000021{number}", as_job=True, actor="t"
+        ).job.id  # type: ignore[union-attr]
+        drain(brain)
+        job = brain.teams.job(tid, job_id)
+        assert (job.status, job.blocked) == ("blocked", "error")
+        assert NO_ANSWER in job.blocked_note
+        assert job.step_list[-1].status == "error"
+    assert not [m for m in brain.teams.messages(tid) if "không có nội dung" in m.text]
+
+
+def test_a_reply_without_a_word_says_so(brain: AppState) -> None:
+    tid, _ = team_with(brain, Play([""]), "Bán hàng")
+    brain.teams.post(tid, "Chào", client_msg_id="c-0000220", actor="t")
+    drain(brain)
+    assert brain.teams.messages(tid)[-1].text.endswith(f"chưa trả lời được: {NO_ANSWER}")
+    with brain.db.session() as session:
+        assert session.query(TeamTurn).one().status == "error"
 
 
 def test_outside_action_is_held_and_runs_once_after_approval(brain: AppState) -> None:

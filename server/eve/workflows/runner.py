@@ -38,7 +38,7 @@ from eve.agents.models import WorkflowRun
 from eve.agents.persona import PersonaService, PersonaTurn
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError
-from eve.mcp.background import BackgroundTools
+from eve.mcp.background import NO_ANSWER, BackgroundTools
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode, Outcome, ToolContext
 from eve.projects.scope import ProjectScope
 from eve.providers.base import CancelToken, Message, ProviderError, ProviderRequest, Role, ToolCall
@@ -319,6 +319,7 @@ class WorkflowRunner:
         )
         if self.tools is None or mode is Mode.OFF:
             completion, used = await self.registry.complete(request, steps, cancel)
+            spoken(completion.text, cancel)
             note = self.registry.stand_in_note(turn.provider, used, completion.model)
             return _with_note(str(completion.text).strip(), note)
 
@@ -369,6 +370,7 @@ class WorkflowRunner:
         receipts.extend(result.receipts)
         # A tool read third-party text in this turn: the rest of the run is guarded too.
         await self._taint_if(guard, await asyncio.to_thread(self.tools.hub.tainted, guard.ctx))
+        spoken(result.text, cancel)
         note = await asyncio.to_thread(
             self.registry.stand_in_note, turn.provider, result.step, result.model
         )
@@ -627,6 +629,12 @@ class WorkflowRunner:
                 "Quy trình dừng ở đây, không chạy tiếp các bước sau."
             )
         return output
+
+
+def spoken(text: str, cancel: CancelToken) -> None:
+    """A step whose Model wrote nothing, also when asked again, failed (RQA3-02)."""
+    if not text.strip() and not cancel.cancelled:
+        raise EveError(NO_ANSWER)
 
 
 def stopped_text(record: StepRecord) -> str:
