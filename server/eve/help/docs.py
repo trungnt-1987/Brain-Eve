@@ -67,6 +67,36 @@ GENERIC = frozenset(
         "ơi",
     }
 )
+#: Words of any talk. They count towards a match and never make one by themselves: "tin đã sửa",
+#: "nên làm việc gì trước" are not questions about Eve (QA2-01).
+EVERYDAY = frozenset(
+    {
+        "tin",
+        "số",
+        "câu",
+        "lời",
+        "trả",
+        "việc",
+        "làm",
+        "nên",
+        "thử",
+        "sửa",
+        "lại",
+        "trước",
+        "trên",
+        "đây",
+        "đã",
+        "bằng",
+        "cộng",
+        "đúng",
+        "ngắn",
+        "this",
+        "that",
+        "test",
+    }
+)
+#: How a request starts, not what it is about: "hướng dẫn tạo quy trình", "tôi muốn đổi giọng đọc".
+REQUEST = frozenset(["hướng", "dẫn", "muốn", "chỉ", "phải"])
 _HEADING = re.compile(r"^#\s+(.+)$", re.M)
 _BLOCK = re.compile(r"^###\s+(.+)$", re.M)
 _KEYWORDS = re.compile(r"^\s*Từ khoá\s*:\s*(.+)$", re.M | re.I)
@@ -253,12 +283,15 @@ class HelpDocs:
         """The best passages for ``question``; none when nothing matches well enough.
 
         ``strict`` is for the guide put into a turn without being asked for (the Model's own
-        search stays loose): most of the words must be in the passage, at least one in its
-        title or keywords, and a one-word question must name Eve. An everyday request ("viết
-        email xin nghỉ phép", "tóm tắt giúp tôi") then brings no guide block.
+        search stays loose): most of the words must be in the passage, half of them in its title
+        or keywords and one of those not an everyday word, and a one-word question must name
+        Eve. An everyday request ("viết email xin nghỉ phép", "tóm tắt giúp tôi") then brings no
+        guide block.
         """
         passages = [p for p in self._load()[0] if p.file not in skip]
         asked = [w for w in dict.fromkeys(words(question)) if w not in GENERIC]
+        if strict:
+            asked = [w for w in asked if w not in REQUEST] or asked
         if not asked or not passages:
             return []
         n = len(passages)
@@ -271,20 +304,25 @@ class HelpDocs:
             df_plain.update(p.plain)
         scored: list[tuple[float, int, Passage]] = []
         for p in passages:
-            score, matched, keyed = 0.0, 0, 0
+            score, matched, keyed, telling = 0.0, 0, 0, False
             for word in asked:
+                in_key = False
                 boost = KEY_BOOST if word in p.key_terms else 1.0
                 if word in p.terms:
-                    keyed += word in p.key_terms
+                    in_key = word in p.key_terms
                     score += boost * math.log(1 + n / (1 + df[word]))
                     matched += 1
                 else:
                     plain = strip_accents(word)
                     if plain in p.plain:
                         boost = KEY_BOOST if plain in p.key_plain else 1.0
-                        keyed += plain in p.key_plain
+                        in_key = plain in p.key_plain
                         score += boost * WEAK * math.log(1 + n / (1 + df_plain[plain]))
                         matched += 1
+                keyed += in_key
+                # "mấy" is not "máy": only a word typed without accents may be any of them.
+                exact = word in p.terms or word == strip_accents(word)
+                telling = telling or (in_key and exact and word not in EVERYDAY)
             if len(phrase.split()) >= 2 and phrase in " ".join(
                 re.findall(r"\w+", p.heading.lower())
             ):
@@ -292,7 +330,8 @@ class HelpDocs:
             need = MIN_MATCH if len(asked) >= 3 else 1
             if strict and (
                 matched < math.ceil(0.75 * len(asked))
-                or keyed < 1
+                or keyed * 2 < len(asked)
+                or not telling
                 or (len(asked) == 1 and not named)
             ):
                 continue
@@ -312,12 +351,20 @@ class HelpDocs:
 #: "Giới thiệu về Eve One", "Eve là gì?": the question names the product and asks what it is,
 #: with no other word that the passages' keywords could match (v0.1.13).
 _PRODUCT = re.compile(r"\b(eve|evebrain|eve brain|eve one|eveone)\b")
+#: Words such a question has beside those; with more, it asks about something else.
+_INTRO_REST = 2
+_INTRO_WORDS = frozenset(
+    ["giới", "thiệu", "tìm", "hiểu", "one", "eveone", "introduce", "what", "tell", "about"]
+)
 _INTRO = re.compile(r"giới thiệu|là gì|là ai|tìm hiểu|introduce|what is|tell me about")
 
 
 def _intro_search(docs: HelpDocs, question: str) -> list[Passage]:
     lowered = question.lower()
     if not (_PRODUCT.search(lowered) and _INTRO.search(lowered)):
+        return []
+    rest = [w for w in words(question) if w not in GENERIC | _INTRO_WORDS]
+    if len(rest) > _INTRO_REST:
         return []
     for p in docs._load()[0]:
         if p.heading.lower().startswith("eve là gì"):
