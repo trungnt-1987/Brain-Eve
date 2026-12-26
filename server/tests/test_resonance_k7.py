@@ -502,6 +502,116 @@ def test_method_lane_skips_without_a_whole_cycle(brain: AppState) -> None:
         assert trial.reason == "budget"
 
 
+def _at_trial(brain: AppState, answers: list[Any]) -> tuple[int, str]:
+    """A goal whose next wake tries another method."""
+    provider = Script(["thiếu", "vẫn thiếu", *answers])
+    brain.chat.registry.override("fake", lambda: provider)
+    slug = make_agent(brain, "Thử", provider="fake")
+    gid = brain.goals.create(
+        slug, title="Thực đơn", criteria=[code(must_contain=["giá"])], actor="t", budget=16
+    ).id
+    brain.goals.command(gid, "revise", actor="trung", title="Thực đơn tuần sau")
+    for _ in range(2):
+        due_now(brain, gid)
+        asyncio.run(brain.goals.wake(gid))
+    assert brain.goals.get(gid).wake_reason == "trial"
+    return gid, slug
+
+
+def test_a_trial_cut_off_by_a_restart_starts_again(brain: AppState) -> None:
+    """DEV3-05: it stayed "running" for ever, its calls were lost and the goal went silent."""
+    gid, _ = _at_trial(brain, ["cũ thiếu", "mới có giá", "cũ có giá", "mới có giá"])
+    before = brain.goals.get(gid).calls_used
+    plan = brain.goals._plan(gid)  # the server is killed right after this
+    assert plan.step == "trial"
+    assert brain.goals.get(gid).calls_used == before + 4
+    brain.goals._trial_call(plan.trial["id"])  # one call had been made
+    assert brain.goals.recover() == 1
+    goal = brain.goals.get(gid)
+    assert goal.trial
+    assert (goal.status, goal.trial.status, goal.calls_used) == ("open", "pending", before + 1)
+    assert goal.events[0].kind == "trial_interrupted"
+    assert "hoàn lại 3 lượt" in goal.events[0].detail
+    assert brain.goals.due() == gid
+    assert brain.goals.recover() == 0
+    asyncio.run(brain.goals.wake(gid))
+    goal = brain.goals.get(gid)
+    assert goal.trial
+    assert goal.trial.status == "won"
+    assert goal.calls_used == before + 5
+
+
+def test_a_goal_an_older_version_left_with_a_running_trial(brain: AppState) -> None:
+    gid, _ = _at_trial(brain, [])
+    before = brain.goals.get(gid).calls_used
+    brain.goals._plan(gid)
+    with brain.db.session() as session:  # what the wake after a restart did up to v0.1.33
+        row = session.get(Goal, gid)
+        assert row is not None
+        row.status, row.next_wake_at, row.block_reason = "waiting", None, "stuck"
+    assert brain.goals.recover() == 1
+    goal = brain.goals.get(gid)
+    assert goal.trial
+    assert (goal.trial.status, goal.trial.reason) == ("inconclusive", "interrupted")
+    assert (goal.status, goal.calls_used) == ("waiting", before)
+
+
+def test_a_trial_stopped_with_the_server_gives_its_calls_back(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gid, _ = _at_trial(brain, [])
+    before = brain.goals.get(gid).calls_used
+
+    async def stop() -> None:
+        asked = asyncio.Event()
+
+        async def slow(*_: Any) -> tuple[str, str]:
+            asked.set()
+            await asyncio.sleep(60)
+            return "", ""
+
+        monkeypatch.setattr(brain.goals, "_maker_call", slow)
+        task = asyncio.create_task(brain.goals.wake(gid))
+        await asked.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(stop())
+    goal = brain.goals.get(gid)
+    assert goal.trial
+    assert (goal.status, goal.trial.status, goal.calls_used) == ("open", "pending", before + 1)
+
+
+def test_a_trial_whose_calls_break_is_reported(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gid, slug = _at_trial(brain, [])
+
+    async def broken(*_: Any) -> tuple[str, str]:
+        raise RuntimeError("connection reset")
+
+    monkeypatch.setattr(brain.goals, "_maker_call", broken)
+    asyncio.run(brain.goals.wake(gid))
+    goal = brain.goals.get(gid)
+    assert goal.trial
+    assert (goal.status, goal.trial.status) == ("waiting", "inconclusive")
+    assert reports(brain, slug)[-1] == "update"
+
+
+def test_a_trial_that_no_longer_fits_tells_the_owner(brain: AppState) -> None:
+    gid, slug = _at_trial(brain, [])
+    with brain.db.session() as session:
+        row = session.get(Goal, gid)
+        assert row is not None
+        row.calls_used = row.budget - 1
+    said = len(reports(brain, slug))
+    asyncio.run(brain.goals.wake(gid))
+    goal = brain.goals.get(gid)
+    assert (goal.status, goal.block_reason) == ("waiting", "stuck")
+    assert len(reports(brain, slug)) == said + 1
+
+
 def test_revert_method(brain: AppState) -> None:
     slug = make_agent(brain, "Quay lại")
     gid = brain.goals.create(slug, title="X", criteria=["ok"], actor="t").id
