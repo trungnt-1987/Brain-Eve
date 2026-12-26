@@ -52,6 +52,7 @@ import {
 import type { WikiLinks } from '../chat/Markdown';
 import { listAgents, listWorkflows } from '../features/partners/api';
 import { listSkills } from '../features/skills/api';
+import { DeletedNote } from '../notes/DeletedNote';
 import { GraphCanvas, type GraphCanvasHandle, type GraphNodeView } from '../notes/GraphCanvas';
 import {
   type CapKind,
@@ -185,6 +186,8 @@ export function BrainPage() {
   // False until the owner picks groups (now or on an earlier visit): the defaults then follow
   // what this Brain holds (QA3-005).
   const [chose, setChose] = useState(hasSavedShown);
+  /** The note asked for is not there any more; ``open``: its history is shown (QA2-14). */
+  const [gone, setGone] = useState<{ path: string; open: boolean } | null>(null);
   // "Hoàn tác" for the note just deleted: the commit to undo and the note to open again.
   const [undoDelete, setUndoDelete] = useState<{ sha: string; path: string; text: string } | null>(null);
   const [query, setQuery] = useState('');
@@ -478,8 +481,11 @@ export function BrainPage() {
     [setParams, phone],
   );
   const failed = useCallback(
-    (error: unknown) =>
-      setMessage(error instanceof ApiError && error.status === 404 ? t('sb.error.gone') : t('sb.error.open')),
+    (error: unknown, path: string) => {
+      const missing = error instanceof ApiError && error.status === 404;
+      setGone(missing ? { path, open: false } : null);
+      setMessage(missing ? t('sb.error.gone') : t('sb.error.open'));
+    },
     [t],
   );
   const open = useCallback(
@@ -488,7 +494,7 @@ export function BrainPage() {
       try {
         show(await readNote(path));
       } catch (error) {
-        failed(error);
+        failed(error, path);
       }
     },
     [show, failed],
@@ -504,7 +510,7 @@ export function BrainPage() {
         if (live) show(next);
       },
       (error: unknown) => {
-        if (live) failed(error);
+        if (live) failed(error, linked);
       },
     );
     return () => {
@@ -589,6 +595,14 @@ export function BrainPage() {
     } catch {
       setMessage(t('sb.error.restore'));
     }
+  }
+
+  /** Brought back from its history: list it and open it again. */
+  async function restoredGone(path: string) {
+    setGone(null);
+    await reload();
+    await open(path);
+    setMessage(t('sb.note.restored'));
   }
 
   async function askEve(target: Note) {
@@ -800,8 +814,19 @@ export function BrainPage() {
                 </button>
               </>
             )}
+            {gone && message === t('sb.error.gone') && (
+              <>
+                {' '}
+                <button type="button" className="secondary btn-sm" onClick={() => setGone({ ...gone, open: true })}>
+                  {t('sb.history.see')}
+                </button>
+              </>
+            )}
           </p>
         </Said>
+      )}
+      {gone?.open && (
+        <DeletedNote path={gone.path} onRestored={() => void restoredGone(gone.path)} onClose={() => setGone({ ...gone, open: false })} />
       )}
     </>
   );

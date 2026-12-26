@@ -14,7 +14,7 @@ Bấm Ghi chú mới > đặt tên, thư mục > Tạo; hoặc Nhật ký hôm n
 
 ### Lấy lại bản cũ hoặc ghi chú đã xoá bằng cách nào?
 Từ khoá: Lịch sử ghi chú, Khôi phục bản này, xoá nhầm ghi chú, git history, quay lại bản cũ ghi chú.
-Chọn ghi chú > Lịch sử ghi chú > chọn bản > Khôi phục bản này (lưu thành một lần sửa mới, không mất bản hiện tại). Xoá ghi chú xong, dòng báo có nút Hoàn tác để lấy lại ngay; nút còn đó cho tới khi mở ghi chú khác hoặc rời trang. Sau đó ghi chú đã xoá vẫn nằm trong lịch sử git của bộ não. Nên tránh ghi mật khẩu hoặc khoá API vào ghi chú vì Eve đọc ghi chú làm ngữ cảnh và gửi cho Model.
+Chọn ghi chú > Lịch sử ghi chú > chọn bản > Khôi phục bản này (lưu thành một lần sửa mới, không mất bản hiện tại). Xoá ghi chú xong, dòng báo có nút Hoàn tác để lấy lại ngay; nút còn đó cho tới khi mở ghi chú khác hoặc rời trang. Sau đó ghi chú đã xoá vẫn nằm trong lịch sử git của bộ não: mở lại liên kết cũ của ghi chú (trong khung chat, lịch sử trình duyệt hoặc gõ địa chỉ /brain?note=đường-dẫn-ghi-chú), bấm Xem lịch sử cạnh dòng "Ghi chú này không còn" rồi Khôi phục bản trước khi xoá. Nên tránh ghi mật khẩu hoặc khoá API vào ghi chú vì Eve đọc ghi chú làm ngữ cảnh và gửi cho Model.
 
 ### Đồ thị của Second Brain xem thế nào?
 Từ khoá: Đồ thị, graph, Quả cầu 3D, Phẳng 2D, nhãn thư mục, Dự án trên đồ thị, tắt đồ thị, đồng hồ.

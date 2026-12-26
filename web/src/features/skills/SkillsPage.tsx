@@ -52,6 +52,7 @@ import {
   type ImportPreview,
   listSkills,
   previewImport,
+  revertCommit,
   setSkillEnabled,
   type SkillDetail,
   type SkillSummary,
@@ -149,8 +150,11 @@ export function SkillsPage({ owner = false }: { owner?: boolean }) {
   async function remove(skill: SkillSummary) {
     if (!(await confirm({ body: t('skills.confirmDelete', { name: skill.name }), tone: 'danger' }))) return;
     void run(skill.slug, async () => {
-      await deleteSkill(skill.slug);
-      undo.push({ text: t('skills.deleted', { name: skill.name }) });
+      const { commit } = await deleteSkill(skill.slug);
+      undo.push({
+        text: t('skills.deleted', { name: skill.name }),
+        undo: commit ? () => revertCommit(commit).then(() => load()) : undefined,
+      });
     });
   }
 

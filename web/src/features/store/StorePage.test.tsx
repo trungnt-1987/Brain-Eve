@@ -123,7 +123,7 @@ beforeEach(async () => {
       jsonResponse(200, { path: 'agents/seo.md', text: 'Bạn là <b>chuyên gia</b> SEO.', sha256: DIGEST }),
     'GET /api/store/items/ky-nang-ma/content': () =>
       jsonResponse(200, { path: 'skills/ma/scripts/chay.py', text: 'print("xin\u200bchao")', sha256: DIGEST }),
-    'DELETE /api/store/items/da-cai': () => jsonResponse(200, { id: 'da-cai', removed: ['da-cai'], kept: [] }),
+    'DELETE /api/store/items/da-cai': () => jsonResponse(200, { id: 'da-cai', removed: ['da-cai', 'phu'], kept: [], commits: ['aaa1111', 'bbb2222'] }),
     'POST /api/brain/revert': () => jsonResponse(200, { commit: 'c2' }),
   });
   vi.stubGlobal('fetch', api.fn);
@@ -390,6 +390,12 @@ describe('StorePage', () => {
     await user.click(screen.getByRole('button', { name: 'Gỡ Tên da-cai' }));
     await waitFor(() => expect(calls('DELETE /api/store/items/da-cai')).toHaveLength(1));
     expect(await screen.findByText('Đã gỡ "Tên da-cai"')).toBeInTheDocument();
+    // The question promises "Hoàn tác được": the note has the button, the last commit goes first (QA2-14).
+    api.queue('POST /api/brain/revert', jsonResponse(200, { commit: 'ccc3333' }));
+    api.queue('POST /api/brain/revert', jsonResponse(200, { commit: 'ddd4444' }));
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    await waitFor(() => expect(calls('POST /api/brain/revert')).toHaveLength(2));
+    expect(calls('POST /api/brain/revert').map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ sha: 'bbb2222' }, { sha: 'aaa1111' }]);
   });
 
   it('says when it uses the copy that ships with Eve', async () => {

@@ -149,6 +149,11 @@ describe('SkillsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Xoá kỹ năng Báo cáo tuần' }));
     expect(await screen.findByText('Đã xoá kỹ năng «Báo cáo tuần»')).toBeInTheDocument();
     expect(calls('DELETE /api/skills/bao-cao-tuan')).toHaveLength(1);
+    // The notice takes the deletion back (QA2-14).
+    api.queue('POST /api/brain/revert', jsonResponse(200, { commit: 'def5678' }));
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    await waitFor(() => expect(calls('POST /api/brain/revert')).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST /api/brain/revert')[0]?.[1]?.body))).toEqual({ sha: 'abc1234' });
   });
 
   it('adds a skill and refuses a description over 1,024 characters', async () => {

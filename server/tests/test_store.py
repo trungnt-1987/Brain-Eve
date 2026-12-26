@@ -393,6 +393,25 @@ async def test_install_update_remove_agent(
 
 
 @sync
+async def test_undo_brings_a_removed_pack_back(
+    parts: tuple[StoreService, StoreCatalog, BrainStore], tmp_path: Path
+) -> None:
+    """The answer names every commit, so "Hoàn tác" restores the pack, its scripts too (QA2-14)."""
+    service, _, brain = parts
+    write_catalog(tmp_path / "cat", {"seo-skills": ("skill", skill_pack(code=True))})
+    plan = await service.preview("seo-skills")
+    await service.install("seo-skills", plan["sha256"], actor="trung")
+    before = {p: p.read_bytes() for p in (brain.root / "skills").rglob("*") if p.is_file()}
+    assert any(p.suffix == ".py" for p in before)
+    gone = service.remove("seo-skills", actor="trung")
+    assert len(gone["commits"]) == len(gone["removed"]) > 0
+    for sha in reversed(gone["commits"]):
+        brain.revert(sha)
+    assert {p: p.read_bytes() for p in before} == before
+    assert "seo-skills" in service.installed()
+
+
+@sync
 async def test_own_work_is_never_overwritten_or_deleted(
     parts: tuple[StoreService, StoreCatalog, BrainStore],
 ) -> None:

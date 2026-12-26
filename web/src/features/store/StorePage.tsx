@@ -145,6 +145,15 @@ export function StorePage() {
     void load();
   }
 
+  /** "Hoàn tác" after "Gỡ": each assistant and skill was one commit, the last one first. */
+  async function putBack(commits: string[]) {
+    try {
+      for (const sha of [...commits].reverse()) await revertCommit(sha);
+    } finally {
+      await load();
+    }
+  }
+
   async function remove(item: StoreItem) {
     const name = item.name[lang];
     const ok = await confirm({
@@ -160,6 +169,7 @@ export function StorePage() {
       const kept = result.kept.map((k) => k.slug).join(', ');
       undo.push({
         text: kept ? t('store.removedKept', { name, kept }) : t('store.removed', { name }),
+        undo: result.commits?.length ? () => putBack(result.commits ?? []) : undefined,
       });
       setNotice(null);
       await load();

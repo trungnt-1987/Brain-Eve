@@ -1833,6 +1833,10 @@
       "loadFailed": "Không tải được lịch sử.",
       "versionFailed": "Không mở được bản này.",
       "restoreFailed": "Không khôi phục được bản này.",
+      "see": "Xem lịch sử",
+      "gone": "Lịch sử của ghi chú đã xoá",
+      "close": "Đóng lịch sử",
+      "restoreDeleted": "Khôi phục bản trước khi xoá",
       "kind": {
         "save": "Tạo ghi chú",
         "update": "Sửa",
