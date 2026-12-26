@@ -16,6 +16,7 @@ services:
         EVE_COMMIT: ${EVE_COMMIT:-}
     image: eve-server:${EVE_IMAGE_TAG:-local}
     restart: unless-stopped
+    stop_grace_period: 30s # answers and a running backup end first (eve serve, STOP_SECONDS)
     env_file:
       - path: .env
         required: false

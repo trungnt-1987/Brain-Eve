@@ -12,7 +12,7 @@ import argparse
 import getpass
 import sys
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
@@ -117,7 +117,14 @@ def _print_enrollment(enrollment: OwnerEnrollment) -> None:
             print(f"  {code}")
 
 
+#: Seconds an open answer or a download may still take once the server was told to stop. The
+#: clean-up after it fits in the container's ``stop_grace_period`` (deploy/docker-compose.yml).
+STOP_SECONDS = 5
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
+    import socket
+
     import uvicorn
 
     from eve.brains.manager import check_layout
@@ -130,16 +137,32 @@ def cmd_serve(args: argparse.Namespace) -> int:
     apply_pending(settings)
     split_on_start(settings)  # once, on the first start after v0.0.x (ADR 0012)
     check_layout(settings)
-    uvicorn.run(
-        "eve.app:create_app",
-        factory=True,
-        host=args.host or settings.host,
-        port=args.port or settings.port,
-        proxy_headers=False,
-        server_header=False,
-        log_config=None,
+    from eve.app import build_app
+
+    application, state = build_app(settings)
+    core = state.core
+
+    class Server(uvicorn.Server):
+        """Tells Eve first that it stops: a page left open would hold the server otherwise."""
+
+        async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+            core.brains.ending()
+            await super().shutdown(sockets)
+
+    server = Server(
+        uvicorn.Config(
+            application,
+            host=args.host or settings.host,
+            port=args.port or settings.port,
+            proxy_headers=False,
+            server_header=False,
+            log_config=None,
+            timeout_graceful_shutdown=STOP_SECONDS,
+        )
     )
-    return 0
+    with suppress(KeyboardInterrupt):
+        server.run()
+    return 0 if server.started else 3  # as uvicorn.run: 3 = could not start
 
 
 def cmd_desktop(args: argparse.Namespace) -> int:

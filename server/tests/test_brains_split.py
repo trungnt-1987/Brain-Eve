@@ -471,10 +471,11 @@ def test_serve_splits_before_it_starts(
 ) -> None:
     import uvicorn
 
-    started: list[str] = []
-    monkeypatch.setattr(uvicorn, "run", lambda app, **_: started.append(app))
+    def run(self: uvicorn.Server) -> None:
+        self.started = True
+
+    monkeypatch.setattr(uvicorn.Server, "run", run)
     assert cli.main(["serve"]) == 0
-    assert started == ["eve.app:create_app"]
     assert not env.legacy_database_path.exists()
     assert (env.data_dir / "eve.db.truoc-tach").is_file()
 

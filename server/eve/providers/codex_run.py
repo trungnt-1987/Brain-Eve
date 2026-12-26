@@ -123,6 +123,12 @@ def pool(config: CodexConfig) -> CodexPool:
     return _POOL
 
 
+async def close_pool() -> None:
+    """The server stops: its warm Codex processes stop with it."""
+    if _POOL is not None:
+        await _POOL.close_all()
+
+
 def forget_account(root: Path, tokens: ChatGPTTokens) -> None:
     """A ChatGPT account was removed or the card disconnected: its warm Codex processes close
     and its Codex folder (the access token Codex read, Codex's own state) is deleted."""

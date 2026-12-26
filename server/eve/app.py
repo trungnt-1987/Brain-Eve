@@ -33,7 +33,7 @@ from eve.channels.routes import router as channels_router
 from eve.chat.routes import router as chat_router
 from eve.chatbots.inbox_routes import router as chatbot_inbox_router
 from eve.chatbots.routes import router as chatbots_router
-from eve.core.config import Settings, get_settings, legacy_env_in_use
+from eve.core.config import Settings, legacy_env_in_use
 from eve.core.db import Database
 from eve.core.errors import install_error_handlers
 from eve.core.log import client_ip_var, configure_logging, request_id_var
@@ -52,6 +52,7 @@ from eve.meetings.routes import router as meetings_router
 from eve.meta.routes import router as meta_router
 from eve.models_api.routes import router as models_router
 from eve.projects.routes import router as projects_router
+from eve.providers import codex_run
 from eve.remote.routes import router as remote_router
 from eve.resonance.routes import router as resonance_router
 from eve.secrets_api.routes import router as secrets_router
@@ -135,7 +136,9 @@ def create_fastapi(core: CoreState) -> FastAPI:
         # removes its half-written file (EVE-106 review L2).
         await core.backup.wait(timeout=8)
         await core.brains.shutdown()
+        await codex_run.close_pool()
         core.db.dispose()
+        logger.info("eve stopped")
 
     # The API reference is opt-in (EVE_API_DOCS), whatever the environment: a default install
     # copies .env.example, so "not prod" would publish it on every install (SEC1-001).
@@ -253,9 +256,3 @@ def build_app(
         direct=lambda scope: from_here(scope) if core.desktop is not None else None,
     )
     return secured, core.brains.default()
-
-
-def create_app() -> ASGIApp:
-    """Uvicorn factory: ``uvicorn eve.app:create_app --factory``."""
-    app, _ = build_app(get_settings())
-    return app

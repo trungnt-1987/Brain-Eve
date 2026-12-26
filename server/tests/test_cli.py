@@ -86,12 +86,19 @@ def test_usage_errors(env: Settings) -> None:
 def test_serve_calls_uvicorn(env: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
     import uvicorn
 
-    called: dict[str, object] = {}
-    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: called.update(k))
+    served: list[uvicorn.Config] = []
+
+    def run(self: uvicorn.Server) -> None:
+        self.started = True
+        served.append(self.config)
+
+    monkeypatch.setattr(uvicorn.Server, "run", run)
+    assert cli.main(["keys", "init"]) == 0
+    assert cli.main(["db", "upgrade"]) == 0
     assert cli.main(["serve", "--port", "9000"]) == 0
-    assert called["port"] == 9000
-    assert called["host"] == "127.0.0.1"
-    assert called["factory"] is True
+    assert (served[0].host, served[0].port) == ("127.0.0.1", 9000)
+    # Well under the 10 seconds Docker gives a container that has no stop_grace_period.
+    assert served[0].timeout_graceful_shutdown == cli.STOP_SECONDS <= 5
 
 
 def test_secret_commands(
