@@ -67,6 +67,19 @@ import { inNote, type Undo } from './UndoToasts';
 
 const VIEW_KEY = 'eve.tasks.eveView';
 const POLL_MS = 10_000;
+/** A timer longer than this is not needed: a change made elsewhere shows by then too. */
+const LONGEST_MS = 60 * 60_000;
+/** The server starts a job within a moment of its time; one later than this is not waited for. */
+const OVERDUE_MS = 60_000;
+
+/** How long until the list says something else because the next job has run (RQA3-04); null: none is due. */
+function untilNextRun(jobs: Job[], now: number): number | null {
+  const times = jobs
+    .filter((j) => j.enabled && j.next_run_at !== null)
+    .map((j) => new Date(j.next_run_at as string).getTime() - now)
+    .filter((ms) => ms > -OVERDUE_MS);
+  return times.length ? Math.min(Math.max(Math.min(...times) + 2000, POLL_MS), LONGEST_MS) : null;
+}
 
 function readView(): 'list' | 'calendar' {
   try {
@@ -196,13 +209,13 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
     };
   }, [projectId, version]);
 
-  // A job that runs is looked at again until it ends.
+  // A job that runs is looked at again until it ends, the list also once the next job is due.
   const anyRunning = jobs.some((j) => j.running);
   const lookAgain = useCallback(async () => {
     polled.current = true;
     reload();
   }, []);
-  usePoll(lookAgain, anyRunning ? POLL_MS : null, { now: false });
+  usePoll(lookAgain, anyRunning ? POLL_MS : untilNextRun(jobs, now.getTime()), { now: false });
   // After the reads of a reload have started (effects run in order), the next one is the owner's.
   useEffect(() => {
     polled.current = false;

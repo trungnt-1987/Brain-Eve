@@ -170,6 +170,35 @@ afterEach(() => {
 
 const setup = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
+describe('Nhiệm vụ, "Eve làm" left open', () => {
+  it('shows the next and last time of a job once it has fired, without a word from the user (RQA3-04)', async () => {
+    // Two minutes from now, then a day later; the first look finds the server still at work.
+    const due = { ...JOB, next_run_at: '2026-11-27T03:02:00Z', last_run_at: null };
+    let rows: object[] = [due];
+    const rest = api.fn.getMockImplementation() as typeof fetch;
+    const isList = (url: unknown) => /\/jobs(\?|$)/.test(String(url));
+    api.fn.mockImplementation((input, init) =>
+      isList(input) ? Promise.resolve(jsonResponse(200, rows)) : rest(input, init),
+    );
+    const reads = () => api.fn.mock.calls.filter(([url]) => isList(url));
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    renderAt('/tasks?tab=eve');
+    expect(await screen.findByText(/10:02/)).toBeInTheDocument();
+    await wait(100_000);
+    expect(reads()).toHaveLength(1);
+    await wait(23_000);
+    expect(reads()).toHaveLength(2);
+    rows = [{ ...JOB, next_run_at: '2026-11-28T03:02:00Z', last_run_at: '2026-11-27T03:02:00Z' }];
+    await wait(10_500);
+    expect(reads()).toHaveLength(3);
+    expect(screen.getByText(/28\/11\/2026 10:02/)).toBeInTheDocument();
+    // These reads do not keep the session awake.
+    expect((reads().at(-1)?.[1]?.headers as Record<string, string>)['X-Eve-Background']).toBe('1');
+    await wait(60_000);
+    expect(reads()).toHaveLength(3);
+  });
+});
+
 describe('Nhiệm vụ, "Của tôi"', () => {
   it('counts the chips and moves every late task to today, with "Hoàn tác"', async () => {
     const user = setup();
