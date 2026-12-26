@@ -656,6 +656,26 @@ test('bridge: a chatbot only answers chats that wrote in 24 hours; Eve tools rea
   assert.equal((await bridge.sendTo('888', 'Chào', 'user')).status, 'sent');
 });
 
+test('bridge: a chatbot answers who wrote before the sidecar started again (v0.1.34)', async () => {
+  let now = T0;
+  const dir = await tmp('zr-');
+  const run = async () => {
+    const bridge = await bridgeWith({ now: () => now, history: new MessageHistory(dir, SECRET, { now: () => now, label: 'a' }) });
+    bridge.attach(fakeApi());
+    return bridge;
+  };
+  const before = await run();
+  await before.onMessage(text('42', '1', 'còn hàng không?'));
+  await before.onMessage(text('888', '2', 'chủ nhắn trước', { self: true }));
+  now += 3_600_000;
+  const bridge = await run();
+  assert.equal((await bridge.sendTo('42', 'Dạ còn ạ', 'user', { purpose: 'bot' })).status, 'sent');
+  await assert.rejects(bridge.sendTo('42', 'Dạ', 'group', { purpose: 'bot' }), { code: 'not_allowed' });
+  await assert.rejects(bridge.sendTo('888', 'Dạ', 'user', { purpose: 'bot' }), { code: 'not_allowed' });
+  now += 24 * 3_600_000;
+  await assert.rejects(bridge.sendTo('42', 'Dạ', 'user', { purpose: 'bot' }), { code: 'not_allowed' });
+});
+
 test('3B: a group reply tags the person, the owner replies to any chat the account knows', async () => {
   const bridge = await bridgeWith();
   const api = fakeApi();

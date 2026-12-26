@@ -27,9 +27,10 @@ from eve.channels.base import USER_AGENT
 from eve.chatbots.look import MediaFetchError
 from eve.chatbots.media import FILE_MAX_BYTES, Attachment
 from eve.chatbots.runtime import ChatbotRuntime, Incoming
-from eve.chatbots.store import AccountView, ChatbotStore
+from eve.chatbots.store import AccountView, ChatbotStore, file_title, map_link, moment
+from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
-from eve.core.tls import shared_tls
+from eve.core.tls import never_sent, shared_tls
 from eve.security.secrets import SecretStore
 
 logger = logging.getLogger("eve.chatbots.telegram")
@@ -105,7 +106,8 @@ class TelegramApi:
                 response = await client.post(f"{API}/bot{self._token}/{method}", json=body or {})
         except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
             raise TelegramError(
-                f"Telegram: cannot reach the platform ({type(exc).__name__})"
+                f"Telegram: cannot reach the platform ({type(exc).__name__})",
+                unsent=never_sent(exc),
             ) from None
         try:
             payload = response.json()
@@ -244,6 +246,14 @@ def parse_update(
     files = _attachments(message)
     if files and kind == "file":
         kind = files[0].shape  # a picture sent as a file, a moving picture (GIF)
+    sent = message.get({"file": "document", "location": "location"}.get(kind, ""))
+    if not text and isinstance(sent, dict):
+        # In words: the name of the file, a link to the map.
+        text = (
+            file_title(sent.get("file_name"))
+            if kind == "file"
+            else map_link(sent.get("latitude"), sent.get("longitude"))
+        )
     first = str(sender.get("first_name") or "")
     last = str(sender.get("last_name") or "")
     name = (f"{first} {last}".strip() or str(sender.get("username") or ""))[:100]
@@ -263,6 +273,7 @@ def parse_update(
         kind=kind,
         files=files,
         album=str(message.get("media_group_id") or "")[:64],
+        at=moment(message.get("date")) or utcnow(),
     )
     return item, None
 

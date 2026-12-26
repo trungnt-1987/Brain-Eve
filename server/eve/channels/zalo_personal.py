@@ -68,6 +68,7 @@ from eve.channels.base import (
 from eve.core import hostos
 from eve.core.db import utcnow
 from eve.core.errors import EveError
+from eve.core.tls import never_sent
 
 logger = logging.getLogger(__name__)
 
@@ -477,8 +478,10 @@ class ZaloPersonalAdapter(ChannelAdapter):
         try:
             async with self.client(timeout) as client:
                 response = await client.post(url, content=body, headers=headers)
-        except (httpx.HTTPError, httpx.InvalidURL, UnicodeError):
-            raise ChannelSendError("Zalo cá nhân: cannot reach the sidecar") from None
+        except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
+            raise ChannelSendError(
+                "Zalo cá nhân: cannot reach the sidecar", unsent=never_sent(exc)
+            ) from None
         try:
             data = response.json()
         except ValueError:
@@ -487,7 +490,8 @@ class ZaloPersonalAdapter(ChannelAdapter):
             reason = data.get("error") if isinstance(data, dict) else None
             if not isinstance(reason, str) or not _REASON.match(reason):
                 reason = "sidecar_error"
-            raise ZaloAccountError(reason, response.status_code)
+            # The sidecar looks at the login before it hands anything to Zalo.
+            raise ZaloAccountError(reason, response.status_code, unsent=reason == "not_logged_in")
         if not isinstance(data, dict):
             raise ChannelSendError("Zalo cá nhân: the sidecar gave no answer")
         return data

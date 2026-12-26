@@ -831,13 +831,20 @@ export class Bridge {
 
   /** A chatbot answers only chats that wrote in the last 24 hours (being a friend is not
    * enough; keep/remove 3A, A3); its replies are not counted in SendLimiter's hourly cap
-   * (v0.0.3 Đợt 3 Q4). */
-  requireWrote(threadId, threadType) {
+   * (v0.0.3 Đợt 3 Q4). Memory forgets who wrote before a restart of the sidecar, the history
+   * does not: a customer who was waiting then gets the answer too (v0.1.34). */
+  async requireWrote(threadId, threadType) {
     this.requireLogin();
     const id = checkThread(threadId);
     const kind = threadType === 'group' ? 'group' : 'user';
     const contact = this.contacts.get(id);
-    if (!contact || contact.type !== kind || contact.at < this.now() - REPLY_WINDOW_MS) {
+    const from = this.now() - REPLY_WINDOW_MS;
+    let wrote = contact?.type === kind && contact.at >= from;
+    if (!wrote && this.history?.enabled) {
+      const { messages } = await this.history.query({ threadId: id, from, kinds: [...MESSAGE_KINDS] });
+      wrote = messages.some((m) => m.thread_type === kind && !m.from_self && (!m.replayed || m.recovered));
+    }
+    if (!wrote) {
       throw new SidecarError('not_allowed', 'a chatbot only answers chats that wrote in the last 24 hours');
     }
     return { id, kind, type: kind === 'group' ? ThreadType.Group : ThreadType.User };

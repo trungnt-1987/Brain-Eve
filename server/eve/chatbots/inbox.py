@@ -28,7 +28,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, tuple_
 from sqlalchemy.orm import defer
 
 from eve.chatbots.media import KEEP_SECONDS, MediaRecord, MediaStore, SeenNotes
@@ -569,9 +569,11 @@ class Inbox:
         return out
 
     def messages(
-        self, chat_row_id: int, *, before: int = 0, limit: int = 50
+        self, chat_row_id: int, *, before: int = 0, limit: int = 50, only: int = 0
     ) -> list[dict[str, Any]]:
-        """Messages oldest first; ``before``: only those older than this message row id."""
+        """Messages oldest first; ``before``: only those older than this message row id (by the
+        time they were written: a message that came late has a newer id than its place);
+        ``only``: that one message."""
         channel = self.store.account(self.chat_account(chat_row_id)).channel
         with self._db.session() as session:
             chat = self._chat_row(session, chat_row_id)
@@ -579,8 +581,15 @@ class Inbox:
                 ChatbotMessage.account_id == chat.account_id,
                 ChatbotMessage.chat_id == chat.chat_id,
             )
-            if before > 0:
-                stmt = stmt.where(ChatbotMessage.id < before)
+            if only:
+                stmt = stmt.where(ChatbotMessage.id == only)
+            elif before > 0:
+                edge = session.get(ChatbotMessage, before)
+                stmt = stmt.where(
+                    ChatbotMessage.id < before
+                    if edge is None or edge.chat_id != chat.chat_id
+                    else tuple_(ChatbotMessage.at, ChatbotMessage.id) < (edge.at, edge.id)
+                )
             rows = session.scalars(
                 stmt.order_by(ChatbotMessage.at.desc(), ChatbotMessage.id.desc()).limit(
                     max(1, min(limit, MESSAGES_MAX))
@@ -644,9 +653,8 @@ class Inbox:
         return {"media": kept[0] if kept else far, "more": kept[1:]}
 
     def message(self, chat_row_id: int, message_row_id: int) -> dict[str, Any]:
-        for m in self.messages(chat_row_id, before=message_row_id + 1, limit=1):
-            if m["id"] == message_row_id:
-                return m
+        for m in self.messages(chat_row_id, only=message_row_id, limit=1):
+            return m
         raise NotFoundError("message not found")
 
     def media_source(self, chat_row_id: int, message_row_id: int) -> dict[str, Any]:

@@ -31,3 +31,11 @@ def shared_tls(*, trust_env: bool = True) -> ssl.SSLContext:
         if found is None:
             found = _contexts[key] = httpx.create_ssl_context(trust_env=trust_env)
         return found
+
+
+def never_sent(error: Exception) -> bool:
+    """Whether a request failed before anything of it left Eve (no name found, no connection):
+    only then may it be sent again without the risk of doing the same thing twice."""
+    import httpx
+
+    return isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout))

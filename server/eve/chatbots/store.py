@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -378,10 +378,23 @@ _KIND_PREVIEW = {
 }
 
 
+def map_link(lat: object, long: object) -> str:
+    """A place a customer sent, in words: the bot and the owner both read messages as text."""
+    if isinstance(lat, (int, float)) and isinstance(long, (int, float)):
+        return f"https://www.google.com/maps?q={lat:.5f},{long:.5f}"
+    return ""
+
+
+def file_title(name: object) -> str:
+    """The name of a file a customer sent, on one line."""
+    text = name if isinstance(name, str) else ""
+    return " ".join("".join(c for c in text if c.isprintable()).split())[:120]
+
+
 def preview(text: str, kind: str = "text") -> str:
     """The list line of a message: its first words, or what kind of message it is."""
     line = re.sub(r"\s+", " ", text or "").strip()
-    if not line:
+    if not line or kind == "location":
         return _KIND_PREVIEW.get(kind, "[Tin nhắn]")
     return line if len(line) <= PREVIEW_MAX else line[: PREVIEW_MAX - 1] + "…"
 
@@ -430,6 +443,30 @@ AVATAR_RETRY = timedelta(hours=1)
 AVATAR_SCAN = 500
 #: A message handed over again after a restart is still answered when it is no older than this.
 LATE_ANSWER = timedelta(hours=24)
+#: The platform's own time of a message is kept only when it says the message came late: below
+#: this the clocks of the platform and of this machine may simply differ, and a customer's answer
+#: must never sort before the message it answers.
+LATE_ARRIVAL = timedelta(minutes=2)
+OLDEST_ARRIVAL = timedelta(days=7)
+
+
+def moment(seconds: object) -> datetime | None:
+    """A platform's time (seconds since 1970), or None when it is not one."""
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+        return None
+    try:
+        return datetime.fromtimestamp(seconds, UTC)
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def sent_time(sent: datetime | None) -> datetime:
+    """The time to keep for a message the platform says was written at ``sent`` (v0.1.34):
+    messages that waited while Eve was off keep their own time and order."""
+    now = utcnow()
+    if sent is None or now - sent < LATE_ARRIVAL:
+        return now
+    return max(sent, now - OLDEST_ARRIVAL)
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -1314,6 +1351,7 @@ class ChatbotStore:
         bot_spoke: bool = False,
         owner_spoke: bool = False,
         mode: str | None = None,
+        sent: datetime | None = None,
     ) -> None:
         now = utcnow()
         with self._db.session() as session:
@@ -1336,7 +1374,8 @@ class ChatbotStore:
             if bot_spoke:
                 row.last_bot_at = now
             if owner_spoke:
-                row.last_owner_at = now
+                before = _aware(row.last_owner_at)
+                row.last_owner_at = max(before or sent_time(sent), sent_time(sent))
             if mode in MODES:
                 row.mode = mode
 
@@ -1387,12 +1426,14 @@ class ChatbotStore:
         error: str = "",
         wait: bool | None = None,
         count_unread: bool = True,
+        sent: datetime | None = None,
     ) -> int:
         """Store one message and keep the conversation's list fields up to date.
 
         A message id seen before in the same chat is not stored twice (ma_nguon-mau rule 3:
         a channel re-read never makes two rows); its row id comes back. ``wait``: whether a
         customer now waits for an answer (default: a customer message in a private chat).
+        ``sent``: when it was written, as the platform says (see ``sent_time``).
         """
         with self._db.session() as session:
             if msg_id:
@@ -1421,6 +1462,7 @@ class ChatbotStore:
                 kind=kind[:16],
                 msg_id=msg_id[:128],
                 error=error[:300],
+                at=sent_time(sent),
             )
             session.add(row)
             session.flush()
@@ -1432,9 +1474,10 @@ class ChatbotStore:
                 )
             ).first()
             if chat is not None and not error:
-                chat.last_at = row.at
-                chat.last_direction = direction
-                chat.last_preview_enc = self._enc(preview(text, kind))
+                if (last_at := _aware(chat.last_at)) is None or row.at >= last_at:
+                    chat.last_at = row.at
+                    chat.last_direction = direction
+                    chat.last_preview_enc = self._enc(preview(text, kind))
                 chat.message_count += 1
                 if direction == "in":
                     if count_unread:
@@ -1547,6 +1590,50 @@ class ChatbotStore:
             error=r.error,
             at=r.at,
         )
+
+    def failed_message(self, chat: ChatView, message_row_id: int) -> MessageView:
+        """A message of the bot in this chat that did not go out."""
+        with self._db.session() as session:
+            row = session.get(ChatbotMessage, message_row_id)
+            if (
+                row is None
+                or (row.account_id, row.chat_id) != (chat.account_id, chat.chat_id)
+                or row.direction != "out"
+                or not row.error
+            ):
+                raise NotFoundError("no failed message of the bot here")
+            return self._message_view(row)
+
+    def written_since(self, chat: ChatView, message_row_id: int, sender_id: str) -> bool:
+        """Whether something was said in the chat after a message was stored: in a private chat
+        by anybody, in a group by this person or the owner."""
+        with self._db.session() as session:
+            stmt = select(ChatbotMessage.id).where(
+                ChatbotMessage.account_id == chat.account_id,
+                ChatbotMessage.chat_id == chat.chat_id,
+                ChatbotMessage.id > message_row_id,
+            )
+            if chat.chat_type != "private":
+                stmt = stmt.where(
+                    or_(ChatbotMessage.sender_id == sender_id, ChatbotMessage.direction == "owner")
+                )
+            return session.scalars(stmt.limit(1)).first() is not None
+
+    def message_sent(self, chat: ChatView, message_row_id: int, msg_id: str) -> None:
+        """A message that had failed went out now: it stands where the customer gets it."""
+        with self._db.session() as session:
+            row = session.get(ChatbotMessage, message_row_id)
+            if row is None:
+                return
+            row.error, row.msg_id, row.at = "", msg_id[:128], utcnow()
+            raw = session.get(ChatbotChat, chat.id)
+            if raw is not None:
+                raw.last_at = row.at
+                raw.last_direction = "out"
+                raw.last_preview_enc = self._enc(preview(self._dec(row.text_enc), row.kind))
+                raw.message_count += 1
+                raw.waiting = False
+                raw.last_bot_at = row.at
 
     def set_skip_reason(self, message_row_id: int, reason: str) -> None:
         """Why the bot stayed silent after this customer message ("Bot im: lý do")."""
