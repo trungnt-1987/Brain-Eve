@@ -358,10 +358,47 @@ def test_the_oldest_files_leave_first_when_space_is_short(
     assert store.load("a1", "c1", "0") is None
     assert store.load("a1", "c1", "3") is not None
     # A record erased while it was being fetched is not brought back.
-    store.drop_message(record)
+    store.drop_chat("a1", "c1")
     assert not store.put(record, "1.jpg", b"x")
     store.save(record)
     assert store.load("a1", "c1", "3") is None
+
+
+def test_the_whole_folder_is_measured_once_a_minute_not_per_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = [1000.0]
+    store = MediaStore(tmp_path, "b1", clock=lambda: now[0])
+    walks: list[Path] = []
+    real = MediaStore._messages
+
+    def messages(base: Path) -> list[Path]:
+        walks.append(base)
+        return real(base)
+
+    monkeypatch.setattr(MediaStore, "_messages", staticmethod(messages))
+
+    def put(number: int, to: MediaStore = store) -> None:
+        now[0] += 1
+        record = to.open("a1", f"c{number}", str(number), "s", (Attachment("image", "x"),))
+        assert to.put(record, "1.jpg", b"x" * 1000)
+
+    for number in range(5):
+        put(number)
+    assert walks.count(tmp_path) == 1
+    # The limit still holds at the very file that goes over it, the oldest leave first.
+    monkeypatch.setattr("eve.chatbots.media.TOTAL_MAX_BYTES", 5500)
+    put(5)
+    assert store.load("a1", "c0", "0") is None
+    assert store.load("a1", "c5", "5") is not None
+    kept = sum(f.stat().st_size for f in tmp_path.rglob("*") if f.is_file())
+    assert kept <= 5500
+    # What another Brain wrote counts at the next measure.
+    monkeypatch.setattr("eve.chatbots.media.TOTAL_MAX_BYTES", 2 * 1024**3)
+    put(6, MediaStore(tmp_path, "b2", clock=lambda: now[0]))
+    monkeypatch.setattr("eve.chatbots.media.TOTAL_EVERY_S", 0.0)
+    put(7)
+    assert store._total >= 7000
 
 
 def test_a_flood_of_pictures_is_not_downloaded(

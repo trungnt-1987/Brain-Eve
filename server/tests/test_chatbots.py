@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event as sa_event
 from sqlalchemy import select
 
 from eve.chatbots.models import (
@@ -665,8 +666,10 @@ def test_profile_writer_keeps_owner_xung_ho(brain: AppState) -> None:
     profile = store.profile(account_id, "555")
     assert profile["xung_ho"] == "chị"
     assert profile["notes"] == "Khách hỏi giá áo."
-    # Nothing new: nothing written again.
-    assert asyncio.run(runtime.profile_sweep()) == 0
+    # Nothing new: nothing written again, and nothing read either (v0.1.34).
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(store, "history", lambda *a, **k: pytest.fail("an idle chat was read"))
+        assert asyncio.run(runtime.profile_sweep()) == 0
 
 
 # -- Telegram -------------------------------------------------------------------------------
@@ -990,7 +993,14 @@ def test_zalo_avatars_are_fetched_kept_small_and_deleted_with_the_chat(brain: Ap
     bridge = ZaloChatbots(store, brain.chatbots.runtime, Pictures([]))  # type: ignore[arg-type]
     for chat_id, kind in (("u1", "private"), ("u2", "private"), ("g3", "group")):
         store.seen(bot.id, account.id, chat_id, kind, "")
+    asked: list[str] = []
+    listen = (brain.db.engine, "before_cursor_execute", lambda *a: asked.append(a[2]))
+    sa_event.listen(*listen)
     rows = {chat_id: row for row, chat_id, _ in store.avatar_candidates(account.id)}
+    store.member_avatar_candidates(account.id)
+    sa_event.remove(*listen)
+    assert len(asked) == 4
+    assert not any("data_enc" in sql for sql in asked)  # never the pictures themselves
     assert sorted(rows) == ["g3", "u1", "u2"]
     assert asyncio.run(bridge.avatar_round(store.account(account.id))) == 1
     # Kept: the one good image. A wrong type or no picture is not kept and waits before a retry.

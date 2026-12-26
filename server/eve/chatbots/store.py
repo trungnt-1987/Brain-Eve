@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -1049,10 +1049,6 @@ class ChatbotStore:
                 break
         return out
 
-    def fill_group_titles(self, account_id: str, titles: dict[str, str]) -> int:
-        """Give a name to the group chats that have none; a name already there is kept."""
-        return self.fill_titles(account_id, titles, "group")
-
     def fill_titles(self, account_id: str, titles: dict[str, str], chat_type: str) -> int:
         """Give a name to the chats (``group`` or ``private``) that have none; a name already
         there is kept."""
@@ -1086,12 +1082,14 @@ class ChatbotStore:
                 .order_by(ChatbotChat.last_at.desc(), ChatbotChat.id.desc())
                 .limit(AVATAR_SCAN)
             ).all()
+            # Never the pictures themselves: this runs every minute (``fetched_at`` is set only
+            # together with a picture).
             have = {
                 row.chat_row_id: row
-                for row in session.scalars(
-                    select(ChatbotAvatar).where(
-                        ChatbotAvatar.chat_row_id.in_([c[0] for c in chats])
-                    )
+                for row in session.execute(
+                    select(
+                        ChatbotAvatar.chat_row_id, ChatbotAvatar.fetched_at, ChatbotAvatar.failed_at
+                    ).where(ChatbotAvatar.chat_row_id.in_([c[0] for c in chats]))
                 )
             }
         out: list[tuple[int, str, str]] = []
@@ -1102,7 +1100,7 @@ class ChatbotStore:
                 if failed is not None and now - failed < AVATAR_RETRY:
                     continue
                 fetched = _aware(row.fetched_at)
-                if row.data_enc and fetched is not None and now - fetched < AVATAR_KEEP:
+                if fetched is not None and now - fetched < AVATAR_KEEP:
                     continue
             out.append((row_id, chat_id, chat_type))
             if len(out) >= limit:
@@ -1196,8 +1194,12 @@ class ChatbotStore:
             ]
             have = {
                 row.member_id: row
-                for row in session.scalars(
-                    select(ChatbotMemberAvatar).where(
+                for row in session.execute(
+                    select(
+                        ChatbotMemberAvatar.member_id,
+                        ChatbotMemberAvatar.fetched_at,
+                        ChatbotMemberAvatar.failed_at,
+                    ).where(
                         ChatbotMemberAvatar.account_id == account_id,
                         ChatbotMemberAvatar.member_id.in_(speakers),
                     )
@@ -1211,7 +1213,7 @@ class ChatbotStore:
                 if failed is not None and now - failed < AVATAR_RETRY:
                     continue
                 fetched = _aware(row.fetched_at)
-                if row.data_enc and fetched is not None and now - fetched < AVATAR_KEEP:
+                if fetched is not None and now - fetched < AVATAR_KEEP:
                     continue
             out.append(member_id)
             if len(out) >= limit:
@@ -1347,6 +1349,27 @@ class ChatbotStore:
                 query.order_by(ChatbotChat.last_customer_at.desc()).limit(limit)
             ).all()
             return [_chat_view(r) for r in rows]
+
+    def with_unread(self, chats: Iterable[ChatView]) -> list[ChatView]:
+        """Those of ``chats`` with a customer message the profile writer has not read yet. Asked
+        every few minutes, so nothing is decrypted here."""
+        chats = list(chats)
+        with self._db.session() as session:
+            unread = set(
+                session.scalars(
+                    select(ChatbotChat.id).where(
+                        ChatbotChat.id.in_([c.id for c in chats]),
+                        exists().where(
+                            ChatbotMessage.bot_id == ChatbotChat.bot_id,
+                            ChatbotMessage.account_id == ChatbotChat.account_id,
+                            ChatbotMessage.chat_id == ChatbotChat.chat_id,
+                            ChatbotMessage.id > ChatbotChat.profile_read_id,
+                            ChatbotMessage.direction == "in",
+                        ),
+                    )
+                )
+            )
+        return [c for c in chats if c.id in unread]
 
     # ------------------------------------------------------------------ messages
     def add_message(
@@ -1648,15 +1671,36 @@ class ChatbotStore:
                     ChatbotCustomer.sender_id == sender_id,
                 )
             ).first()
-            if row is None:
-                return {}
-            try:
-                data = json.loads(self._dec(row.profile_enc) or "{}")
-            except ValueError:
-                data = {}
-            data = data if isinstance(data, dict) else {}
-            data["_avatar_checked"] = row.avatar_checked
-            return data
+            return self._profile_data(row) if row is not None else {}
+
+    def profiles(self, people: Iterable[tuple[str, str]]) -> dict[tuple[str, str], dict[str, Any]]:
+        """:meth:`profile` of many ``(account id, sender id)`` at once; unknown people are left
+        out."""
+        by_account: dict[str, set[str]] = {}
+        for account_id, sender_id in people:
+            by_account.setdefault(account_id, set()).add(sender_id)
+        out: dict[tuple[str, str], dict[str, Any]] = {}
+        with self._db.session() as session:
+            for account_id, wanted in by_account.items():
+                ids = sorted(wanted)
+                for start in range(0, len(ids), 500):
+                    for row in session.scalars(
+                        select(ChatbotCustomer).where(
+                            ChatbotCustomer.account_id == account_id,
+                            ChatbotCustomer.sender_id.in_(ids[start : start + 500]),
+                        )
+                    ):
+                        out[account_id, row.sender_id] = self._profile_data(row)
+        return out
+
+    def _profile_data(self, row: ChatbotCustomer) -> dict[str, Any]:
+        try:
+            data = json.loads(self._dec(row.profile_enc) or "{}")
+        except ValueError:
+            data = {}
+        data = data if isinstance(data, dict) else {}
+        data["_avatar_checked"] = row.avatar_checked
+        return data
 
     def save_profile(
         self,

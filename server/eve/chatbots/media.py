@@ -44,6 +44,9 @@ KEEP_SECONDS = 24 * 3600
 #: Every chat of every Brain together, and one chat (so a flood in one chat pushes out only its
 #: own older files).
 TOTAL_MAX_BYTES = 2 * 1024 * 1024 * 1024
+#: How often the whole folder is measured again; between two measures the store adds up what it
+#: writes itself (another Brain writes to the same folder).
+TOTAL_EVERY_S = 60.0
 CHAT_MAX_BYTES = 200 * 1024 * 1024
 #: Largest file taken from a channel (Telegram's Bot API itself stops at 20 MB).
 FILE_MAX_BYTES = 25 * 1024 * 1024
@@ -149,6 +152,10 @@ class MediaStore:
         self.brain_id = brain_id if _PART.match(brain_id) else _key(brain_id)[:24]
         self._clock = clock
         self._lock = threading.RLock()
+        #: The size of everything under ``root`` as this store knows it, and when it was measured
+        #: (monotonic clock).
+        self._total = 0
+        self._measured = float("-inf")
 
     # ---------------------------------------------------------------- where
     def _account(self, account_id: str) -> Path:
@@ -236,7 +243,12 @@ class MediaStore:
                 return False
             self._write(record.folder / name, data)
         self._trim(record.folder.parent, CHAT_MAX_BYTES, keep=record.folder)
-        self._trim(self.root, TOTAL_MAX_BYTES, keep=record.folder)
+        with self._lock:
+            self._total += len(data)
+            now = time.monotonic()
+            if self._total > TOTAL_MAX_BYTES or now - self._measured >= TOTAL_EVERY_S:
+                self._total = self._trim(self.root, TOTAL_MAX_BYTES, keep=record.folder)
+                self._measured = now
         return True
 
     # ---------------------------------------------------------------- remove
@@ -277,8 +289,8 @@ class MediaStore:
         except OSError:
             return 0.0
 
-    def _trim(self, base: Path, limit: int, *, keep: Path) -> None:
-        """Oldest messages first until ``base`` fits."""
+    def _trim(self, base: Path, limit: int, *, keep: Path) -> int:
+        """Oldest messages first until ``base`` fits. Returns the size that is left."""
         with self._lock:
             sizes: dict[Path, int] = {}
             for folder in self._messages(base):
@@ -286,13 +298,14 @@ class MediaStore:
                     sizes[folder] = sum(f.stat().st_size for f in folder.iterdir())
             total = sum(sizes.values())
             if total <= limit:
-                return
+                return total
             for folder in sorted(sizes, key=self._age):
                 if total <= limit:
-                    return
+                    break
                 if folder != keep:
                     shutil.rmtree(folder, ignore_errors=True)
                     total -= sizes[folder]
+            return total
 
     def sweep(self) -> int:
         """Delete what is 24 hours old, in every Brain's part. Returns how many messages."""

@@ -2407,10 +2407,13 @@ class ChatbotRuntime:
         for bot in await asyncio.to_thread(self.store.bots):
             if not bot.customer_profile:
                 continue
-            for chat in await asyncio.to_thread(self.store.chats, bot.id, limit=200):
+            chats = await asyncio.to_thread(self.store.chats, bot.id, limit=200)
+            for chat in await asyncio.to_thread(
+                self.store.with_unread, [c for c in chats if c.chat_type == "private"]
+            ):
                 if done >= PROFILE_PER_SWEEP:
                     return done
-                if chat.chat_type != "private" or chat.last_customer_at is None:
+                if chat.last_customer_at is None:
                     continue
                 history = await asyncio.to_thread(
                     self.store.history, bot.id, chat.account_id, chat.chat_id, limit=60
