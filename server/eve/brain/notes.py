@@ -54,17 +54,7 @@ def content_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-class _NoAliasLoader(yaml.SafeLoader):
-    """``safe_load`` that refuses YAML aliases: a few hundred bytes of nested aliases (a
-    "billion laughs") would otherwise expand into billions of values when read."""
-
-    def compose_node(self, parent: Any, index: Any) -> Any:
-        if self.check_event(yaml.AliasEvent):
-            raise yaml.YAMLError("aliases are not allowed in frontmatter")
-        return super().compose_node(parent, index)
-
-
-#: The same loader on libyaml, about ten times faster; every PyYAML wheel carries it.
+#: ``SafeLoader`` on libyaml, about ten times faster; every PyYAML wheel carries it.
 _FAST_LOADER: Any = getattr(yaml, "CSafeLoader", None)
 
 
@@ -113,7 +103,11 @@ def _load(text: str) -> Any:
             return yaml.load(text, Loader=_FAST_LOADER)  # noqa: S506  # nosec B506
         except yaml.YAMLError:
             pass
-    return yaml.load(text, Loader=_NoAliasLoader)  # noqa: S506  # nosec B506
+    # A few hundred bytes of nested aliases (a "billion laughs") would expand into billions of
+    # values when read, so they are looked for before anything is built.
+    if any(isinstance(event, yaml.AliasEvent) for event in yaml.parse(text, yaml.SafeLoader)):
+        raise yaml.YAMLError("aliases are not allowed in frontmatter")
+    return yaml.safe_load(text)
 
 
 def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
