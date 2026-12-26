@@ -1,13 +1,11 @@
 {
   "app": {
-    "name": "Eve Brain",
-    "tagline": "Trợ lý AI và bộ não thứ hai của bạn"
+    "name": "Eve Brain"
   },
   "login": {
     "title": "Đăng nhập",
     "username": "Tên đăng nhập",
     "password": "Mật khẩu",
-    "totp": "Mã xác thực (6 số)",
     "submit": "Đăng nhập",
     "submitting": "Đang đăng nhập…",
     "error": {
@@ -46,7 +44,6 @@
     }
   },
   "home": {
-    "welcome": "Xin chào, {{username}}",
     "logout": "Đăng xuất"
   },
   "common": {
@@ -54,7 +51,6 @@
       "required": "Chưa nhập {{field}}.",
       "pick": "Chưa chọn {{field}}.",
       "requiredMark": "bắt buộc",
-      "min": "{{field}} phải từ {{min}} trở lên.",
       "url": "Đường dẫn chưa đúng dạng, ví dụ https://ten-mien.vn/duong-dan."
     },
     "screenError": {
@@ -199,9 +195,6 @@
     "closePanel": "Đóng khung",
     "you": "Bạn",
     "writing": "Eve đang viết…",
-    "helpRunning": "Eve đang tra tài liệu hướng dẫn…",
-    "toolsRunning_one": "Đang chạy {{count}} công cụ…",
-    "toolsRunning_other": "Đang chạy {{count}} công cụ…",
     "copy": "Chép",
     "copied": "Đã chép",
     "copyMessage": "Chép tin nhắn",
@@ -280,7 +273,6 @@
       "search": "Tìm model...",
       "pinned": "ghim riêng cho cuộc trò chuyện này",
       "pinnedHint": "Model riêng của cuộc trò chuyện này (không đổi MAIN, không ảnh hưởng cuộc khác).",
-      "defaultHint": "Theo model mặc định của nhà cung cấp.",
       "defaultProvider": "MAIN: trả lời trước theo Thứ tự dùng",
       "noMatch": "Không có model khớp.",
       "none": "Chưa có Model nào được kết nối. Kết nối ở trang Models.",
@@ -596,8 +588,6 @@
     }
   },
   "tools": {
-    "open": "Công cụ",
-    "title": "Công cụ",
     "levelsHelp": "Chỉ đọc: chỉ xem dữ liệu. An toàn: thay đổi nhỏ, chạy tự động. Toàn quyền: hỏi trước khi chạy, trừ cuộc trò chuyện bạn chọn Toàn quyền.",
     "loadFailed": "Không tải được danh sách công cụ.",
     "name": "Tên",
@@ -612,7 +602,6 @@
       "full": "Toàn quyền"
     },
     "plugins": {
-      "title": "Plugin",
       "rescan": "Quét lại",
       "none": "Chưa có plugin nào trong thư mục plugins.",
       "enable": "Bật",
@@ -658,12 +647,10 @@
   "brain": {
     "picker": {
       "title": "Chọn bộ não",
-      "default": "Brain chính",
       "current": "Bộ não đang dùng: {{name}}. Mở danh sách",
       "inUse": "Đang dùng",
       "isDefault": "Mặc định",
       "paused": "Tạm dừng",
-      "count": "{{count}}/{{max}}",
       "create": "Tạo bộ não",
       "name": "Tên bộ não mới",
       "createSubmit": "Tạo và mở",
@@ -683,8 +670,6 @@
     }
   },
   "learning": {
-    "title": "Tự học",
-    "open": "Tự học và cải tiến",
     "category": {
       "user": "Về người dùng",
       "preference": "Sở thích",
@@ -769,7 +754,6 @@
     "collapse": "Thu gọn thanh bên",
     "expand": "Mở rộng thanh bên",
     "closeMenu": "Đóng menu",
-    "theme": "Giao diện",
     "themes": {
       "light": "Sáng",
       "dark": "Tối",
@@ -780,21 +764,13 @@
       "vi": "Tiếng Việt",
       "en": "English"
     },
-    "role": {
-      "owner": "Chủ sở hữu",
-      "other": "Người dùng"
-    },
     "toggleTheme": "Chuyển sang chế độ {{mode}}",
-    "bellUnread": "Thông báo, {{count}} chưa đọc",
     "soon": "Sắp có",
     "lock": "Khoá màn hình",
     "more": "Thêm",
     "moreLabel": "Thêm, mở toàn bộ menu",
     "bottomNav": "Điều hướng nhanh",
-    "account": "mở menu tài khoản",
-    "generalSettings": "Cài đặt chung",
     "systemSettings": "Cài đặt hệ thống",
-    "accountMenu": "Menu tài khoản",
     "versionTitle": "Bản đang chạy: v{{version}}",
     "versionCommit": "Mã commit: {{commit}}",
     "versionBuilt": "Build lúc: {{when}}",
@@ -1108,7 +1084,6 @@
     "teams": "Nhóm trợ lý trò chuyện và cùng làm việc, có Điều phối"
   },
   "account": {
-    "later": "Đổi mật khẩu và quản lý thiết bị sẽ có ở bước sau.",
     "lockTitle": "Tự động khoá",
     "lockLead": "Eve tự khoá khi bạn không dùng trong khoảng thời gian này. Khi đã khoá, máy chủ từ chối mọi yêu cầu của phiên cho tới khi mở lại. Áp dụng cho mọi thiết bị. Tắt công tắc để không bao giờ tự khoá.",
     "lockAfter": "Khoá sau",
@@ -1369,7 +1344,6 @@
     "help": "Một kết nối GitHub dùng chung cho Sao lưu và cho mục Repository GitHub trong cuộc trò chuyện. Eve chỉ đọc; không có gì được ghi lên GitHub từ đây.",
     "badge": { "none": "Chưa kết nối", "ok": "Đã kết nối", "rejected": "Token bị từ chối", "unknown": "Chưa kiểm tra được", "waiting": "Đang chờ cho phép trên GitHub" },
     "state": {
-      "none": "Chưa kết nối.",
       "ok": "Đã kết nối với tài khoản {{login}}.",
       "rejected": "GitHub không chấp nhận token đã lưu. Hãy thay token mới.",
       "unknown": "Đã lưu token nhưng chưa kiểm tra được lúc này (không liên lạc được với GitHub)."
@@ -1418,7 +1392,6 @@
       "search": "Tìm máy chủ MCP",
       "noMatch": "Không có kết nối nào khớp."
     },
-    "help": "Máy chủ MCP cho Eve thêm công cụ và nguồn dữ liệu.",
     "addCustom": "Tự thêm máy chủ",
     "kind": "Loại",
     "kindAll": "Tất cả loại",
@@ -1453,8 +1426,6 @@
     "level": "Mặc định: {{level}}",
     "trusted": "Chỉ đọc",
     "trustedHelp": "Máy chủ tự khai công cụ nào chỉ đọc và Eve tin nhãn đó: công cụ chỉ đọc chạy không cần hỏi, công cụ còn lại vẫn hỏi trước, trừ cuộc trò chuyện bạn chọn Toàn quyền.",
-    "secrets": "Giá trị bí mật đã lưu",
-    "isSet": "đã đặt",
     "oauthNeeded": "Chưa đăng nhập OAuth.",
     "refresh": "Kết nối",
     "signIn": "Đăng nhập",
@@ -1760,7 +1731,6 @@
       "newTag": "Thêm thẻ mới",
       "sort": "Sắp xếp danh sách",
       "sorts": { "recent": "Mới sửa trước", "title": "Theo tên", "links": "Nhiều liên kết trước" },
-      "versions": "Lịch sử",
       "cap": "{{name}} ({{count}})",
       "lit": "{{count}} ghi chú khớp. Xem trong danh sách"
     },
@@ -1984,10 +1954,7 @@
     "clearSearch": "Xoá chữ đang tìm",
     "see": "Xem",
     "seeFor": "Xem: {{name}}",
-    "back": "Quay lại",
-    "filter": "Lọc",
-    "add": "Thêm",
-    "search": "Tìm"
+    "add": "Thêm"
   },
   "tasks": {
     "undo": {

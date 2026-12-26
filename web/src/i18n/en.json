@@ -1,13 +1,11 @@
 {
   "app": {
-    "name": "Eve Brain",
-    "tagline": "Your AI assistant and second brain"
+    "name": "Eve Brain"
   },
   "login": {
     "title": "Sign in",
     "username": "Username",
     "password": "Password",
-    "totp": "Two-factor code (6 digits)",
     "submit": "Sign in",
     "submitting": "Signing in…",
     "error": {
@@ -46,7 +44,6 @@
     }
   },
   "home": {
-    "welcome": "Hello, {{username}}",
     "logout": "Sign out"
   },
   "common": {
@@ -54,7 +51,6 @@
       "required": "{{field}} is missing.",
       "pick": "Choose {{field}}.",
       "requiredMark": "required",
-      "min": "{{field}} must be {{min}} or more.",
       "url": "This is not a valid address, for example https://example.com/path."
     },
     "screenError": {
@@ -199,9 +195,6 @@
     "closePanel": "Close panel",
     "you": "You",
     "writing": "Eve is writing…",
-    "helpRunning": "Eve is looking up the user guide…",
-    "toolsRunning_one": "Running {{count}} tool…",
-    "toolsRunning_other": "Running {{count}} tools…",
     "copy": "Copy",
     "copied": "Copied",
     "copyMessage": "Copy message",
@@ -280,7 +273,6 @@
       "search": "Search models...",
       "pinned": "pinned to this chat",
       "pinnedHint": "This chat's own model (MAIN and other chats stay as they are).",
-      "defaultHint": "Follows the provider's default model.",
       "defaultProvider": "MAIN: answers first in the order of use",
       "noMatch": "No matching model.",
       "none": "No Model is connected yet. Connect one on the Models page.",
@@ -596,8 +588,6 @@
     }
   },
   "tools": {
-    "open": "Tools",
-    "title": "Tools",
     "levelsHelp": "Read only: looks at data. Safe: small changes, runs on its own. Full: asks first, except in a chat you set to Full (never asks).",
     "loadFailed": "Could not load tools.",
     "name": "Name",
@@ -612,7 +602,6 @@
       "full": "Full"
     },
     "plugins": {
-      "title": "Plugins",
       "rescan": "Rescan",
       "none": "No plugins in the plugins folder.",
       "enable": "Enable",
@@ -658,12 +647,10 @@
   "brain": {
     "picker": {
       "title": "Choose a brain",
-      "default": "Main brain",
       "current": "Brain in use: {{name}}. Open the list",
       "inUse": "In use",
       "isDefault": "Default",
       "paused": "Paused",
-      "count": "{{count}}/{{max}}",
       "create": "New brain",
       "name": "Name of the new brain",
       "createSubmit": "Create and open",
@@ -683,8 +670,6 @@
     }
   },
   "learning": {
-    "title": "Self-learning",
-    "open": "Learning and improvement",
     "category": {
       "user": "About the user",
       "preference": "Preference",
@@ -769,7 +754,6 @@
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
     "closeMenu": "Close menu",
-    "theme": "Appearance",
     "themes": {
       "light": "Light",
       "dark": "Dark",
@@ -780,21 +764,13 @@
       "vi": "Tiếng Việt",
       "en": "English"
     },
-    "role": {
-      "owner": "Owner",
-      "other": "User"
-    },
     "toggleTheme": "Switch to {{mode}} mode",
-    "bellUnread": "Notifications, {{count}} unread",
     "soon": "Soon",
     "lock": "Lock screen",
     "more": "More",
     "moreLabel": "More, open the full menu",
     "bottomNav": "Quick navigation",
-    "account": "open the account menu",
-    "generalSettings": "General settings",
     "systemSettings": "System settings",
-    "accountMenu": "Account menu",
     "versionTitle": "Running version: v{{version}}",
     "versionCommit": "Commit: {{commit}}",
     "versionBuilt": "Built: {{when}}",
@@ -1108,7 +1084,6 @@
     "teams": "Groups of assistants that chat and work together, with a coordinator"
   },
   "account": {
-    "later": "Password change and device management come in a later step.",
     "lockTitle": "Auto-lock",
     "lockLead": "Eve locks itself when you have not used it for this long. Once locked, the server refuses every request of the session until it is opened again. Applies to every device. Switch it off to never lock.",
     "lockAfter": "Lock after",
@@ -1369,7 +1344,6 @@
     "help": "One GitHub connection shared by Backup and by GitHub repository in a chat. Eve only reads; nothing is written to GitHub from here.",
     "badge": { "none": "Not connected", "ok": "Connected", "rejected": "Token refused", "unknown": "Not checked", "waiting": "Waiting for you on GitHub" },
     "state": {
-      "none": "Not connected.",
       "ok": "Connected as {{login}}.",
       "rejected": "GitHub does not accept the saved token. Replace it with a new one.",
       "unknown": "A token is saved but could not be checked right now (GitHub did not answer)."
@@ -1418,7 +1392,6 @@
       "search": "Find an MCP server",
       "noMatch": "No connection matches."
     },
-    "help": "MCP servers give Eve more tools and data sources.",
     "addCustom": "Add a server",
     "kind": "Kind",
     "kindAll": "All kinds",
@@ -1453,8 +1426,6 @@
     "level": "Default: {{level}}",
     "trusted": "Read-only",
     "trustedHelp": "The server declares which tools are read-only and Eve trusts that label: read-only tools run without asking, the others still ask you, except in a chat you set to Full.",
-    "secrets": "Stored secret values",
-    "isSet": "set",
     "oauthNeeded": "Not signed in with OAuth yet.",
     "refresh": "Connect",
     "signIn": "Sign in",
@@ -1760,7 +1731,6 @@
       "newTag": "Add a new tag",
       "sort": "Sort the list",
       "sorts": { "recent": "Latest change first", "title": "By name", "links": "Most links first" },
-      "versions": "History",
       "cap": "{{name}} ({{count}})",
       "lit": "{{count}} matching notes. Show them in the list"
     },
@@ -1984,10 +1954,7 @@
     "clearSearch": "Clear the search",
     "see": "See",
     "seeFor": "See: {{name}}",
-    "back": "Back",
-    "filter": "Filter",
-    "add": "Add",
-    "search": "Search"
+    "add": "Add"
   },
   "tasks": {
     "undo": {

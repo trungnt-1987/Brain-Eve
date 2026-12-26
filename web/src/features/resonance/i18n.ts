@@ -186,7 +186,6 @@ const vi = {
       send: 'Gửi',
       save: 'Lưu cách hiểu mới',
       reviseHint: 'Lưu cách hiểu mới sẽ làm lại từ đầu với hạn mức mới.',
-      cancelConfirm: 'Huỷ mục tiêu này? Trợ lý sẽ dừng hẳn.',
     },
     lessons: {
       title: 'Bài học trình bày',
@@ -426,7 +425,6 @@ const en: typeof vi = {
       send: 'Send',
       save: 'Save the new goal',
       reviseHint: 'Saving starts over with a fresh budget.',
-      cancelConfirm: 'Cancel this goal? The assistant stops for good.',
     },
     lessons: {
       title: 'Presentation lessons',

@@ -7,9 +7,6 @@ import { ApiError } from '../../api';
 import { formatDate, formatTime } from '../../ui/datetime';
 import type { ModelsAccount, ModelsCard } from './api';
 
-/** Effort levels, fastest first (same names as the server). */
-export const EFFORTS = ['off', 'low', 'medium', 'high', 'xhigh', 'ultra'] as const;
-
 /** A plan token turns yellow in its last two weeks (ma_nguon-mau). */
 const SOON_MS = 14 * 24 * 3600 * 1000;
 

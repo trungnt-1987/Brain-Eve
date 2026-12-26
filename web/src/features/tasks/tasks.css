@@ -5,11 +5,7 @@
 .tasks-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); padding: var(--sp-4); display: grid; gap: var(--sp-3); }
 .tag { display: inline-block; font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: var(--r-full); padding: 0 var(--sp-2); color: var(--muted); }
 .spacer { flex: 1; }
-
-.job-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
-.job-list li { border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-2h) var(--sp-3); display: grid; gap: var(--sp-1h); }
 .untrusted { margin: 0; font-size: var(--fs-sm); color: var(--err); }
-.job-list li.disabled { opacity: 0.6; }
 
 .webhooks-page { max-width: 1280px; }
 /* D1/F7 (M12a): list first, "Tạo webhook" opens a labelled form, one field per row. */

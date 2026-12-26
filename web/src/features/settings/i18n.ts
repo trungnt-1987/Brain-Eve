@@ -67,7 +67,6 @@ const vi = {
       },
     },
     password: {
-      title: 'Mật khẩu',
       lead: 'Đổi mật khẩu cần mật khẩu hiện tại và mã xác thực. Đổi xong, mọi thiết bị khác bị đăng xuất; thiết bị này vẫn đăng nhập.',
       leadNoCode: 'Đổi mật khẩu cần mật khẩu hiện tại. Đổi xong, mọi thiết bị khác bị đăng xuất; thiết bị này vẫn đăng nhập.',
       open: 'Đổi mật khẩu',
@@ -174,8 +173,6 @@ const vi = {
       all: 'Tất cả',
       category: { login: 'Đăng nhập', account: 'Bảo mật tài khoản', data: 'Dữ liệu', settings: 'Cài đặt và kết nối' },
       outcome: { ok: 'Thành công', denied: 'Bị từ chối' },
-      when: 'Thời điểm',
-      what: 'Việc',
       who: 'Người làm',
       about: 'Đối tượng',
       where: 'Từ',
@@ -193,9 +190,6 @@ const vi = {
       csvFailed: 'Chưa tải được tệp CSV.',
       loading: 'Đang tải nhật ký...',
       error: 'Không tải được nhật ký.',
-      server: 'Máy chủ',
-      eve: 'Eve',
-      details: 'Chi tiết',
       // Words for the detail keys the server writes most (F4); others stay as written.
       detailKeys: {
         rows: 'số dòng', count: 'số lượng', category: 'loại', name: 'tên', label: 'tên', path: 'đường dẫn',
@@ -468,7 +462,6 @@ const en: typeof vi = {
       },
     },
     password: {
-      title: 'Password',
       lead: 'Changing the password needs the current password and a two-factor code. Afterwards every other device is signed out; this one stays signed in.',
       leadNoCode: 'Changing the password needs the current password. Afterwards every other device is signed out; this one stays signed in.',
       open: 'Change password',
@@ -575,8 +568,6 @@ const en: typeof vi = {
       all: 'All',
       category: { login: 'Sign-in', account: 'Account security', data: 'Data', settings: 'Settings and connections' },
       outcome: { ok: 'Succeeded', denied: 'Refused' },
-      when: 'When',
-      what: 'What',
       who: 'By',
       about: 'About',
       where: 'From',
@@ -594,9 +585,6 @@ const en: typeof vi = {
       csvFailed: 'Could not download the CSV file.',
       loading: 'Loading the log...',
       error: 'Could not load the log.',
-      server: 'Server',
-      eve: 'Eve',
-      details: 'Details',
       detailKeys: {
         rows: 'rows', count: 'count', category: 'type', name: 'name', label: 'name', path: 'path',
         size: 'size', provider: 'Model', model: 'Model', channel: 'channel', server: 'server', tool: 'tool',

@@ -437,7 +437,6 @@ const vi = {
       consentText: 'Đã xác nhận lúc {{when}}',
     },
     menu: {
-      title: 'Thao tác',
       edit: 'Sửa thông tin',
       move: 'Chuyển nơi lưu',
       keep: 'Giữ ghi âm quá {{days}} ngày',
@@ -947,7 +946,7 @@ const en: typeof vi = {
       consent: 'Consent',
       consentText: 'Confirmed on {{when}}',
     },
-    menu: { title: 'Actions', edit: 'Edit details', move: 'Move', keep: 'Keep the recording after {{days}} days', unkeep: 'Let the recording be deleted', voices: 'Change speakers', again: 'Listen to the recording again', delete: 'Delete meeting' },
+    menu: { edit: 'Edit details', move: 'Move', keep: 'Keep the recording after {{days}} days', unkeep: 'Let the recording be deleted', voices: 'Change speakers', again: 'Listen to the recording again', delete: 'Delete meeting' },
     move: {
       text: 'The recording, the words, the minutes and the assigned tasks move together. No copy stays behind.',
       warn: 'After moving, the assistants of every project can read the saved minutes of this meeting.',

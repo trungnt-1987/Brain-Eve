@@ -33,7 +33,6 @@ const vi = {
     limit: 'Tối đa {{size}} một tệp.',
   },
   sandbox: {
-    label: 'Hộp cát',
     downShort: 'Hộp cát chưa chạy',
     ready: 'Hộp cát sẵn sàng: Python {{python}}, Node {{node}}, {{slots}} việc cùng lúc, không có mạng.',
     busy: 'Đang chạy {{busy}}/{{slots}} việc.',
@@ -72,7 +71,6 @@ const en: typeof vi = {
     limit: 'Up to {{size}} per file.',
   },
   sandbox: {
-    label: 'Sandbox',
     downShort: 'The sandbox is not running',
     ready: 'Sandbox ready: Python {{python}}, Node {{node}}, {{slots}} jobs at once, no network.',
     busy: 'Running {{busy}}/{{slots}} jobs.',

@@ -84,6 +84,3 @@ export function confirmImport(preview: ImportPreview, replace = false): Promise<
     replace,
   });
 }
-
-/** Take back one change (a delete, an edit) by its commit. */
-export const revertCommit = (sha: string) => request<{ commit: string }>('POST', '/api/brain/revert', { sha });

@@ -106,7 +106,6 @@ const vi = {
       proposed: 'Eve đề xuất ghi nhớ: "{{text}}". Duyệt ở trang Tự học.',
       undo: 'Hoàn tác',
       undone: 'Đã bỏ ghi nhớ này.',
-      memoryOnly: 'Chỉ dùng ghi nhớ của dự án',
     },
     instructions: {
       help: 'Eve làm theo hướng dẫn này trong mọi hội thoại của dự án (ưu tiên hơn phong cách chung). Lưu thành tệp Markdown trong Second Brain.',
@@ -122,7 +121,6 @@ const vi = {
       uploading: 'Đang đọc {{name}}…',
       linkNote: 'Thêm ghi chú từ Second Brain',
       notePlaceholder: 'Gõ để tìm ghi chú…',
-      notePick: 'Chọn ghi chú',
       add: 'Thêm',
       linkGoogle: 'Thêm tài liệu Google Docs hoặc Google Sheets',
       googlePlaceholder: 'Dán liên kết Google Docs hoặc Sheets…',
@@ -151,7 +149,6 @@ const vi = {
       cancel: 'Huỷ',
       delete: 'Xoá',
       confirmDelete: 'Xoá ghi nhớ này?',
-      fromChat: 'từ một hội thoại',
     },
     settings: {
       general: 'Thông tin chung',
@@ -316,7 +313,6 @@ const en: typeof vi = {
       proposed: 'Eve suggests remembering about you: "{{text}}". Review it on the Learning page.',
       undo: 'Undo',
       undone: 'That memory was removed.',
-      memoryOnly: 'Project memory only',
     },
     instructions: {
       help: 'Eve follows these instructions in every chat of the project (they win over the general style). Saved as a Markdown file in the Second Brain.',
@@ -332,7 +328,6 @@ const en: typeof vi = {
       uploading: 'Reading {{name}}…',
       linkNote: 'Add a Second Brain note',
       notePlaceholder: 'Type to find a note…',
-      notePick: 'Pick a note',
       add: 'Add',
       linkGoogle: 'Add a Google Docs or Google Sheets document',
       googlePlaceholder: 'Paste a Google Docs or Sheets link…',
@@ -361,7 +356,6 @@ const en: typeof vi = {
       cancel: 'Cancel',
       delete: 'Delete',
       confirmDelete: 'Delete this memory?',
-      fromChat: 'from a chat',
     },
     settings: {
       general: 'General',

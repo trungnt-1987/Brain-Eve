@@ -168,15 +168,12 @@ button {
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Button variants and sizes of the design system (Cổng 3, v0.1.8, standard 07 part 1). The plain
-   button is the primary one; "secondary" is outlined; "ghost" has no tile; "btn-danger" is the
-   filled red one. Sizes: add btn-sm (32 px) or btn-lg (44 px); the standard is 36 px (--btn-h). */
-button.ghost { background: transparent; color: var(--brand-strong); }
-button.ghost:hover:not(:disabled) { background: var(--surface-2); }
+   button is the primary one; "secondary" is outlined; "btn-danger" is the filled red
+   one. Sizes: add btn-sm (32 px); the standard is 36 px (--btn-h). */
 button.secondary:hover:not(:disabled) { background: var(--surface-2); }
 button.btn-danger { background: var(--danger); color: var(--on-danger); border-color: transparent; }
 button.btn-danger:hover:not(:disabled) { filter: brightness(0.92); }
 button.btn-sm, a.btn-sm { --btn-h: var(--ctl-sm); --btn-px: 12px; }
-button.btn-lg, a.btn-lg { --btn-h: var(--ctl-lg); --btn-px: 20px; }
 /* A field's edge darkens a little under the pointer, before it is focused (standard 07 part 4). */
 input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']):hover:not(:disabled):not(:focus-visible),
 select:not([multiple]):not([size]):hover:not(:disabled):not(:focus-visible),
@@ -317,34 +314,6 @@ button.link {
 .tool-timeout summary {
   color: var(--err);
 }
-.tools-panel {
-  overflow: auto;
-  padding: 0.5rem 0;
-}
-.tools-panel table {
-  width: 100%;
-  border-collapse: collapse;
-}
-.tools-panel th,
-.tools-panel td {
-  text-align: left;
-  padding: 0.25rem 0.5rem;
-  border-bottom: 1px solid var(--line);
-}
-.tools-panel .cards {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 0.5rem;
-}
-.tools-panel .cards > li {
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  padding: 0.5rem 0.75rem;
-}
-.tools-panel .cards button {
-  margin-right: 0.5rem;
-}
 .badge {
   font-size: var(--fs-sm);
   padding: 0 0.4rem;
@@ -354,8 +323,7 @@ button.link {
 .badge-on {
   color: var(--ok);
 }
-.badge-changed,
-.badge-invalid {
+.badge-changed {
   color: var(--err);
 }
 
