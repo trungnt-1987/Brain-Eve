@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../i18n';
 import { setCsrfToken } from '../api';
 import i18n from '../i18n';
+import * as footer from '../chat/MessageFooter';
 import { socketUrl } from '../chat/socket';
 import { asPhone, asTurningPhone, PhoneScreen } from '../test-phone';
 import { CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../test-utils';
@@ -329,6 +330,17 @@ describe('ChatPage', () => {
     });
     expect(screen.queryByText('Chào bạn')).not.toBeInTheDocument();
     expect(screen.getByText('Chào Eve')).toBeInTheDocument();
+  });
+
+  it('draws no message again while the next question is typed', async () => {
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByText('Kế hoạch backup'));
+    await screen.findByText('Chào bạn');
+    const drawn = vi.spyOn(footer, 'MessageFooter');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Tiếp tục nhé');
+    expect(drawn).not.toHaveBeenCalled();
+    drawn.mockRestore();
   });
 
   it('pins a chat and deletes one after asking inside the row menu', async () => {

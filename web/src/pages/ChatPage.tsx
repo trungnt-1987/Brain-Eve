@@ -1974,6 +1974,17 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
   }, [sideRequest]);
 
+  // What the buttons under a message do, always as this page is now, in functions that stay the same:
+  // a key typed in the box does not draw every message again.
+  const deeds = useRef({ sendText, saveAsNote, createTask, undo });
+  useEffect(() => {
+    deeds.current = { sendText, saveAsNote, createTask, undo };
+  });
+  const editSent = useCallback((message: ChatMessage, text: string) => void deeds.current.sendText(text, message.id), []);
+  const keepAsNote = useCallback((message: ChatMessage) => deeds.current.saveAsNote(message), []);
+  const makeTask = useCallback((message: ChatMessage) => deeds.current.createTask(message), []);
+  const takeBack = useCallback((message: ChatMessage, index: number) => deeds.current.undo(message, index), []);
+
   const chat = currentChat();
   const pick = chosen();
   // Connected again: the "not connected yet" line has nothing left to say (QA2-013).
@@ -2304,10 +2315,10 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
                 conversationId={activeId}
                 locale={locale}
                 busy={busy}
-                onEdit={m.role === 'user' ? (msg, text) => sendText(text, msg.id) : undefined}
-                onSaveNote={m.role === 'assistant' ? saveAsNote : undefined}
-                onCreateTask={createTask}
-                onUndo={m.role === 'assistant' ? undo : undefined}
+                onEdit={m.role === 'user' ? editSent : undefined}
+                onSaveNote={m.role === 'assistant' ? keepAsNote : undefined}
+                onCreateTask={makeTask}
+                onUndo={m.role === 'assistant' ? takeBack : undefined}
                 labels={labels}
                 resonance={resonanceFor(m)}
                 pursue={pursueFor(m)}
