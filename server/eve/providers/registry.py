@@ -90,7 +90,8 @@ class ProviderRegistry:
 
     def metered(self, source: str) -> ProviderRegistry:
         """The same cards and accounts, counting what :meth:`complete` uses under ``source``
-        (``chatbot`` or ``background``). Chats count their own tokens in the message."""
+        (``chatbot``, ``background`` or ``workflow``). Chats count their own tokens in the
+        message."""
         view = copy.copy(self)
         view._source = source
         return view

@@ -5,10 +5,10 @@
 Read-only sums over what Eve already stores: the tokens of each assistant message
 (``chat_messages``), of each turn of a Team (``team_turns``) and of each
 learning pass (``learning_runs``, one total), plus the calls of customer chatbots and
-background jobs and the pictures drawn (``usage_events``, B7). No text of any message leaves
-this module, only counts and the title of a chat. Eve keeps no price list, so there is no
-cost here, only tokens and turns. What the figures cannot see is said in ``missing``
-(calls made before Eve started counting them, or by a Model that reports no tokens).
+background jobs, the steps of workflows and the pictures drawn (``usage_events``, B7). No text
+of any message leaves this module, only counts and the title of a chat. Eve keeps no price
+list, so there is no cost here, only tokens and turns. What the figures cannot see is said in
+``missing`` (calls made before Eve started counting them, or by a Model that reports no tokens).
 """
 
 from __future__ import annotations
@@ -250,6 +250,8 @@ class UsageService:
             .limit(MAX_ROWS)
         ).all()
         for at, provider, model, tin, tout, estimated, conv, title, persona in rows:
+            if (persona or "").startswith("workflow:") and not (provider or tin or tout):
+                continue  # the result of a run: its steps are counted as they run (RQA3-03)
             who = (
                 persona.removeprefix("agent:")
                 if persona and persona.startswith("agent:")

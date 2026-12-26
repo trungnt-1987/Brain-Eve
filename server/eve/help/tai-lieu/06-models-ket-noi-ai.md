@@ -24,7 +24,7 @@ Với các Model hỗ trợ, nút Effort cạnh ô chat chọn mức "suy nghĩ"
 
 ### Xem Eve đã dùng bao nhiêu token ở đâu?
 Từ khoá: Mức dùng, Usage, token, lượt trả lời, thống kê dùng, chi phí.
-Cài đặt > Hệ thống > Mức dùng cho biết số token và số lượt trả lời theo ngày, tháng, năm, xem được theo Model, nhà cung cấp, trợ lý, cuộc trò chuyện hoặc nguồn. Trang đếm cả lượt chatbot khách, việc nền và ảnh vẽ (ảnh chỉ đếm theo số ảnh). Chỉ có token, không có tiền vì Eve không giữ bảng giá; lượt Model không báo số token thì Eve ước tính và ghi "ước tính".
+Cài đặt > Hệ thống > Mức dùng cho biết số token và số lượt trả lời theo ngày, tháng, năm, xem được theo Model, nhà cung cấp, trợ lý, cuộc trò chuyện hoặc nguồn. Trang đếm cả lượt chatbot khách, việc nền, từng bước của Quy trình và ảnh vẽ (ảnh chỉ đếm theo số ảnh). Chỉ có token, không có tiền vì Eve không giữ bảng giá; lượt Model không báo số token thì Eve ước tính và ghi "ước tính".
 
 ## Kết nối từng loại
 

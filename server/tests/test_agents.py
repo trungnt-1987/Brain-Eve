@@ -24,6 +24,7 @@ from eve.mcp.background import NO_ANSWER
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, Tool, ToolContext
 from eve.providers.base import CancelToken, ToolCall
 from eve.state import AppState
+from eve.usage.service import UsageService
 from eve.workflows.runner import verdict
 from eve.workflows.store import InvalidWorkflowError, Step
 from tests.conftest import login
@@ -324,6 +325,10 @@ def test_workflow_runs_steps_with_input_and_prev(brain: AppState, owner_id: int)
     assert answer.content.endswith("Bài viết dựa trên A, B")
     runs = brain.workflow_runner.runs("viet-bai")
     assert runs[0].status == "done"
+    # RQA3-03: "Mức dùng" counts the steps, under their Model; the result itself is no turn.
+    for group, key in (("model", "fake-1"), ("source", "workflow"), ("assistant", "@workflow")):
+        [row] = UsageService(brain.db).report(owner_id, period="today", group=group)["rows"]
+        assert (row["key"], row["turns"], row["input"], row["output"]) == (key, 2, 20, 4)
     assert len(runs[0].steps) == 2
     # The next message of the same chat carries the previous result ("viết ngắn hơn").
     provider.answers = ["r2", "w2"]
