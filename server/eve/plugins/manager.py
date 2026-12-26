@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from eve.core import hostos
@@ -153,7 +153,7 @@ def load_manifest(folder: Path) -> Manifest:
     try:
         data = yaml.safe_load((folder / MANIFEST).read_text(encoding="utf-8"))
         manifest = Manifest.model_validate(data)
-    except (yaml.YAMLError, ValidationError, UnicodeDecodeError) as exc:
+    except (yaml.YAMLError, ValueError, RecursionError) as exc:
         raise PluginError(f"invalid plugin.yaml: {str(exc)[:500]}") from exc
     if manifest.id != folder.name:
         raise PluginError(f"folder name must equal plugin id {manifest.id!r}")

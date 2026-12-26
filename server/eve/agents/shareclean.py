@@ -49,7 +49,8 @@ def clean_assets(raw: Any) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
     links = []
-    for item in raw.get("links") or []:
+    links_raw = raw.get("links")
+    for item in links_raw if isinstance(links_raw, list) else []:
         if isinstance(item, dict) and isinstance(item.get("url"), str):
             links.append({"url": item["url"][:500], "label": str(item.get("label") or "")[:120]})
     return {"links": links[:20]} if links else None

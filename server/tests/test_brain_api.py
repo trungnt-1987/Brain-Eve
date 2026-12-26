@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from eve.chat.service import ContextUsed
@@ -209,3 +210,52 @@ def test_chat_context_hook_uses_vault(state: AppState) -> None:
     memories = [i for i in used.items if i["path"] == "memory/me.md"]
     assert [(i["kind"], i["learned"]) for i in memories] == [("memory", False)]
     assert set(memories[0]) == {"kind", "path", "title", "learned"}
+
+
+def nested(levels: int) -> str:
+    return "[" * levels + "]" * levels
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        *(nested(n) for n in (50, 51, 300, 500)),
+        "{b: " * 400 + "1" + "}" * 400,
+        "0x" + "F" * 5000,  # Python writes no number this long
+        "!!binary /wAB",
+        '"\\ud800"',
+        ".nan",
+        ".inf",
+        "2026",
+    ],
+    ids=lambda value: value[:12] + str(len(value)),
+)
+def test_one_odd_note_breaks_no_screen(
+    client: TestClient, owner_secret: str, state: AppState, value: str
+) -> None:
+    """RSEC-01: a frontmatter nested about 500 deep made every list of notes answer 500."""
+    login(client, owner_secret)
+    keys = ("a", "title", "tags", "skills", "links", "steps", "assets", "interval_minutes")
+    text = "---\n" + "\n".join(f"{key}: {value}" for key in keys) + "\n---\nxin chào\n"
+    files = ("notes/x.md", "agents/x.md", "loops/x.md", "workflows/x.md", "skills/x/SKILL.md")
+    for name in files:
+        full = state.brain.root / name
+        full.parent.mkdir(parents=True, exist_ok=True)
+        full.write_text(text, encoding="utf-8")
+    screens = ["notes", "graph", "search?q=xin", "mdindex", *(f"notes/{name}" for name in files)]
+    screens = [f"/api/brain/{screen}" for screen in screens]
+    screens += [f"/api/{name}" for name in ("agents", "agents/x", "skills", "loops", "workflows")]
+    assert {url: client.get(url).status_code for url in screens} == dict.fromkeys(screens, 200)
+
+
+def test_a_frontmatter_eve_could_not_read_back_is_refused(
+    client: TestClient, owner_secret: str
+) -> None:
+    csrf = login(client, owner_secret)
+    for levels, status in ((50, 200), (51, 400), (400, 400)):
+        saved = client.put(
+            f"/api/brain/notes/notes/d{levels}.md",
+            content='{"body": "x", "frontmatter": {"a": ' + nested(levels) + "}}",
+            headers={"X-CSRF-Token": csrf, "Content-Type": "application/json"},
+        )
+        assert saved.status_code == status, saved.text

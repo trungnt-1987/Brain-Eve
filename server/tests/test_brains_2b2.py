@@ -588,6 +588,23 @@ def test_loops_of_a_plain_zip_arrive_switched_off(api: TestClient, state: AppSta
     assert copy.loops.due() is None
 
 
+def test_a_deeply_nested_frontmatter_does_not_break_an_import(
+    api: TestClient, state: AppState
+) -> None:
+    """RSEC-01: a loop or a skill with code like this failed the whole import, a note or an
+    assistant left a Brain whose lists could not be opened."""
+    head = "---\nname: X\nenabled: true\na: " + "[" * 500 + "]" * 500 + "\n---\nlàm\n"
+    names = ("loops/x.md", "skills/s/SKILL.md", "notes/x.md", "agents/x.md")
+    data = zip_of({"a.md": "# A", "skills/s/x.py": "1", **dict.fromkeys(names, head)})
+    done = finish(api, upload(api, data, name="vault.zip"))
+    assert done["state"] == "done", done
+    copy = state.core.brains.get(done["brain_id"])
+    assert [v.loop.enabled for v in copy.loops.all()] == [False]
+    assert copy.skills.get("s").enabled is False
+    assert "notes/x.md" in {n.path for n in copy.brain.notes()}
+    assert [a.slug for a in copy.agents.all()] == ["x"]
+
+
 def test_import_rules(api: TestClient, state: AppState) -> None:
     def refused(data: bytes) -> str:
         result = finish(api, upload(api, data))
