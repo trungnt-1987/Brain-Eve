@@ -73,6 +73,7 @@ const vi = {
       expired: 'đã hết hạn {{date}}',
       menu: 'Tuỳ chọn của {{name}}',
       disable: 'Tắt',
+      offLast: 'Đã tắt {{name}}. {{card}} tạm rời Thứ tự dùng; bật lại hoặc gỡ ở "Kết nối thêm nhà cung cấp".',
       enable: 'Bật',
       rename: 'Đổi tên',
       changeKey: 'Đổi key',
@@ -121,6 +122,8 @@ const vi = {
       },
       order: 'Kết nối xong, thẻ được thêm vào cuối Thứ tự dùng. Kéo thẻ hoặc bấm ▲▼ ở Thứ tự dùng để đưa lên làm MAIN.',
       status: 'Chưa kết nối',
+      off: 'Đang tắt',
+      offHelp: 'Đã lưu trên máy chủ nhưng đang tắt. Bấm Bật để thẻ trở lại Thứ tự dùng, hoặc bấm ⋯ > Gỡ để xoá hẳn.',
     },
     gateway: {
       url: 'Base URL',
@@ -364,6 +367,7 @@ const en = {
       expired: 'expired {{date}}',
       menu: 'Options of {{name}}',
       disable: 'Turn off',
+      offLast: '{{name}} is off. {{card}} leaves the order of use for now; turn it on again or remove it under "Connect another provider".',
       enable: 'Turn on',
       rename: 'Rename',
       changeKey: 'Change key',
@@ -411,6 +415,8 @@ const en = {
       },
       order: 'Once connected, the card joins the end of the order of use. Drag it or use ▲▼ there to make it MAIN.',
       status: 'Not connected',
+      off: 'Turned off',
+      offHelp: 'Saved on the server but turned off. Press Turn on to put the card back in the order of use, or ⋯ > Remove to delete it.',
     },
     gateway: {
       url: 'Base URL',

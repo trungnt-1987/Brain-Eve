@@ -275,6 +275,31 @@ describe('ModelsPage', () => {
     expect(body('PUT /api/models/deepseek/accounts/main/key')).toEqual({ value: 'sk-deepseek-new-5678', expires_at: null, ack: true });
   });
 
+  it('keeps a way back for the only key of a card once it is switched off (QA1-07)', async () => {
+    const off = { ...GROQ, connected: false, position: null, accounts: [{ ...KEY, hint: '3333', enabled: false }] };
+    const after = { ...PAGE, order: ['anthropic'], cards: [CLAUDE, ANTHROPIC, off, DEEPSEEK, OLLAMA, GATEWAY] };
+    api.queue('PATCH /api/models/groq/accounts/main', jsonResponse(200, off.accounts[0]));
+    api.queue('PATCH /api/models/groq/accounts/main', jsonResponse(200, KEY));
+    api.queue('GET /api/models/page', jsonResponse(200, PAGE));
+    api.queue('GET /api/models/page', jsonResponse(200, after));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Tuỳ chọn của Key ••••3333' }));
+    await user.click(screen.getByRole('button', { name: 'Tắt' }));
+    expect(await screen.findByText(/Groq tạm rời Thứ tự dùng; bật lại hoặc gỡ ở "Kết nối thêm nhà cung cấp"/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Kết nối thêm nhà cung cấp (4)' }));
+    await user.click(screen.getByRole('button', { name: 'Groq' }));
+    const form = screen.getByRole('group', { name: 'Kết nối Groq' });
+    expect(within(form).queryByText('Chưa kết nối')).not.toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Tuỳ chọn của Key ••••3333' }));
+    await user.click(within(form).getByRole('button', { name: 'Gỡ' }));
+    expect(within(form).getByText(/Gỡ Key ••••3333 khỏi Groq\?/)).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Bật' }));
+    await waitFor(() => expect(calls('PATCH /api/models/groq/accounts/main')).toHaveLength(2));
+    expect(body('PATCH /api/models/groq/accounts/main', 0)).toEqual({ enabled: false });
+    expect(body('PATCH /api/models/groq/accounts/main', 1)).toEqual({ enabled: true });
+  });
+
   it('says why a key was refused, in words', async () => {
     api.queue(
       'POST /api/models/deepseek/accounts',
