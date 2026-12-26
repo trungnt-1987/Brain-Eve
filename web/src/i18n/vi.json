@@ -1669,6 +1669,7 @@
       "purged": "Đã xoá vĩnh viễn \"{{name}}\".",
       "full": "Đã đủ {{max}} bộ não nên chưa khôi phục được. Xoá hoặc tăng EVE_MAX_BRAINS trước."
     },
+    "gone": { "text": "Bộ não này không còn mở (đã xoá).", "open": "Mở bộ não mặc định" },
     "error": {
       "conflict": "Đã có bộ não trùng tên.",
       "brain_limit": "Đã đủ {{max}} bộ não. Muốn thêm thì tăng EVE_MAX_BRAINS.",

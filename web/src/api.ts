@@ -2,6 +2,7 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Minimal client for the Eve API. Cookies are HttpOnly and same-origin; state-changing
 // requests carry the per-session CSRF token returned by /api/auth/login and /session.
+import i18n from './i18n';
 import { reportFailure, reportResponse } from './pwa/connection';
 import { follow } from './sending';
 
@@ -64,6 +65,14 @@ export function onAuthEvent(listener: AuthListener): () => void {
 
 export function notifyAuth(event: AuthEvent): void {
   for (const listener of authListeners) listener(event);
+}
+
+const goneListeners = new Set<() => void>();
+
+/** Hear when the Brain this page shows is gone: deleted in another tab or on another device. */
+export function onBrainGone(listener: () => void): () => void {
+  goneListeners.add(listener);
+  return () => goneListeners.delete(listener);
 }
 
 // Answers from these paths are about the form being filled in, not about the session.
@@ -166,6 +175,10 @@ async function toApiError(response: Response, path: string): Promise<ApiError> {
     // sender when it is a tunnel or proxy, so the owner can tell it from an answer of Eve's.
     const via = response.headers.get('server');
     if (via && /cloudflare/i.test(via)) message = `${message} (Cloudflare)`;
+  }
+  if (code === 'brain_not_found' && brainPath(path) !== path) {
+    message = i18n.t('brains.gone.text');
+    for (const listener of goneListeners) listener();
   }
   const retry = response.headers.get('Retry-After');
   const formPath = AUTH_FORM_PATHS.some((p) => path.startsWith(p));
