@@ -69,6 +69,7 @@ import { shortPreview } from "./preview";
 import { InfoPanel } from "./InfoPanel";
 import { forgetNote, isOvertaken, noteTime, useFailedNotes, useSettledNote } from "./noteDrafts";
 import { MessageMedia } from "./MessageMedia";
+import { MessageText, messageLine } from "./MessageText";
 import { InboxChips, MessageSheet, ModeChip, PhoneRow, useChatInAddress } from "./phone";
 import {
   MoreMenu,
@@ -615,7 +616,7 @@ function ChatPane({
                 <MessageMedia key={one.src || index} media={one} />
               ))
             ) : (
-              <span className="ib-text">{m.text || `[${m.kind}]`}</span>
+              <MessageText message={m} channel={detail.channel} />
             )}
             {m.error && (
               <span className="cb-error">
@@ -645,7 +646,7 @@ function ChatPane({
                 className="ib-msg-more"
                 aria-haspopup="dialog"
                 aria-label={t("chatbots.phone.messageMenu", {
-                  text: shortPreview(m.text || m.kind).slice(0, 60),
+                  text: shortPreview(messageLine(m, t)).slice(0, 60),
                 })}
                 onClick={() => setPicked(m)}
               />

@@ -1026,6 +1026,38 @@ describe("Hộp thư: ảnh và tệp (v0.1.25)", () => {
     expect(await within(chat).findByText("Không tải được ảnh")).toBeInTheDocument();
   });
 
+  it("tells a file, a place and a sticker in words, never the raw kind (QA4-09)", async () => {
+    const user = userEvent.setup();
+    const map = "https://www.google.com/maps?q=10.77690,106.70090";
+    const rows = [
+      { ...MESSAGE, id: 21, kind: "file", text: "" },
+      { ...MESSAGE, id: 22, kind: "file", text: "hop-dong.pdf" },
+      { ...MESSAGE, id: 23, kind: "location", text: map },
+      { ...MESSAGE, id: 24, kind: "location", text: "https://vi-du.test/maps?q=1,2" },
+      { ...MESSAGE, id: 25, kind: "sticker", text: "[sticker]" },
+      { ...MESSAGE, id: 26, kind: "sth_new", text: "" },
+      { ...MESSAGE, id: 27, kind: "file", text: "", direction: "owner" as const },
+    ];
+    api.queue("GET /api/chatbot-inbox/7", jsonResponse(200, { ...DETAIL, channel: "messenger" }));
+    api.queue("GET /api/chatbot-inbox/7/messages", jsonResponse(200, rows));
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    expect(await within(chat).findAllByText("Khách gửi một tệp")).toHaveLength(2);
+    expect(within(chat).getAllByText("Mở trong hộp thư của Page để xem")).toHaveLength(2);
+    expect(within(chat).getByText("hop-dong.pdf")).toBeInTheDocument();
+    expect(within(chat).getAllByText("Khách gửi vị trí")).toHaveLength(2);
+    // Only the address Eve itself writes becomes a link.
+    const link = within(chat).getByRole("link", { name: "Mở bản đồ" });
+    expect(link).toHaveAttribute("href", map);
+    expect(link.getAttribute("rel")).toContain("noopener");
+    expect(within(chat).getByText("https://vi-du.test/maps?q=1,2").closest("a")).toBeNull();
+    expect(within(chat).getByText("Nhãn dán")).toBeInTheDocument();
+    expect(within(chat).getByText("Tin không có chữ")).toBeInTheDocument();
+    expect(within(chat).getByText("Tệp đính kèm")).toBeInTheDocument();
+    expect(within(chat).queryByText(/^\[/)).toBeNull();
+  });
+
   it("plays a video and a voice message, shows an album, and says when a file is gone", async () => {
     const user = userEvent.setup();
     const src = "/api/chatbot-inbox/7/media";
