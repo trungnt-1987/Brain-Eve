@@ -392,8 +392,6 @@ const vi = {
       yieldHint: "Để trống là 10 phút. 0 là không nhường.",
       quiet: "Chờ khách gõ xong trước khi trả lời (giây)",
       groupTyping: 'Hiện "đang soạn tin" trong nhóm',
-      avatarHint: "Đoán cách xưng hô từ ảnh đại diện",
-      avatarLater: "Cần Model xem được ảnh, có ở bản sau.",
       customerProfile: "Ghi hồ sơ ngắn cho mỗi khách (mã hoá)",
       acceptFriends: "Zalo: tự nhận lời mời kết bạn",
       acceptFriendsHint:
@@ -960,8 +958,6 @@ const en = {
       yieldHint: "Empty means 10 minutes. 0 means never.",
       quiet: "Wait for the customer to finish typing (seconds)",
       groupTyping: 'Show "typing" in groups',
-      avatarHint: "Guess how to address people from their profile picture",
-      avatarLater: "Needs a Model that sees images, in a later version.",
       customerProfile: "Keep a short profile per customer (encrypted)",
       acceptFriends: "Zalo: accept friend requests by itself",
       acceptFriendsHint:

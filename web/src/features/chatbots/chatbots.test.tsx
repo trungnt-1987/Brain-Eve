@@ -470,6 +470,8 @@ describe("ChatbotsPage", () => {
     expect(
       within(form).getByText(/Chỉ bật cho chatbot hỗ trợ khách hàng của chính/),
     ).toBeInTheDocument();
+    // QA4-04: no switch for something no code does (what is stored stays as it is).
+    expect(within(form).queryByRole("checkbox", { name: /ảnh đại diện/ })).toBeNull();
     await user.click(within(form).getByRole("button", { name: "Tạo bot" }));
     await waitFor(() =>
       expect(posted.find((p) => p.path === "create")).toBeDefined(),
@@ -477,6 +479,7 @@ describe("ChatbotsPage", () => {
     expect(posted.find((p) => p.path === "create")?.body).toMatchObject({
       use_guide: false,
     });
+    expect(posted.find((p) => p.path === "create")?.body).not.toHaveProperty("avatar_hint");
     await waitFor(() =>
       expect(
         screen.queryByRole("form", { name: "Bot mới" }),

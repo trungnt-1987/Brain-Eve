@@ -113,7 +113,6 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   );
   const [quiet, setQuiet] = useKept(`${kept}.quiet`, String(bot?.quiet_wait_s ?? 5));
   const [groupTyping, setGroupTyping] = useKept(`${kept}.groupTyping`, bot?.group_typing ?? true);
-  const [avatarHint, setAvatarHint] = useKept(`${kept}.avatarHint`, bot?.avatar_hint ?? true);
   const [profile, setProfile] = useKept(`${kept}.profile`, bot?.customer_profile ?? true);
   const [friends, setFriends] = useKept(`${kept}.friends`, bot?.accept_friends ?? false);
   const [useGuide, setUseGuide] = useKept(`${kept}.useGuide`, bot?.use_guide ?? false);
@@ -138,7 +137,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   // On a phone the form is a screen of its own: closing it asks first, and Back closes only the form.
   const filled = JSON.stringify([
     name, agent, accountIds, audience, replyWhen, level, allDay, from, to, days, yieldMin, quiet,
-    groupTyping, avatarHint, profile, friends, useGuide, labels, aliases,
+    groupTyping, profile, friends, useGuide, labels, aliases,
   ]);
   const [untouched] = useKeptNote(`${kept}.untouched`, filled);
   const leave = useLeave(!busy && filled !== untouched, onCancel);
@@ -194,7 +193,6 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       hours: allDay ? {} : { from, to, days },
       quiet_wait_s: Math.max(0, Math.min(60, Number(quiet) || 0)),
       group_typing: groupTyping,
-      avatar_hint: avatarHint,
       customer_profile: profile,
       accept_friends: friends,
       use_guide: useGuide,
@@ -491,15 +489,6 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           onChange={(e) => setProfile(e.target.checked)}
         />
         {t("chatbots.form.customerProfile")}
-      </label>
-      <label className="cb-check">
-        <input
-          type="checkbox"
-          checked={avatarHint}
-          onChange={(e) => setAvatarHint(e.target.checked)}
-        />
-        {t("chatbots.form.avatarHint")}{" "}
-        <span className="cb-muted">{t("chatbots.form.avatarLater")}</span>
       </label>
       <label className="cb-check">
         <input
