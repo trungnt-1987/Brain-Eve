@@ -1277,6 +1277,7 @@ def _gemini_with_live_list(
 
     monkeypatch.setattr(ModelsService, "models", listing)
     monkeypatch.setattr(ModelsService, "_answers_on", answers_on)
+    monkeypatch.setattr(models._settings, "gemini_model", "gemini-2.5-flash")
     asyncio.run(models.connect("gemini", "AIza-good-key-1111", actor="trung"))
     return asked
 
@@ -1341,6 +1342,41 @@ def test_a_missing_model_does_not_rest_the_whole_key(models: ModelsService) -> N
     limit = ProviderError("rate limit", kind="limit", status=429)
     models.note_failure("gemini", "main", limit, model="gemini-3.5-flash-lite")
     assert models.usable_keys("gemini")[0][1] > 0
+
+
+def test_background_work_pinned_to_a_card_runs_the_model_picked_on_it(
+    state: AppState, models: ModelsService
+) -> None:
+    """QA1-06: "Dùng cho việc nền" stores no model of its own; Eve then asked the built-in
+    default (gone for new keys) instead of the model on the card."""
+    asyncio.run(models.connect("gemini", "AIza-good-key-1111", actor="trung"))
+    models.set_card("gemini", model="gemini-of-the-card", effort=None, actor="trung")
+    models.set_background(auto=False, provider="gemini", actor="trung")
+    registry = state.chat.registry
+    first = registry.background("mid")[0]
+    assert (first.provider, first.model, first.role) == (
+        "gemini",
+        "gemini-of-the-card",
+        "background",
+    )
+    # A job pinned to the card without a model, and a background model with its own.
+    assert registry.background("mid", pin="gemini")[0].model == "gemini-of-the-card"
+    models.set_background(auto=False, provider="gemini", model="gemini-own", actor="trung")
+    assert registry.background("mid")[0].model == "gemini-own"
+
+
+def test_a_failure_rests_only_the_model_that_was_asked(models: ModelsService) -> None:
+    """QA1-06: a step without a model asked the default; the card's model is fine and awake."""
+    asyncio.run(models.connect("gemini", "AIza-good-key-1111", actor="trung"))
+    provider = FakeProvider(chunks=[], fail=True, kind="model", name="gemini")
+    provider.default_model = "gemini-gone"
+    with pytest.raises(ProviderError) as caught:
+        asyncio.run(provider.complete(ProviderRequest(messages=[Message(Role.USER, "a")])))
+    assert caught.value.model == "gemini-gone"
+    models.set_card("gemini", model="gemini-of-the-card", effort=None, actor="trung")
+    assert models.note_failure("gemini", "main", caught.value) > 0
+    assert models.usable("gemini") == [("main", 0.0)]
+    assert models.usable("gemini", model="gemini-gone")[0][1] > 0
 
 
 def test_a_pinned_model_is_never_replaced_silently(state: AppState) -> None:

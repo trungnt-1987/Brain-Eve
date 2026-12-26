@@ -222,7 +222,8 @@ def background_first(
     """``(provider, model, effort)`` of the background model, or None when none is connected.
 
     On Automatic it is MAIN's card with the ``tier`` pick (or MAIN's model when there is no
-    pick yet); otherwise the card the owner chose.
+    pick yet); otherwise the card the owner chose, on the model picked on that card unless
+    the background model names its own (QA1-06).
     """
     bg = doc.background
     order = effective_order(doc.order, connected)
@@ -233,7 +234,7 @@ def background_first(
         picks = doc.picks.get(main)
         model = (getattr(picks, tier) if picks else "") or card_setting(doc, main).model
         return main, model or None, bg.effort
-    return bg.provider, bg.model, bg.effort
+    return bg.provider, bg.model or card_setting(doc, bg.provider).model, bg.effort
 
 
 def background_route(
@@ -252,7 +253,7 @@ def background_route(
     card on that card."""
     cards: list[tuple[str, str | None, str | None, str]] = []
     if first is not None and first[0] in connected:
-        cards.append((first[0], first[1], first[2], "pin"))
+        cards.append((first[0], first[1] or card_setting(doc, first[0]).model, first[2], "pin"))
         if stay:
             return _expand(cards, accounts)[:MAX_BACKGROUND_STEPS]
     else:

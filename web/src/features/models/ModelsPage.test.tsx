@@ -518,6 +518,18 @@ describe('ModelsPage', () => {
     expect(body('PUT /api/models/background')).toEqual({ auto: false, provider: 'anthropic', model: null, effort: 'off' });
   });
 
+  it('names the model picked on the card as the default of a fixed background card (QA1-06)', async () => {
+    const page = {
+      ...PAGE,
+      cards: PAGE.cards.map((c) => (c.id === 'anthropic' ? { ...c, model: 'claude-haiku-5-5' } : c)),
+      background: { ...PAGE.background, auto: false, provider: 'anthropic', model: null },
+    };
+    api.queue('GET /api/models/page', jsonResponse(200, page));
+    renderPage();
+    const block = (await screen.findByText('Model việc nền', { selector: 'h3' })).closest('section') as HTMLElement;
+    expect(within(block).getByText('mặc định (claude-haiku-5-5)')).toBeInTheDocument();
+  });
+
   it('has an Ollama tab that takes the address first', async () => {
     const user = userEvent.setup();
     renderPage();

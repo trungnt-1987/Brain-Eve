@@ -707,9 +707,13 @@ class ModelsService:
         model: str | None = None,
     ) -> float:
         """Rest the link (model on account) that failed with ``error``; returns the seconds
-        (0: no rest)."""
+        (0: no rest). A step without a model rests the one its provider really asked: the
+        card's pick may have changed, or be another one (QA1-06)."""
         seconds = rest_seconds(error)
-        key = (model or "") if catalog.card(provider) is None else self.model_key(provider, model)
+        if catalog.card(provider) is None:
+            key = model or ""
+        else:
+            key = self.model_key(provider, model or error.model or None)
         self.rest.rest(provider, account or "-", key, seconds, error.kind)
         if seconds:
             logger.info(

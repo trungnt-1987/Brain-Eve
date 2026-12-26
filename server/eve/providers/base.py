@@ -307,6 +307,8 @@ class ProviderError(EveError):
     #: The provider's own reason in a few words (``reason_from_body``: masked, capped), shown
     #: to the owner under the failed answer so "lỗi" says why (M12). Empty when unknown.
     detail: str = ""
+    #: The model that was really asked (set by :meth:`Provider.run`): only this one may rest.
+    model: str = ""
 
     def __init__(
         self,
@@ -477,10 +479,13 @@ class Provider(ABC):
                     if started is not None:
                         ceiling += loop.time() - started
                 yield event
-        except EveError:
+        except EveError as exc:
+            if isinstance(exc, ProviderError) and not exc.model:
+                exc.model = model
             raise
         except (httpx.TransportError, OSError, TimeoutError) as exc:
             failure = ProviderError(f"could not reach {self.label}", provider=self.id, kind="down")
+            failure.model = model
             failure.detail = f"{self.label}: {type(exc).__name__}"
             raise failure from exc
         except Exception as exc:
@@ -490,6 +495,7 @@ class Provider(ABC):
                 "provider failed unexpectedly", extra={"provider": self.id}, exc_info=True
             )
             failure = ProviderError(f"{self.label} request failed", provider=self.id)
+            failure.model = model
             failure.detail = f"{self.label}: {type(exc).__name__}"
             raise failure from exc
         finally:

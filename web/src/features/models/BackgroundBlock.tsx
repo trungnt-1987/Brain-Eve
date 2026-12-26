@@ -113,7 +113,7 @@ export function BackgroundBlock({ page, connected, run, setPage, busy }: Props) 
                   cardId={fixedCard.id}
                   cardLabel={fixedCard.label}
                   value={bg.model}
-                  defaultModel={fixedCard.default_model}
+                  defaultModel={fixedCard.model ?? fixedCard.default_model}
                   names={fixedCard.kind === 'gateway' ? fixedCard.custom_models : undefined}
                   disabled={busy}
                   onPick={(model) => save({ auto: false, provider: fixedCard.id, model, effort: bg.effort })}
