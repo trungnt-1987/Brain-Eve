@@ -345,6 +345,8 @@ class Incoming:
     labels: tuple[str, ...] = ()
     #: When it was written, as the platform says (now when it does not say).
     at: datetime = field(default_factory=utcnow)
+    #: Read again after a gap in the connection: newer messages may be stored already.
+    recovered: bool = False
     #: A public comment the owner wants only shown in the Hộp thư: the bot never answers it.
     log_only: bool = False
     #: The post a comment stands under.
@@ -700,6 +702,7 @@ class ChatbotRuntime:
                     kind=item.kind,
                     msg_id=item.msg_id,
                     sent=item.at,
+                    recovered=item.recovered,
                     # In a group a customer waits only when they called the bot.
                     wait=None
                     if item.chat_type == "private"
@@ -797,6 +800,7 @@ class ChatbotRuntime:
                 kind=item.kind,
                 msg_id=item.msg_id,
                 sent=item.at,
+                recovered=item.recovered,
                 wait=None if item.chat_type == "private" else item.mentioned,
             )
         )

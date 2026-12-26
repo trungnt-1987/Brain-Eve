@@ -802,6 +802,7 @@ class ZaloChatbots:
             files=_attachments(kind),
             labels=tuple(labels),
             at=_written(entry) or utcnow(),
+            recovered=bool(entry.get("recovered")),
         )
         given.append(lambda stored: self.runtime.receive(item, stored))
         return True

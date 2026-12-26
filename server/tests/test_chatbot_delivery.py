@@ -225,6 +225,31 @@ def test_messages_that_waited_keep_their_time_and_order(brain: AppState) -> None
     assert [m.text for m in store.history(bot_id, account_id, "555")][-2:] == ["cảm ơn", "?"]
 
 
+def test_messages_recovered_after_a_gap_go_to_their_place(brain: AppState) -> None:
+    """RQA4-02: the sidecar started again; what is new came before what it read again."""
+    store = brain.chatbots.store
+    account = store.add_account("zalo_personal", "Shop", external_id="z1", actor="t")
+    store.account_state(account.id, cursor=1)
+    start = utcnow() - timedelta(seconds=60)
+
+    def at(seconds: int) -> str:
+        return (start + timedelta(seconds=seconds)).isoformat()
+
+    late = {"replayed": True, "recovered": True}
+    fake = FakeZalo([_entry(2, "một", at=at(0)), _entry(3, "bốn", at=at(30))])
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+    asyncio.run(bridge.read_once(store.account(account.id)))
+    fake.entries += [
+        _entry(4, "năm", at=at(40)),
+        _entry(5, "hai", at=at(10), **late),
+        _entry(6, "ba", at=at(20), **late),
+        _entry(7, "sáu", at=at(50)),
+    ]
+    asyncio.run(bridge.read_once(store.account(account.id)))
+    said = [m.text for m in store.history("", account.id, "u1")]
+    assert said == ["một", "hai", "ba", "bốn", "năm", "sáu"]
+
+
 def test_a_message_older_than_a_day_waits_for_the_owner(brain: AppState) -> None:
     bot_id, account_id, sender, script = _bot(brain, ["Dạ còn ạ"])
     old = utcnow() - timedelta(days=3)
