@@ -319,6 +319,60 @@ def test_stop_cancels_the_round(brain: AppState) -> None:
     assert result.status == "stopped"
     assert brain.loops.get(slug).last_status is None  # a stopped round does not count
     assert loop_service.current_round() is None
+    # DEV5-01: it started over at the next look, 30 seconds later.
+    assert brain.loops.due() is None
+    view = brain.loops.get(slug)
+    assert view.runs_today == 1
+    assert view.next_at is not None
+    assert view.next_at > datetime.now(UTC) + timedelta(minutes=4)
+
+
+def test_stop_works_while_the_result_is_checked(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV5-01: "Dừng vòng" said yes during the check, and the round went on to "ok"."""
+    brain.chat.registry.override("fake", lambda: FakeProvider(["xong"]))
+    slug = make_loop(brain, mode=LoopMode.DRAFT)
+
+    async def go() -> Any:
+        checking = asyncio.Event()
+
+        async def verify(*_: Any) -> tuple[bool, str]:
+            checking.set()
+            await asyncio.sleep(30)
+            return True, ""
+
+        monkeypatch.setattr(brain.loops, "_verify", verify)
+        task = asyncio.ensure_future(brain.loops.run(slug, manual=False))
+        await asyncio.wait_for(checking.wait(), 10)
+        assert brain.loops.stop()
+        return await asyncio.wait_for(task, 10)
+
+    result = asyncio.run(go())
+    assert result.status == "stopped"
+    assert brain.loops.due() is None
+
+
+def test_a_check_that_breaks_counts_as_failed(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV5-01: the round stayed "running", nothing counted and it ran again for ever."""
+    brain.chat.registry.override("fake", lambda: FakeProvider(["xong"]))
+    slug = make_loop(brain, mode=LoopMode.DRAFT)
+
+    async def broken(*_: Any, **__: Any) -> Any:
+        raise RuntimeError("hỏng")
+
+    async def round_(*_: Any) -> tuple[str, list[str], bool]:
+        return "xong", [], False
+
+    monkeypatch.setattr(brain.loops, "_round", round_)
+    assert brain.loops.tools is not None
+    monkeypatch.setattr(brain.loops.tools, "complete", broken)
+    for _ in range(3):
+        result = run(brain, slug, manual=False)
+        assert (result.status, result.verify) == ("ok", "fail")
+    assert brain.loops.get(slug).paused_at is not None
 
 
 def test_due_respects_quiet_hours_and_daily_cap(brain: AppState) -> None:
@@ -354,6 +408,8 @@ def test_recover_marks_cut_rounds(brain: AppState) -> None:
     brain.loops._open(loop, manual=False)
     assert brain.loops.recover() == 1
     assert brain.loops.runs(slug)[0].status == "stopped"
+    # What it did before the restart is not done again at once (DEV5-01).
+    assert brain.loops.due() is None
 
 
 # -- incidents -------------------------------------------------------------------------------
