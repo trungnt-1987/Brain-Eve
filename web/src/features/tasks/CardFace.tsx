@@ -55,7 +55,7 @@ export function CardFace({ card, now, timeZone, project, onOpen, onKey }: Props)
         onClick={onOpen}
         onKeyDown={onKey}
       >
-        {card.title}
+        <span>{card.title}</span>
       </button>
       {project && <ProjectLabel project={project} />}
       <span className="tk-face-meta">

@@ -60,7 +60,7 @@ import { jobErrorMessage } from './errors';
 import { TaskRow } from './phone';
 import { TaskTable } from './TaskTable';
 import { TasksCalendar } from './TasksCalendar';
-import { type Undo } from './UndoToasts';
+import { inNote, type Undo } from './UndoToasts';
 
 const EMPTY: Board = { backlog: [], todo: [], doing: [], done: [] };
 export type View = 'board' | 'list' | 'calendar';
@@ -255,8 +255,8 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
     undo.push({
       text:
         moved.column === 'done'
-          ? t('tasks.undo.done', { title: moved.title })
-          : t('tasks.undo.moved', { title: moved.title, column: t(`tasks.kanban.columns.${moved.column}`) }),
+          ? t('tasks.undo.done', { title: inNote(moved.title) })
+          : t('tasks.undo.moved', { title: inNote(moved.title), column: t(`tasks.kanban.columns.${moved.column}`) }),
       undo: async () => {
         await moveCard(moved.id, moved.version, from, Math.max(0, fromIndex));
         reload();
@@ -268,7 +268,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
     setHidden((h) => new Set(h).add(card.id));
     if (openId === card.id) open(null);
     undo.push({
-      text: t('tasks.undo.deleted', { title: card.title }),
+      text: t('tasks.undo.deleted', { title: inNote(card.title) }),
       undo: () =>
         setHidden((h) => {
           const next = new Set(h);
@@ -415,6 +415,42 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
 
   function tick(card: Card, done: boolean) {
     void move(card, done ? 'done' : 'todo', 10000);
+  }
+
+  /** "Đánh dấu xong" on several ticked rows: one note, one "Hoàn tác" for the whole batch (QA3-005). */
+  async function doneMany(cards: Card[]) {
+    const [only] = cards;
+    if (!only) return;
+    if (cards.length === 1) {
+      tick(only, true);
+      return;
+    }
+    const moved: { card: Card; from: ColumnId; index: number }[] = [];
+    let failed: unknown = null;
+    for (const card of cards) {
+      const index = board[card.column].findIndex((c) => c.id === card.id);
+      try {
+        moved.push({ card: await moveCard(card.id, card.version, 'done', 10000), from: card.column, index });
+      } catch (err) {
+        failed ??= err;
+      }
+    }
+    setError(failed === null ? null : jobErrorMessage(failed, t));
+    reload();
+    if (moved.length === 0) return;
+    undo.push({
+      text: t('tasks.undo.doneMany', { count: moved.length }),
+      undo: async () => {
+        try {
+          // The lowest place first, so each card finds the ones above it where they were.
+          for (const { card, from, index } of [...moved].sort((a, z) => a.index - z.index)) {
+            await moveCard(card.id, card.version, from, Math.max(0, index));
+          }
+        } finally {
+          reload();
+        }
+      },
+    });
   }
 
   const face = (card: Card) => (
@@ -792,6 +828,7 @@ export function MyTasks({ projectId, undo, compact = false, onShowEve, phone = f
             onOpen={open}
             onKey={keyMove}
             onTick={tick}
+            onDoneMany={(picked) => void doneMany(picked)}
             onDeleteMany={(picked, done) => void removeMany(picked, done)}
           />
         )}

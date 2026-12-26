@@ -62,7 +62,7 @@ import { JobDrawer } from './JobDrawer';
 import { describeJob } from './schedule';
 import { TaskRow } from './phone';
 import { TasksCalendar } from './TasksCalendar';
-import type { Undo } from './UndoToasts';
+import { inNote, type Undo } from './UndoToasts';
 
 const VIEW_KEY = 'eve.tasks.eveView';
 const POLL_MS = 10_000;
@@ -239,6 +239,8 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
   const time = (iso: string, zone?: string) => formatDateTime(iso, { ...currentOptions(), timeZone: zone ?? timeZone });
   const tr = (key: string, options?: Record<string, unknown>) => t(key, options ?? {});
 
+  // Nothing was read yet: that is not "none" (QA3-06; a phone being turned draws this anew too).
+  const reading = meta === null && !error;
   const visible = jobs.filter((j) => !hidden.has(j.id) && matchesProject(j.project_id, filter));
   const reminders = visible.filter((j) => j.action === 'remind');
   const recurring = visible.filter((j) => j.action !== 'remind');
@@ -249,7 +251,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
     setMenu(null);
     setHidden((h) => new Set(h).add(job.id));
     undo.push({
-      text: t('tasks.undo.jobDeleted', { name: job.name }),
+      text: t('tasks.undo.jobDeleted', { name: inNote(job.name) }),
       undo: () =>
         setHidden((h) => {
           const next = new Set(h);
@@ -454,7 +456,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
       );
     };
     const jobList = (list: Job[], empty: string) =>
-      list.length === 0 ? <p className="ph-empty">{empty}</p> : <ul className="ph-list">{list.map(jobRow)}</ul>;
+      list.length === 0 ? <p className="ph-empty">{reading ? t('common.loading') : empty}</p> : <ul className="ph-list">{list.map(jobRow)}</ul>;
     const body = (shown: Part) => {
       switch (shown) {
         case 'rem':
@@ -463,7 +465,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
           return jobList(recurring, t('tasks.eveTab.empty.recurring'));
         case 'err':
           return failed.length === 0 ? (
-            <p className="ph-empty">{t('tasks.eveTab.empty.failed')}</p>
+            <p className="ph-empty">{reading ? t('common.loading') : t('tasks.eveTab.empty.failed')}</p>
           ) : (
             <ul className="ph-list">
               {failed.map((r) => {
@@ -580,7 +582,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
             chips={PARTS.filter((p) => p !== 'sys').map((p) => ({
               id: p,
               label: nameOf(p),
-              count: p === 'rem' ? reminders.length : p === 'rec' ? recurring.length : p === 'err' ? failed.length : undefined,
+              count: reading ? undefined : p === 'rem' ? reminders.length : p === 'rec' ? recurring.length : p === 'err' ? failed.length : undefined,
             }))}
             end={<BarButton icon={Plus} main label={t('tasks.eveTab.new')} onClick={() => setEditing({ job: null })} />}
           />
@@ -606,8 +608,8 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
         {tabs}
         {trouble}
         <nav className="ph-tiles" aria-label={t('tasks.phone.lists')}>
-          <PhoneTile icon={Bell} tone="warn" label={nameOf('rem')} value={reminders.length} onOpen={() => goPart('rem')} />
-          <PhoneTile icon={Repeat} label={nameOf('rec')} value={recurring.length} onOpen={() => goPart('rec')} />
+          <PhoneTile icon={Bell} tone="warn" label={nameOf('rem')} value={reading ? '…' : reminders.length} onOpen={() => goPart('rem')} />
+          <PhoneTile icon={Repeat} label={nameOf('rec')} value={reading ? '…' : recurring.length} onOpen={() => goPart('rec')} />
           <PhoneTile
             icon={TriangleExclamationPoint}
             tone={failed.length > 0 ? 'err' : 'warn'}
@@ -669,15 +671,15 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
           <>
             <section className="tk-section" aria-labelledby="tk-sec-rem">
               <h2 id="tk-sec-rem">
-                {t('tasks.eveTab.sections.reminders')} <span className="tk-count">{reminders.length}</span>
+                {t('tasks.eveTab.sections.reminders')} {!reading && <span className="tk-count">{reminders.length}</span>}
               </h2>
-              {reminders.length === 0 ? <p className="tk-hint">{t('tasks.eveTab.empty.reminders')}</p> : <ul className="tk-jobs">{reminders.map(row)}</ul>}
+              {reminders.length === 0 ? <p className="tk-hint">{reading ? t('common.loading') : t('tasks.eveTab.empty.reminders')}</p> : <ul className="tk-jobs">{reminders.map(row)}</ul>}
             </section>
             <section className="tk-section" aria-labelledby="tk-sec-rec">
               <h2 id="tk-sec-rec">
-                {t('tasks.eveTab.sections.recurring')} <span className="tk-count">{recurring.length}</span>
+                {t('tasks.eveTab.sections.recurring')} {!reading && <span className="tk-count">{recurring.length}</span>}
               </h2>
-              {recurring.length === 0 ? <p className="tk-hint">{t('tasks.eveTab.empty.recurring')}</p> : <ul className="tk-jobs">{recurring.map(row)}</ul>}
+              {recurring.length === 0 ? <p className="tk-hint">{reading ? t('common.loading') : t('tasks.eveTab.empty.recurring')}</p> : <ul className="tk-jobs">{recurring.map(row)}</ul>}
             </section>
             {!projectId && (
               <section className="tk-section" aria-labelledby="tk-sec-sys">
@@ -762,7 +764,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
                 {t('tasks.eveTab.sections.failed')} <span className="tk-count">{failed.length}</span>
               </h2>
               {failed.length === 0 ? (
-                <p className="tk-hint">{t('tasks.eveTab.empty.failed')}</p>
+                <p className="tk-hint">{reading ? t('common.loading') : t('tasks.eveTab.empty.failed')}</p>
               ) : (
                 <ul className="tk-jobs">
                   {failed.map((r) => {
