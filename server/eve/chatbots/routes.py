@@ -21,6 +21,7 @@ from eve.auth.service import SessionInfo
 from eve.channels.routes import _read_limited
 from eve.channels.service import GENERIC_ERROR, PAUSE_RETRY
 from eve.chatbots.judge.review import ChangeRefusedError, JudgeReviewer
+from eve.chatbots.links import LinkView
 from eve.chatbots.store import (
     CHANNEL_NAMES,
     LEVEL_NAMES,
@@ -109,6 +110,7 @@ class BotOut(BaseModel):
     judge_aliases: list[str] = []
     judge_trainers: list[str] = []
     use_guide: bool = False
+    send_links: bool = False
     account_ids: list[str]
     pending: int = 0
     stuck: int = 0
@@ -143,6 +145,7 @@ class BotOut(BaseModel):
             judge_aliases=view.judge_aliases,
             judge_trainers=view.judge_trainers,
             use_guide=view.use_guide,
+            send_links=view.send_links,
             account_ids=[a.id for a in view.accounts],
             pending=pending,
             stuck=stuck,
@@ -179,6 +182,7 @@ class BotIn(BaseModel):
     customer_profile: bool | None = None
     accept_friends: bool | None = None
     use_guide: bool | None = None
+    send_links: bool | None = None
     judge_aliases: list[Annotated[str, Field(max_length=40)]] | None = Field(
         default=None, max_length=10
     )
@@ -404,6 +408,93 @@ def ignore_chats(
 ) -> dict[str, int]:
     _owner(info)
     return {"ignored": state.chatbots.store.ignore(bot_id, body.chat_ids, actor=info.username)}
+
+
+# ----------------------------------------------------------------------------------- links
+class LinkIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    when_text: str = Field(default="", max_length=300)
+    url: str = Field(min_length=1, max_length=600)
+
+
+class LinkPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    when_text: str | None = Field(default=None, max_length=300)
+    enabled: bool | None = None
+
+
+class LinkOut(BaseModel):
+    id: int
+    name: str
+    when_text: str
+    url: str
+    enabled: bool
+
+    @classmethod
+    def of(cls, view: LinkView) -> LinkOut:
+        return cls(
+            id=view.id,
+            name=view.name,
+            when_text=view.when_text,
+            url=view.url,
+            enabled=view.enabled,
+        )
+
+
+class LinksOut(BaseModel):
+    links: list[LinkOut]
+    #: Google Docs Eve made that the owner may add.
+    docs: list[dict[str, str]]
+
+
+@router.get("/api/chatbots/{bot_id}/links")
+def list_links(bot_id: BotPath, state: StateDep, info: SessionDep, response: Response) -> LinksOut:
+    """ "Tài liệu gửi cho khách": the owner's list of links this bot may send."""
+    _owner(info)
+    response.headers["Cache-Control"] = "no-store"
+    store = state.chatbots.store
+    store.bot(bot_id)
+    return LinksOut(
+        links=[LinkOut.of(v) for v in store.links.all(bot_id)], docs=store.links.made_docs()
+    )
+
+
+@router.post("/api/chatbots/{bot_id}/links", status_code=201)
+def add_link(bot_id: BotPath, body: LinkIn, state: StateDep, info: SessionDep) -> LinkOut:
+    _owner(info)
+    store = state.chatbots.store
+    store.bot(bot_id)
+    view = store.links.add(bot_id, body.name, body.when_text, body.url, actor=info.username)
+    return LinkOut.of(view)
+
+
+@router.patch("/api/chatbots/{bot_id}/links/{link_id}")
+def update_link(
+    bot_id: BotPath,
+    link_id: Annotated[int, Path(ge=1)],
+    body: LinkPatch,
+    state: StateDep,
+    info: SessionDep,
+) -> LinkOut:
+    _owner(info)
+    view = state.chatbots.store.links.update(
+        bot_id,
+        link_id,
+        name=body.name,
+        when_text=body.when_text,
+        enabled=body.enabled,
+        actor=info.username,
+    )
+    return LinkOut.of(view)
+
+
+@router.delete("/api/chatbots/{bot_id}/links/{link_id}", status_code=204)
+def remove_link(
+    bot_id: BotPath, link_id: Annotated[int, Path(ge=1)], state: StateDep, info: SessionDep
+) -> Response:
+    _owner(info)
+    state.chatbots.store.links.remove(bot_id, link_id, actor=info.username)
+    return Response(status_code=204)
 
 
 # ----------------------------------------------------------------------------------- log

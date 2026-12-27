@@ -503,7 +503,10 @@
       "undoing": "Undoing…",
       "undone": "Undone",
       "undoConflict": "Cannot undo: it changed afterwards. Open the note's history to restore it.",
-      "undoFailed": "Cannot undo. Try again later."
+      "undoFailed": "Cannot undo. Try again later.",
+      "openDoc": "Open Google Doc",
+      "copyLink": "Copy link",
+      "copied": "Copied"
     },
     "slash": {
       "title": "Commands and skills",

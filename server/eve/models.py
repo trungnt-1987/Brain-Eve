@@ -28,10 +28,13 @@ from eve.chatbots.models import (
     ChatbotChatTag,
     ChatbotCustomer,
     ChatbotEvent,
+    ChatbotLink,
+    ChatbotLinkSend,
     ChatbotMessage,
     ChatbotTag,
 )
 from eve.core.db import Base
+from eve.documents.models import GoogleDocMade
 from eve.github.models import ChatRepo
 from eve.jobs.models import (
     CardLink,
@@ -106,12 +109,15 @@ __all__ = [
     "ChatbotChatTag",
     "ChatbotCustomer",
     "ChatbotEvent",
+    "ChatbotLink",
+    "ChatbotLinkSend",
     "ChatbotMessage",
     "ChatbotTag",
     "Conversation",
     "Evidence",
     "Goal",
     "GoalEvent",
+    "GoogleDocMade",
     "InboxItem",
     "Incident",
     "JobRun",

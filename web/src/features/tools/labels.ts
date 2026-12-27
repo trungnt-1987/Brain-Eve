@@ -15,6 +15,10 @@ const LABELS: Record<string, { vi: Words; en: Words }> = {
     vi: ['Tìm trong ghi chú', 'Tìm ghi chú của bộ não đang mở theo tên, thẻ và nội dung.'],
     en: ['Search the notes', 'Searches the notes of the open Brain by title, tags and text.'],
   },
+  document_create: {
+    vi: ['Tạo Google Doc', 'Soạn văn bản rồi tạo Google Doc trong thư mục Eve của Google Drive. Mặc định ai có link chỉ xem được.'],
+    en: ['Create a Google Doc', 'Writes a document and makes a Google Doc in the folder Eve of Google Drive. By default anyone with the link can only read it.'],
+  },
   note_create: {
     vi: ['Tạo ghi chú', 'Tạo ghi chú mới, không ghi đè ghi chú đã có. Có Hoàn tác.'],
     en: ['Create a note', 'Adds a new note, never over an existing one. Can be undone.'],

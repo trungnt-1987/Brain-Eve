@@ -8,6 +8,7 @@ import contextlib
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pyotp
 import pytest
@@ -109,3 +110,14 @@ def login(client: TestClient, secret: str, *, now: float | None = None) -> str:
     assert response.status_code == 200, response.text
     token: str = response.json()["csrf_token"]
     return token
+
+
+@pytest.fixture
+def drive(state: AppState) -> Any:
+    """Google's token endpoint and a Drive that records every call (Google Docs, v0.1.35)."""
+    from tests.fake_drive import Drive  # late: it imports the tests of Google Workspace
+
+    found = Drive()
+    state.google._transport = found.transport
+    state.google._public_url = lambda: "https://eve.example.com"
+    return found

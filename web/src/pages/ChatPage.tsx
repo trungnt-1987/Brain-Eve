@@ -768,7 +768,7 @@ export function ChatPage({ persona, personaToolMode, personaModel, list, side, s
           }
           break;
         case 'receipt':
-          setPending((p) => (p ? { ...p, receipts: [...p.receipts, { tool: event.tool, label: event.label }] } : p));
+          setPending((p) => (p ? { ...p, receipts: [...p.receipts, { tool: event.tool, label: event.label, link: event.link ?? null }] } : p));
           break;
         case 'image':
           setPending((p) => (p ? { ...p, images: [...p.images, event.image] } : p));

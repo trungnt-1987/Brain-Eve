@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 
 from eve.agents.store import AgentStore
 from eve.brain.store import BrainStore
+from eve.chatbots.links import LinkStore
 from eve.chatbots.models import (
     Chatbot,
     ChatbotAccount,
@@ -45,6 +46,8 @@ from eve.chatbots.models import (
     ChatbotChatTag,
     ChatbotCustomer,
     ChatbotEvent,
+    ChatbotLink,
+    ChatbotLinkSend,
     ChatbotMemberAvatar,
     ChatbotMessage,
 )
@@ -261,6 +264,7 @@ class BotView:
     judge_aliases: list[str] = field(default_factory=list)
     judge_trainers: list[str] = field(default_factory=list)
     use_guide: bool = False
+    send_links: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -516,6 +520,8 @@ class ChatbotStore:
         self._audit = audit
         self.brain = brain
         self.agents = agents
+        #: The list "Tài liệu gửi cho khách" of each bot (v0.1.35).
+        self.links = LinkStore(db, audit)
         #: Called with a bot id after a change (the runtime restarts pollers).
         self.changed: list[Callable[[str], None]] = []
         #: (account id, chat id) with a message waiting its turn at the channel.
@@ -572,6 +578,7 @@ class ChatbotStore:
             judge_aliases=_json_list(row.judge_aliases)[:MAX_ALIASES],
             judge_trainers=_json_list(row.judge_trainers)[:MAX_TRAINERS],
             use_guide=row.use_guide,
+            send_links=row.send_links,
             accounts=accounts,
             created_at=row.created_at,
             updated_at=row.updated_at,
@@ -663,7 +670,14 @@ class ChatbotStore:
             if not isinstance(value, int) or not 0 <= value <= 60:
                 raise InvalidChatbotError("quiet wait must be 0 to 60 seconds")
             out["quiet_wait_s"] = value
-        flags = ("group_typing", "avatar_hint", "customer_profile", "accept_friends", "use_guide")
+        flags = (
+            "group_typing",
+            "avatar_hint",
+            "customer_profile",
+            "accept_friends",
+            "use_guide",
+            "send_links",
+        )
         for key in flags:
             if key in data:
                 out[key] = bool(data[key])
@@ -748,6 +762,8 @@ class ChatbotStore:
             "level": [current.level, values["level"]],
             "audience": [current.audience, values["audience"]],
         }
+        if "send_links" in values:
+            changes["send_links"] = [current.send_links, values["send_links"]]
         self._audit.record("chatbot.update", "success", actor=actor, target=bot_id, details=changes)
         self._notify(bot_id)
         return self.bot(bot_id)
@@ -799,7 +815,13 @@ class ChatbotStore:
                 acc.bot_id = None
                 _move_account_rows(session, acc.id, "")
             # Rows of accounts removed earlier, if any, go with the bot.
-            for model in (ChatbotChat, ChatbotMessage, ChatbotCustomer):
+            for model in (
+                ChatbotChat,
+                ChatbotMessage,
+                ChatbotCustomer,
+                ChatbotLink,
+                ChatbotLinkSend,
+            ):
                 session.execute(delete(model).where(model.bot_id == bot_id))
             row = session.get(Chatbot, bot_id)
             if row is not None:
@@ -952,7 +974,13 @@ class ChatbotStore:
                 select(ChatbotChat.id).where(ChatbotChat.account_id == account_id)
             ).all()
             _delete_chat_rows(session, list(chat_rows))
-            for model in (ChatbotMessage, ChatbotCustomer, ChatbotEvent, ChatbotMemberAvatar):
+            for model in (
+                ChatbotMessage,
+                ChatbotCustomer,
+                ChatbotEvent,
+                ChatbotMemberAvatar,
+                ChatbotLinkSend,
+            ):
                 session.execute(delete(model).where(model.account_id == account_id))
             session.delete(row)
         self._audit.record("chatbot.account.remove", "success", actor=actor, target=account_id)
@@ -2321,6 +2349,7 @@ class ChatbotStore:
             )
             _delete_chat_rows(session, ids)
             counts["chats"] = len(ids)
+        self.links.erase_chat(bot_id, account_id, sender_id)
         self._audit.record(
             "chatbot.customer.erase", "success", actor=actor, target=bot_id, details=counts
         )

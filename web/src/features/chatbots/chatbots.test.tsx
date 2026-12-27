@@ -61,6 +61,7 @@ function bot(extra: Partial<Bot> = {}): Bot {
     customer_profile: true,
     accept_friends: false,
     use_guide: false,
+    send_links: false,
     judge_aliases: [],
     judge_trainers: [],
     account_ids: [],

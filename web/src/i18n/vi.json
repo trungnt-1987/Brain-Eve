@@ -503,7 +503,10 @@
       "undoing": "Đang hoàn tác…",
       "undone": "Đã hoàn tác",
       "undoConflict": "Không hoàn tác được: nội dung đã đổi sau đó. Mở lịch sử của ghi chú để khôi phục.",
-      "undoFailed": "Không hoàn tác được. Thử lại sau."
+      "undoFailed": "Không hoàn tác được. Thử lại sau.",
+      "openDoc": "Mở Google Doc",
+      "copyLink": "Sao chép link",
+      "copied": "Đã chép"
     },
     "slash": {
       "title": "Lệnh và kỹ năng",

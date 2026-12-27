@@ -75,6 +75,25 @@ thì bot báo lại khách lịch sự. Việc chờ quá 3 ngày tự hết h�
 
 Mã chat của nhóm Telegram: gõ `/id` trong nhóm. Mã chat Zalo: xem ở mục **Chờ cho phép**.
 
+## Tài liệu gửi cho khách (link Google Doc)
+
+Mặc định bot không nhắc đường link với khách. Muốn bot gửi một tài liệu (ví dụ mô tả công việc cho ứng viên):
+
+1. Nhờ Eve tạo Google Doc ở Trò chuyện (xem [02-tro-chuyen.md](02-tro-chuyen.md)), hoặc có sẵn địa chỉ Google Docs, Sheets, Slides, Drive.
+2. Vào Chatbot > **Bot** > **Sửa** bot. Bật **Cho bot gửi link tài liệu cho khách**, chọn mức **Được ghi** trở lên rồi **Lưu**.
+3. Trong mục **Tài liệu gửi cho khách**: chọn tài liệu Eve đã tạo hoặc dán địa chỉ, đặt tên, ghi **Gửi khi nào** (ví dụ "Khi khách xin mô tả công việc") rồi **Thêm vào danh sách**.
+
+| Quy tắc | Chi tiết |
+|---|---|
+| Ai chỉnh danh sách | Chỉ chủ ở trang này. Trợ lý và Team không chỉnh được |
+| Bot gửi thế nào | Bot chọn tài liệu theo số, Eve gửi link đã lưu ngay sau câu trả lời. Hầu hết địa chỉ web bot tự viết ra bị Eve xoá (kể cả dạng viết lách như hxxps hay tên miền rút gọn), chỉ link trong danh sách mới được gửi |
+| Kênh và chat | Chat riêng trên Messenger và Zalo cá nhân. Không gửi trong nhóm, bình luận, Telegram |
+| Giới hạn | Tối đa 2 link mỗi câu trả lời; cùng một link không gửi lại cho một khách trong 10 phút; tối đa 10 link mỗi khách mỗi ngày |
+| Bản nào | Khách luôn nhận bản mới nhất của tài liệu (link trỏ đúng tài liệu đó) |
+| Không có trong danh sách | Bot nói sẽ nhờ người phụ trách gửi, không tự tìm link khác |
+| Theo dõi | Link gửi đi hiện như tin thường trong **Hội thoại**; nhật ký bot có dòng "Gửi link: …" |
+| Ngừng gửi | Tắt ô **Cho gửi** hoặc xoá khỏi danh sách. Tài liệu trên Google không bị xoá; muốn thu hồi quyền xem thì đổi chia sẻ trong Google Drive |
+
 ## Mỗi ngày
 
 Bấm **Thử · Chờ cho phép · Bot bí** trên thẻ bot:

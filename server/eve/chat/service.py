@@ -1551,7 +1551,11 @@ class ChatService:
             meta["plan"] = plan  # the last list wins; a reload still draws the card (v0.1.0)
         if receipt is not None:
             # "Đã tạo … · Hoàn tác" under the answer (v0.0.3 B3); kept for a reload.
-            done = {"tool": call.name, "label": receipt.label, "undo": receipt.undo}
+            done: dict[str, Any] = {"tool": call.name, "label": receipt.label, "undo": receipt.undo}
+            if receipt.link and str(receipt.link.get("url", "")).startswith(
+                "https://docs.google.com/"
+            ):
+                done["link"] = {k: str(v) for k, v in receipt.link.items() if k in ("title", "url")}
             meta.setdefault("receipts", []).append(done)
             events.append({"type": "receipt", "id": call.id, **done})
             for picture in receipt.images:

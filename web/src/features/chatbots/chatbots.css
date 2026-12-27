@@ -2543,3 +2543,9 @@ button.ib-pen { min-height: 0; min-width: 0; }
   .ib-info .ib-fact { grid-template-columns: 5rem minmax(0, 1fr); }
   .ib-info { max-height: none; border-top: 0; border-left: 1px solid var(--line); }
 }
+
+/* "Tài liệu gửi cho khách" (v0.1.35) */
+.cb-links { margin-top: var(--sp-4); }
+.cb-links-add { display: grid; gap: var(--sp-2); max-width: 560px; margin-top: var(--sp-3); }
+.cb-links-add label { display: grid; gap: var(--sp-1); }
+.cb-links-add button { justify-self: start; display: inline-flex; align-items: center; gap: var(--sp-1); }

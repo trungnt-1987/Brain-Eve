@@ -63,6 +63,7 @@ import {
 } from "./api";
 import { InboxTab } from "./InboxTab";
 import { JudgePanel } from "./JudgePanel";
+import { LinksSection } from "./LinksSection";
 import { StatsTab } from "./StatsTab";
 import { type LabelOption, LabelList, TagManager } from "./TagMenus";
 import { channelName, pictureReason, plainError, plainMessage } from "./errors";
@@ -116,6 +117,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   const [profile, setProfile] = useKept(`${kept}.profile`, bot?.customer_profile ?? true);
   const [friends, setFriends] = useKept(`${kept}.friends`, bot?.accept_friends ?? false);
   const [useGuide, setUseGuide] = useKept(`${kept}.useGuide`, bot?.use_guide ?? false);
+  const [sendLinks, setSendLinks] = useKept(`${kept}.sendLinks`, bot?.send_links ?? false);
   const [labels, setLabels] = useKept<string[]>(`${kept}.labels`, bot?.skip_labels ?? []);
   const [known, setKnown] = useState<string[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -137,7 +139,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   // On a phone the form is a screen of its own: closing it asks first, and Back closes only the form.
   const filled = JSON.stringify([
     name, agent, accountIds, audience, replyWhen, level, allDay, from, to, days, yieldMin, quiet,
-    groupTyping, profile, friends, useGuide, labels, aliases,
+    groupTyping, profile, friends, useGuide, sendLinks, labels, aliases,
   ]);
   const [untouched] = useKeptNote(`${kept}.untouched`, filled);
   const leave = useLeave(!busy && filled !== untouched, onCancel);
@@ -196,6 +198,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       customer_profile: profile,
       accept_friends: friends,
       use_guide: useGuide,
+      send_links: sendLinks,
       skip_labels: labels,
       judge_aliases: aliases
         .split(",")
@@ -508,6 +511,16 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
         {t("chatbots.form.useGuide")}{" "}
         <span className="cb-muted">{t("chatbots.form.useGuideHint")}</span>
       </label>
+      <label className="cb-check">
+        <input
+          type="checkbox"
+          checked={sendLinks}
+          onChange={(e) => setSendLinks(e.target.checked)}
+        />
+        {t("chatbots.form.sendLinks")}{" "}
+        <span className="cb-muted">{t("chatbots.form.sendLinksHint")}</span>
+      </label>
+      {bot && <LinksSection bot={bot} />}
       {error && <p className="cb-error">{error}</p>}
       <div className="cb-actions">
         <button

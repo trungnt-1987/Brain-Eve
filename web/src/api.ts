@@ -743,6 +743,8 @@ export interface ChatReceipt {
   label: string;
   undo?: { kind: string; sha?: string; id?: string } | null;
   undone?: boolean;
+  /** A page the tool made (a Google Doc, v0.1.35): opened or copied from the line. */
+  link?: { title: string; url: string } | null;
 }
 
 /** A file staged for a question: its text is read on the server; images come later. */
