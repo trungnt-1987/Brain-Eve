@@ -26,8 +26,9 @@ class Mode(StrEnum):
 
     * ``off``: no tools at all;
     * ``readonly``: only readonly tools are offered to the model;
-    * ``safe`` (default): readonly and safe tools, which run without asking;
-    * ``full``: every tool; each ``full`` tool call waits for the owner's confirmation.
+    * ``safe``: readonly and safe tools, which run without asking;
+    * ``full`` (default of the owner's web chats): every tool. The Hub asks for each ``full``
+      call; in a web chat nobody is asked (``chat.service._confirmer``).
     """
 
     OFF = "off"
@@ -171,7 +172,8 @@ class ConfirmRequest:
     source: str
     arguments: str
     max_grant_minutes: int
-    #: Asked because the chat holds third-party text (SR-01), not only for the tool's level.
+    #: Asked because the chat holds third-party text (SR-01), not only for the tool's level. The
+    #: page says so in the owner's language.
     untrusted: bool = False
     #: Only a person who saw this request may say yes (``ConfirmDecision.by_owner``): the Hub
     #: refuses any other yes, so a confirmer that answers by itself cannot let it through.
@@ -198,7 +200,8 @@ Confirmer = Callable[[ConfirmRequest], Awaitable[ConfirmDecision]]
 
 @dataclass(frozen=True)
 class Outcome:
-    """Result of one call as the model will see it. ``status`` is ok, error, denied, timeout."""
+    """Result of one call as the model will see it. ``status`` is ok, error, denied, timeout,
+    cancelled (stopped before it ran) or stopped (stopped while it ran: it may have acted)."""
 
     tool: str
     status: str

@@ -16,6 +16,7 @@ import { RecoveryCodes } from '../../components/RecoveryCodes';
 import { AuthLayout } from '../AuthLayout';
 import { beginSetup, finishSetup, type SetupBegin, type SetupRestoreSource } from './setupApi';
 import { SetupRestore } from './SetupRestore';
+import { useCopy } from '../../ui/copy';
 import './i18n';
 import './setup.css';
 
@@ -65,7 +66,7 @@ export function SetupPage({ onDone, clouds }: { onDone: () => void; clouds?: Set
   const [withTotp, setWithTotp] = useState(false);
   const [codes, setCodes] = useState<string[]>([]);
   const [begun, setBegun] = useState<SetupBegin | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, copy] = useCopy();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -114,17 +115,6 @@ export function SetupPage({ onDone, clouds }: { onDone: () => void; clouds?: Set
       }
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function copy() {
-    if (!begun) return;
-    try {
-      await navigator.clipboard.writeText(begun.secret);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // No clipboard (http on a LAN address): the key is on screen to type or select.
     }
   }
 
@@ -249,7 +239,7 @@ export function SetupPage({ onDone, clouds }: { onDone: () => void; clouds?: Set
               <div className="setup-secret">
                 <span className="setup-hint">{t('setup.secret')}</span>
                 <code>{grouped(begun.secret)}</code>
-                <button type="button" className="btn-link" onClick={() => void copy()}>
+                <button type="button" className="btn-link" onClick={() => copy(begun.secret)}>
                   {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
                   {copied ? t('setup.copied') : t('setup.copy')}
                 </button>

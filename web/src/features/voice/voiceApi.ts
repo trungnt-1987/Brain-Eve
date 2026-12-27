@@ -33,7 +33,6 @@ export interface VoiceInfo {
 export const EARS: readonly Ear[] = ['chatgpt', 'openai', 'groq', 'gemini'];
 
 let cached: Promise<VoiceInfo> | null = null;
-const listeners = new Set<(info: VoiceInfo) => void>();
 
 /** The voice settings, read once per page load and shared by every screen. */
 export function getVoice(fresh = false): Promise<VoiceInfo> {
@@ -48,13 +47,7 @@ export function getVoice(fresh = false): Promise<VoiceInfo> {
 
 function adopt(info: VoiceInfo): VoiceInfo {
   cached = Promise.resolve(info);
-  listeners.forEach((fn) => fn(info));
   return info;
-}
-
-export function onVoiceChange(fn: (info: VoiceInfo) => void): () => void {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
 }
 
 export async function saveVoice(settings: VoiceSettings): Promise<VoiceInfo> {

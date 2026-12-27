@@ -18,7 +18,6 @@ const vi = {
       noJs: 'Khối dataviewjs (chạy mã JavaScript) không được hỗ trợ.',
       skipped: 'Bỏ qua dòng chưa hỗ trợ: {{lines}}',
       changed: 'Ghi chú đã thay đổi, tải lại rồi đánh dấu lại.',
-      tick: 'Đánh dấu xong',
     },
     suggest: {
       label: 'Gợi ý cho việc',
@@ -52,7 +51,6 @@ const en: typeof vi = {
       noJs: 'dataviewjs blocks (JavaScript) are not supported.',
       skipped: 'Skipped lines not supported yet: {{lines}}',
       changed: 'The note changed; reload, then tick again.',
-      tick: 'Mark done',
     },
     suggest: {
       label: 'Task suggestions',

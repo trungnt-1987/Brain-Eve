@@ -11,10 +11,11 @@ import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from 'rea
 import { fold } from '../../notes/search';
 import { BarButton, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneChips, PhonePickChip, PhoneTabs } from '../../ui/phoneKit';
+import { confirm } from '../../ui/confirm';
 import { Said } from '../../ui/Sheet';
 import { useKept } from '../../ui/useKept';
 import { usePhone } from '../../ui/usePhone';
-import { type Meeting, restoreMeeting } from './api';
+import { type Meeting, purgeMeeting, restoreMeeting } from './api';
 import { meetingError, type Place, placeName, useProjects } from './common';
 import { leftBehind } from './live';
 import { MeetingPage } from './MeetingPage';
@@ -197,6 +198,23 @@ function List({
     reload();
   }
 
+  async function purge(meeting: Meeting) {
+    const agreed = await confirm({
+      title: t('meetings.purge.title', { name: meeting.title }),
+      body: t('meetings.purge.text'),
+      confirmLabel: t('meetings.purge.now'),
+      tone: 'danger',
+    });
+    if (!agreed) return;
+    try {
+      await purgeMeeting(meeting.id);
+      setError(null);
+    } catch (err) {
+      setError(meetingError(err, t));
+    }
+    reload();
+  }
+
   let filter: ReactNode;
   if (phone) {
     filter = trash ? null : (
@@ -267,7 +285,7 @@ function List({
       ))}
       {rows === null
         ? !error && <p className="muted mt-none">{t('common.loading')}</p>
-        : <MeetingRows rows={shown} projects={projects} empty={empty} onRecord={trash || wanted ? undefined : onRecord} onRestore={trash ? (m) => void restore(m) : undefined} />}
+        : <MeetingRows rows={shown} projects={projects} empty={empty} onRecord={trash || wanted ? undefined : onRecord} onRestore={trash ? (m) => void restore(m) : undefined} onPurge={trash ? (m) => void purge(m) : undefined} />}
     </>
   );
   return phone ? (

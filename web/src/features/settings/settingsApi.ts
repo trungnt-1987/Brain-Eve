@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Calls of Cài đặt > Tài khoản và bảo mật and Giới thiệu (M9 PR9, round 12 S3 to S7).
-import { ApiError, brainPath, request, requestBytes, setCsrfToken, type SessionInfo } from '../../api';
+import { ApiError, brainPath, plainMessage, request, requestBytes, setCsrfToken, type SessionInfo } from '../../api';
 
 export interface PasswordResult extends SessionInfo {
   sessions_ended: number;
@@ -135,7 +135,7 @@ export async function downloadSecurityLog(filter: LogFilter): Promise<void> {
     credentials: 'same-origin',
     headers: { Accept: 'text/csv' },
   });
-  if (!response.ok) throw new ApiError(response.status, 'http_error', response.statusText || `HTTP ${response.status}`, null);
+  if (!response.ok) throw new ApiError(response.status, 'http_error', plainMessage(response), null);
   const blob = await response.blob();
   const name = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'eve-nhat-ky-bao-mat.csv';
   const url = URL.createObjectURL(blob);

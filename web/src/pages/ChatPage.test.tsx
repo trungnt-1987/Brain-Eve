@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../i18n';
 import { setCsrfToken } from '../api';
 import i18n from '../i18n';
+import * as footer from '../chat/MessageFooter';
+import { type Asked, keepUnsent } from '../chat/lost';
 import { socketUrl } from '../chat/socket';
 import { asPhone, asTurningPhone, PhoneScreen } from '../test-phone';
 import { CHAT_DEFAULTS, FakeWebSocket, jsonResponse, routedFetch } from '../test-utils';
@@ -243,6 +245,134 @@ describe('ChatPage', () => {
     }
   });
 
+  describe('when the connection drops while Eve answers (RQA1-04)', () => {
+    const WAITING = 'Mất kết nối khi Eve đang trả lời và câu trả lời chưa được lưu. Nếu Eve viết xong, câu trả lời sẽ hiện ở đây.';
+    let stored: unknown[];
+    const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const box = () => screen.getByLabelText(/Nhắn cho Eve/);
+
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      stored = [];
+      const answer = fetchApi.fn.getMockImplementation() as typeof fetch;
+      fetchApi.fn.mockImplementation((input, init) =>
+        String(input).includes('/api/chat/conversations/c1/messages')
+          ? Promise.resolve(jsonResponse(200, stored))
+          : answer(input, init),
+      );
+    });
+    afterEach(() => vi.useRealTimers());
+
+    /** Ask, see the first words, lose the line. */
+    async function cut(start = true) {
+      const ws = await connected();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.type(box(), 'Kể chuyện dài{Enter}');
+      if (start) {
+        act(() => {
+          ws.emit({ type: 'start', conversation_id: 'c1', title: 'x', user_message_id: 7, provider: 'anthropic', model: null });
+          ws.emit({ type: 'delta', text: 'Ngày xưa' });
+        });
+      }
+      act(() => ws.drop(1012));
+      return user;
+    }
+
+    async function back() {
+      await after(1100);
+      const ws = FakeWebSocket.last();
+      act(() => ws.open());
+      act(() => ws.emit({ type: 'ready', default_provider: 'anthropic' }));
+      await after(0);
+      return ws;
+    }
+
+    it('shows the part that was stored, says why it stops and takes the next question', async () => {
+      const user = await cut();
+      stored = [message(7, 'user', 'Kể chuyện dài'), message(8, 'assistant', 'Ngày xưa có', 'cancelled')];
+      const ws = await back();
+      expect(await screen.findByText('Ngày xưa có')).toBeInTheDocument();
+      expect(screen.getByText('Mất kết nối khi Eve đang trả lời nên câu trả lời dừng ở đây.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Dừng' })).toBeNull();
+      expect(ws.sent.map((f) => (f as { type: string }).type)).toEqual(['hello']);
+      await user.type(box(), 'Tiếp đi{Enter}');
+      expect(ws.sent[1]).toMatchObject({ type: 'send', text: 'Tiếp đi', conversation_id: 'c1' });
+      expect(screen.getByRole('button', { name: 'Dừng' })).toBeInTheDocument();
+    });
+
+    it('shows an answer that was finished meanwhile, with nothing to say about it', async () => {
+      await cut();
+      stored = [message(7, 'user', 'Kể chuyện dài'), message(8, 'assistant', 'Ngày xưa có ông Tấm.')];
+      await back();
+      expect(await screen.findByText('Ngày xưa có ông Tấm.')).toBeInTheDocument();
+      expect(screen.queryByText(/Mất kết nối khi/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Gửi' })).toBeInTheDocument();
+    });
+
+    it('waits a little for an answer Eve is still ending, then frees the box and shows it when it comes', async () => {
+      await cut();
+      stored = [message(7, 'user', 'Kể chuyện dài')];
+      await back();
+      expect(screen.getByRole('button', { name: 'Dừng' })).toBeInTheDocument();
+      await after(8100);
+      expect(screen.getByText(WAITING)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Dừng' })).toBeNull();
+      stored = [...stored, message(8, 'assistant', 'Ngày xưa có ông Tấm.')];
+      await after(5100);
+      expect(screen.getByText('Ngày xưa có ông Tấm.')).toBeInTheDocument();
+      expect(screen.queryByText(WAITING)).toBeNull();
+    });
+
+    it('puts a question that never reached Eve back in the box and does not send it', async () => {
+      await cut(false);
+      const ws = await back();
+      await after(2600);
+      expect(box()).toHaveValue('Kể chuyện dài');
+      expect(screen.getByText(/Câu hỏi chưa được gửi và đã được đặt lại vào ô nhập/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Dừng' })).toBeNull();
+      expect(ws.sent).toHaveLength(1);
+    });
+
+    it('keeps such a question for its own chat when another one is open meanwhile (R3S-02)', async () => {
+      const user = await cut(false);
+      await user.click(await screen.findByText(CONV.title));
+      await user.type(box(), 'nháp B');
+      const ws = await back();
+      await after(2600);
+      expect(box()).toHaveValue('nháp B');
+      expect(screen.getByText(/mở lại cuộc trò chuyện đó/)).toBeInTheDocument();
+      await user.clear(box());
+      // Also after another page of Eve (R4-04).
+      cleanup();
+      await connected();
+      expect(box()).toHaveValue('Kể chuyện dài');
+      expect(ws.sent.map((f) => (f as { type: string }).type)).toEqual(['hello']);
+    });
+
+    it('finds the chat a first question started when even its start was lost', async () => {
+      const lists = [[], [CONV]];
+      const answer = fetchApi.fn.getMockImplementation() as typeof fetch;
+      let online = 0;
+      fetchApi.fn.mockImplementation((input, init) =>
+        /\/api\/chat\/conversations(\?|$)/.test(String(input)) && !String(input).includes('archived=true')
+          ? Promise.resolve(jsonResponse(200, lists[online]))
+          : answer(input, init),
+      );
+      await cut(false);
+      online = 1;
+      stored = [message(7, 'user', 'Kể chuyện dài'), message(8, 'assistant', 'Ngày xưa có', 'cancelled')];
+      await back();
+      expect(await screen.findByText('Ngày xưa có')).toBeInTheDocument();
+      expect(box()).toHaveValue('');
+    });
+
+    it('frees the box with "Dừng" while there is no connection', async () => {
+      const user = await cut();
+      await user.click(screen.getByRole('button', { name: 'Dừng' }));
+      expect(screen.queryByRole('button', { name: 'Dừng' })).toBeNull();
+    });
+  });
+
   it('asks before a full tool runs and shows tool results', async () => {
     const ws = await connected();
     const user = userEvent.setup();
@@ -262,9 +392,12 @@ describe('ChatPage', () => {
     });
     // v0.1.13: a running tool shows only soft dots, never its name or count.
     expect(screen.queryByText('Đang chạy 1 công cụ…')).not.toBeInTheDocument();
-    expect(document.querySelector('.cx-typing')).not.toBeNull();
+    expect(document.querySelectorAll('.cx-typing')).toHaveLength(1);
+    const shown = vi.fn();
+    Element.prototype.scrollIntoView = shown;
     act(() => {
       ws.emit({
+        untrusted: true,
         type: 'tool_confirm',
         id: 'q1',
         tool: 'm__fs__delete',
@@ -278,6 +411,9 @@ describe('ChatPage', () => {
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveTextContent('Cho phép Eve chạy "m__fs__delete"?');
     expect(dialog).toHaveTextContent('/tmp/x');
+    expect(dialog).toHaveTextContent('có thể chứa chỉ dẫn ẩn');
+    expect(shown).toHaveBeenCalled(); // below a long chat nobody sees the question (R3B-02)
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
     await user.click(within(dialog).getByRole('button', { name: 'Cho phép 15 phút' }));
     expect(ws.sent.at(-1)).toEqual({ type: 'confirm', id: 'q1', approve: true, minutes: 15 });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -329,6 +465,44 @@ describe('ChatPage', () => {
     });
     expect(screen.queryByText('Chào bạn')).not.toBeInTheDocument();
     expect(screen.getByText('Chào Eve')).toBeInTheDocument();
+  });
+
+  it('draws no message again while the next question is typed', async () => {
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByText('Kế hoạch backup'));
+    await screen.findByText('Chào bạn');
+    const drawn = vi.spyOn(footer, 'MessageFooter');
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Tiếp tục nhé');
+    expect(drawn).not.toHaveBeenCalled();
+    drawn.mockRestore();
+  });
+
+  it('draws no message again while typing in a chat with an assistant either (RDEV-03)', async () => {
+    fetchApi = routedFetch({
+      ...CHAT_DEFAULTS,
+      'GET /api/chat/conversations?persona=agent:an': () => jsonResponse(200, [{ ...CONV, persona: 'agent:an' }]),
+      'GET /api/chat/conversations/c1/messages': () =>
+        jsonResponse(200, [message(1, 'user', 'Xin chào'), message(2, 'assistant', 'Chào bạn')]),
+      'GET /api/reactions?conversation_id=c1': () =>
+        jsonResponse(200, { choices: ['👍'], reactions: {}, feedback: {}, pursued: {} }),
+    });
+    vi.stubGlobal('fetch', fetchApi.fn);
+    render(
+      <MemoryRouter>
+        <ChatPage persona="agent:an" />
+      </MemoryRouter>,
+    );
+    act(() => FakeWebSocket.last().open());
+    act(() => FakeWebSocket.last().emit({ type: 'ready', default_provider: 'anthropic' }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByText('Kế hoạch backup'));
+    await screen.findByText('Chào bạn');
+    await screen.findAllByRole('button', { name: /👍/ }); // the row that made every message new
+    const drawn = vi.spyOn(footer, 'MessageFooter');
+    await user.type(screen.getByLabelText(/Nhắn cho/), 'Tiếp tục nhé');
+    expect(drawn).not.toHaveBeenCalled();
+    drawn.mockRestore();
   });
 
   it('pins a chat and deletes one after asking inside the row menu', async () => {
@@ -794,6 +968,23 @@ describe('ChatPage', () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText('Đã cấu hình xong')).toBeInTheDocument();
+  });
+
+  it('does not put a question of a new chat into the one a link opens (R5-01)', async () => {
+    const id = 'c'.repeat(32);
+    const draft = 'Câu của chat mới';
+    keepUnsent('', { text: draft, draft, files: [], conversationId: null, before: new Map(), chats: null, sentAt: 0 } as Asked);
+    fetchApi.queue(`GET /api/chat/conversations/${id}`, jsonResponse(200, { ...CONV, id }));
+    fetchApi.queue(`GET /api/chat/conversations/${id}/messages`, jsonResponse(200, [message(5, 'assistant', 'Đã cấu hình xong')]));
+    render(
+      <MemoryRouter initialEntries={[`/chat?c=${id}`]}>
+        <ChatPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Đã cấu hình xong')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Nhắn cho Eve/)).toHaveValue('');
+    await userEvent.click(screen.getByRole('button', { name: /Cuộc trò chuyện mới/ }));
+    expect(screen.getByLabelText(/Nhắn cho Eve/)).toHaveValue(draft);
   });
 
   it('scrolls to and marks the message "Học từ" links to (/chat?c=&m=, round 11 H2)', async () => {
@@ -1344,6 +1535,100 @@ describe('ChatPage pictures (v0.0.3 Đợt 5, 5D)', () => {
     await user.click(dialog.getByRole('button', { name: 'Tạo ảnh' }));
     expect(await dialog.findByRole('alert')).toHaveTextContent('Không tạo được ảnh. Lý do: not available on this plan');
     expect(screen.getByRole('dialog', { name: 'Tạo ảnh' })).toBeInTheDocument();
+  });
+
+  it('keeps the chat that was opened last when an older one answers later (DEV4-05)', async () => {
+    const other = { ...CONV, id: 'c2', title: 'Tin B' };
+    fetchApi.queue('GET /api/chat/conversations', jsonResponse(200, [CONV, other]));
+    let late: (r: Response) => void = () => undefined;
+    fetchApi.queue('GET /api/chat/conversations/c1/messages', new Promise<Response>((done) => (late = done)));
+    fetchApi.queue('GET /api/chat/conversations/c2/messages', jsonResponse(200, [message(9, 'user', 'Câu hỏi của B')]));
+    await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    await user.click(screen.getByRole('button', { name: /^Tin B/ }));
+    expect(await screen.findByText('Câu hỏi của B')).toBeInTheDocument();
+    await act(async () => {
+      late(jsonResponse(200, [message(1, 'user', 'Câu hỏi của A')]));
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(screen.getByText('Câu hỏi của B')).toBeInTheDocument();
+    expect(screen.queryByText('Câu hỏi của A')).toBeNull();
+  });
+
+  it('lists older chats on request, each once and in its group (QA2-04)', async () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({ ...CONV, id: `n${i}`, title: `Mới ${i}` }));
+    const offsets: string[] = [];
+    fetchApi = routedFetch({
+      ...CHAT_DEFAULTS,
+      'GET /api/chat/conversations': () => jsonResponse(200, many),
+      'GET /api/chat/conversations?archived=true': () => jsonResponse(200, []),
+      // One chat moved down while the second page was read, one is unread.
+      'GET /api/chat/conversations?offset=100': () => {
+        offsets.push('100');
+        return jsonResponse(200, [many[99], { ...CONV, id: 'old', title: 'Cũ nhất', unread: true }]);
+      },
+    });
+    vi.stubGlobal('fetch', fetchApi.fn);
+    await connected();
+    const user = userEvent.setup();
+    expect(await screen.findByRole('button', { name: /^Mới 99/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cũ nhất/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Xem cuộc trò chuyện cũ hơn' }));
+    const unread = await screen.findByRole('region', { name: 'Chưa đọc' });
+    expect(within(unread).getByText('Cũ nhất')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Mới 99/ })).toHaveLength(1);
+    // That was the last page.
+    expect(screen.queryByRole('button', { name: 'Xem cuộc trò chuyện cũ hơn' })).toBeNull();
+    expect(offsets).toEqual(['100']);
+  });
+
+  it('searches the history after a short pause in typing and says when nothing is found (QA2-03)', async () => {
+    fetchApi.queue('GET /api/chat/search', jsonResponse(200, []));
+    await connected();
+    const user = userEvent.setup();
+    const calls = () => fetchApi.fn.mock.calls.filter(([url]) => String(url).includes('/chat/search'));
+    await user.type(screen.getByLabelText('Tìm trong lịch sử'), 'khong co');
+    expect(await screen.findByText('Không tìm thấy.', undefined, { timeout: 2000 })).toBeInTheDocument();
+    expect(calls()).toHaveLength(1); // not one for each key
+    expect(String(calls()[0]?.[0])).toContain('q=khong%20co');
+    await user.clear(screen.getByLabelText('Tìm trong lịch sử'));
+    expect(await screen.findByRole('button', { name: /^Kế hoạch backup/ })).toBeInTheDocument();
+  });
+
+  it('gives a refused file no place in the limit of one question (QA2-05)', async () => {
+    for (let i = 0; i < 3; i += 1) {
+      fetchApi.queue('POST /api/chat/attachments', jsonResponse(400, { error: { code: 'invalid_attachment', message: 'x', details: { reason: 'too_large' } } }));
+    }
+    await connected();
+    const user = userEvent.setup();
+    const file = (name: string) => new File(['x'], name);
+    await user.upload(screen.getByTestId('attach-input'), [file('a.pdf'), file('b.pdf'), file('c.pdf')]);
+    expect(await screen.findAllByText('Tệp quá lớn.')).toHaveLength(3);
+    const names = ['1.txt', '2.pdf', '3.docx', '4.xlsx'];
+    names.forEach((name, i) =>
+      fetchApi.queue('POST /api/chat/attachments', jsonResponse(201, { id: `f${i}`, name, chars: 1, truncated: false })),
+    );
+    await user.upload(screen.getByTestId('attach-input'), names.map(file));
+    for (const name of names) expect(await screen.findByText(name)).toBeInTheDocument();
+    expect(screen.queryByText('Mỗi câu hỏi gửi kèm tối đa 5 tệp.')).toBeNull();
+  });
+
+  it('reads the open chat again when the page is looked at again, not while an answer is written (QA2-07)', async () => {
+    const ws = await connected();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Kế hoạch backup/ }));
+    expect(await screen.findByText('Chào bạn')).toBeInTheDocument();
+    fetchApi.queue('GET /api/chat/conversations/c1/messages', jsonResponse(200, [message(1, 'user', 'Xin chào'), message(3, 'user', 'Tin từ tab khác')]));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(await screen.findByText('Tin từ tab khác')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Nhắn cho Eve/), 'Hỏi{Enter}');
+    expect(ws.sent.at(-1)).toMatchObject({ type: 'send', text: 'Hỏi' });
+    const read = () => fetchApi.fn.mock.calls.filter(([url]) => String(url).includes('/c1/messages')).length;
+    const before = read();
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(read()).toBe(before);
+    expect(screen.getByText('Hỏi')).toBeInTheDocument();
   });
 });
 

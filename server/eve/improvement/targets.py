@@ -10,7 +10,7 @@ tracking and keeps history; canonical files are never touched here.
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 
 from sqlalchemy import select
 
@@ -62,19 +62,6 @@ class Targets:
                 raise NotFoundError("target not found")
             session.expunge(row)
             return row
-
-    def live_for(self, kind: str, slug: str) -> ImprovementTarget | None:
-        with self.core.read() as session:
-            row = session.scalars(
-                select(ImprovementTarget).where(
-                    ImprovementTarget.kind == kind,
-                    ImprovementTarget.slug == slug,
-                    ImprovementTarget.status == "live",
-                )
-            ).first()
-            if row is not None:
-                session.expunge(row)
-            return cast("ImprovementTarget | None", row)
 
     def capture(
         self,

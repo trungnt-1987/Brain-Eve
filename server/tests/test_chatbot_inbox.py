@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event as sa_event
 
 from eve.chatbots.inbox import who_state
 from eve.chatbots.models import ChatbotAgentNote, ChatbotChat, ChatbotMessage
@@ -169,6 +170,51 @@ def test_inbox_lists_counts_and_reads(brain: AppState) -> None:
     assert inbox.conversations(status="hidden")["total"] == 1
     msgs = inbox.messages(row["id"])
     assert [m["direction"] for m in msgs] == ["in", "out"]
+
+
+def test_the_list_asks_the_same_few_questions_for_any_number_of_chats(brain: AppState) -> None:
+    """One question for all the customers of a page, none for chats that need nobody (v0.1.34)."""
+    bot_id, account_id, _ = make_bot(brain)
+    store, inbox = brain.chatbots.store, brain.chatbots.inbox
+
+    def chat(number: int) -> None:
+        chat_id = str(1000 + number)
+        store.seen(bot_id, account_id, chat_id, "private", f"Khách {number}")
+        store.add_message(bot_id, account_id, chat_id, "in", "Giá sao?", sender_id=chat_id)
+        store.save_profile(bot_id, account_id, chat_id, {"phone": f"09123456{number:02d}"})
+        store.add_message(bot_id, account_id, chat_id, "out", "Dạ 100k")
+
+    def asked(call: Any) -> tuple[Any, int]:
+        seen: list[str] = []
+        listen = (brain.db.engine, "before_cursor_execute", lambda *a: seen.append(a[2]))
+        sa_event.listen(*listen)
+        try:
+            return call(), len(seen)
+        finally:
+            sa_event.remove(*listen)
+
+    chat(0)
+    _, few = asked(inbox.conversations)
+    for number in range(1, 20):
+        chat(number)
+    listed, many = asked(inbox.conversations)
+    assert many == few
+    assert {i["phone"] for i in listed["items"]} == {f"09123456{n:02d}" for n in range(20)}
+    found, searched = asked(lambda: inbox.conversations(q="0912345607"))
+    assert [i["chat_id"] for i in found["items"]] == ["1007"]
+    assert searched <= many + 1
+    # The badge and the Kênh tab count the same conversations as the list.
+    rows = {i["chat_id"]: i["id"] for i in listed["items"]}
+    store.set_mode(rows["1001"], "human")
+    store.add_message(bot_id, account_id, "1001", "in", "Alo")
+    store.save_draft(rows["1002"], "Bản nháp")
+    store.mark_chat(bot_id, account_id, "1003", pending=True)
+    inbox.set_flags(rows["1002"], hidden=True)
+    listed = inbox.conversations()
+    assert listed["you_total"] == inbox.needs_you() == listed["who_counts"]["you"] == 1
+    assert inbox.channels()[0]["needs_you"] == 1
+    # A filter does not change what waits for the owner in all.
+    assert inbox.conversations(status="pinned")["you_by_account"] == {account_id: 1}
 
 
 def test_same_message_id_is_stored_once(brain: AppState) -> None:
@@ -500,8 +546,9 @@ def test_zalo_friend_requests_and_group_tag(
     bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
     handed: list[Incoming] = []
 
-    async def capture(item: Incoming) -> None:
+    async def capture(item: Incoming, stored: Any = None) -> None:
         handed.append(item)
+        stored.set_result(None)
 
     brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
     acc = store.account(account.id)

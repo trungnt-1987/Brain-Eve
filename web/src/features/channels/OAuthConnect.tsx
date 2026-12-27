@@ -14,6 +14,7 @@ import { type ChannelInfo, cancelOAuth, finishOAuth, getOAuth, type OAuthStatus,
 import { openConnectWindow } from '../../ui/connectWindow';
 import { useUnsaved } from '../../ui/Sheet';
 import { useKept, useKeptNote } from '../../ui/useKept';
+import { useCopy } from '../../ui/copy';
 
 /** What the server said when the platform sent the browser back here (done or expired). */
 function readReturn(id: string): string | null {
@@ -54,7 +55,7 @@ export function OAuthConnect({
   const [notice, setNotice] = useState<string | null>(null);
   // Coming back from the sign-in loads the page anew: what stands here is not on the server.
   useUnsaved([appId, appSecret, oaKey].some((text) => text.trim() !== ''));
-  const [copied, setCopied] = useState(false);
+  const [copied, copy] = useCopy();
 
   const load = useCallback(
     () =>
@@ -124,16 +125,6 @@ export function OAuthConnect({
     }
   }
 
-  async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
-
   const redirect = status?.redirect_url ?? null;
   const ready = status?.status === 'ready';
   const failed = status?.status === 'failed';
@@ -152,7 +143,7 @@ export function OAuthConnect({
             <button
               type="button"
               className="btn-icon"
-              onClick={() => void copy(redirect)}
+              onClick={() => copy(redirect)}
               aria-label={copied ? t('channels.copied') : t('channels.copy')}
               title={copied ? t('channels.copied') : t('channels.copy')}
             >

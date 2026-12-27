@@ -41,6 +41,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -78,12 +79,14 @@ import {
   type TodoItem,
   todoItems,
 } from '../overview/data';
+import { namedChannels } from '../features/channels/api';
 import { KpiRow } from '../overview/KpiRow';
 import { PhoneHead } from '../shell/phone/PhoneBar';
 import { ActionSheet, type SheetEntry } from '../ui/Sheet';
 import { usePhone } from '../ui/usePhone';
+import { usePoll } from '../ui/usePoll';
 import '../overview/overview.css';
-import { formatLongDate, formatTime, hourOf } from '../ui/datetime';
+import { formatDateTime, formatLongDate, formatTime, hourOf, sameDay } from '../ui/datetime';
 
 /** How often the cards refresh by themselves (background requests). */
 const REFRESH_MS = 60_000;
@@ -131,7 +134,7 @@ function locale(language: string): string {
 }
 
 function greetingKey(hour: number): 'morning' | 'afternoon' | 'evening' {
-  if (hour < 11) return 'morning';
+  if (hour < 12) return 'morning';
   if (hour < 18) return 'afternoon';
   return 'evening';
 }
@@ -145,12 +148,25 @@ function greetingName(session: SessionInfo): string {
   return username ? username.charAt(0).toUpperCase() + username.slice(1) : username;
 }
 
-export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInfo; liveVersion?: number }) {
+export function OverviewPage({
+  session,
+  liveVersion = 0,
+  unread = 0,
+}: {
+  session: SessionInfo;
+  liveVersion?: number;
+  /** Unread notices, as the bell shows them. */
+  unread?: number;
+}) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const phone = usePhone();
   const [now, setNow] = useState(() => new Date());
-  const [data, setData] = useState<OverviewData>({});
+  const [read, setData] = useState<OverviewData>({});
+  const data = useMemo<OverviewData>(
+    () => ({ ...read, channels: read.channels && namedChannels(read.channels, t), unread }),
+    [read, t, unread],
+  );
   const [failed, setFailed] = useState<ReadonlySet<Source>>(new Set());
   const [loaded, setLoaded] = useState<ReadonlySet<Source>>(new Set());
   const [layout, setLayout] = useState<CardLayout[]>(() => normalize(null));
@@ -183,7 +199,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
   const loc = locale(i18n.language);
 
   const load = useCallback((background: boolean) => {
-    for (const source of Object.keys(LOADERS) as Source[]) {
+    const reads = (Object.keys(LOADERS) as Source[]).map((source) =>
       (LOADERS[source] as (bg: boolean) => Promise<unknown>)(background)
         .then((value) => {
           setNow(new Date());
@@ -196,19 +212,16 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
           });
         })
         .catch(() => setFailed((f) => new Set(f).add(source)))
-        .finally(() => setLoaded((l) => (l.has(source) ? l : new Set(l).add(source))));
-    }
+        .finally(() => setLoaded((l) => (l.has(source) ? l : new Set(l).add(source)))),
+    );
+    return Promise.all(reads);
   }, []);
 
-  useEffect(() => {
-    load(false);
-    const timer = window.setInterval(() => load(true), REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [load]);
+  usePoll(load, REFRESH_MS);
 
   // A new notification arrived (the shell's live stream): refresh in the background.
   useEffect(() => {
-    if (liveVersion > 0) load(true);
+    if (liveVersion > 0) void load(true);
   }, [liveVersion, load]);
 
   // The saved layout. Until it has loaded, nothing is saved: a failed load must not turn the
@@ -443,6 +456,8 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
   const next = data.jobs ? nextBackgroundRun(data.jobs, now) : null;
   const backgroundCount = (data.jobs ?? []).filter((j) => j.enabled && j.action === 'prompt').length;
   const time = (date: Date) => formatTime(date);
+  // A run on another day says which one: "lúc 05:00" alone reads as the next 05:00 (QA1-11).
+  const nextTime = next ? (sameDay(next.at, now) ? time(next.at) : formatDateTime(next.at)) : '';
 
   const shownParts: SheetEntry[] = [
     ...(['greeting', 'ask'] as const).map((part) => ({
@@ -793,7 +808,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
     switch (id) {
       case 'todo': {
         const items = todoItems(data, now);
-        const ready = (['channels', 'unread', 'proposals', 'board', 'jobs'] as Source[]).some((s) => loaded.has(s));
+        const ready = (['channels', 'proposals', 'board', 'jobs'] as Source[]).some((s) => loaded.has(s));
         return {
           pill: items.length > 0 ? <span className="pill pill-brand">{items.length}</span> : undefined,
           content: !ready ? (
@@ -848,7 +863,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                 to="/tasks?tab=eve"
                 title={
                   t('overview.strip.count', { count: backgroundCount }) +
-                  (next ? ` · ${t('overview.strip.next', { name: next.job.name, time: time(next.at) })}` : '')
+                  (next ? ` · ${t('overview.strip.next', { name: next.job.name, time: nextTime })}` : '')
                 }
               >
                 <Sparkles aria-hidden="true" />
@@ -860,7 +875,7 @@ export function OverviewPage({ session, liveVersion = 0 }: { session: SessionInf
                       ·{' '}
                       {t('overview.strip.next', {
                         name: next.job.name,
-                        time: time(next.at),
+                        time: nextTime,
                       })}
                     </>
                   )}

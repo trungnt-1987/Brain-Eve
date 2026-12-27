@@ -1,13 +1,11 @@
 {
   "app": {
-    "name": "Eve Brain",
-    "tagline": "Your AI assistant and second brain"
+    "name": "Eve Brain"
   },
   "login": {
     "title": "Sign in",
     "username": "Username",
     "password": "Password",
-    "totp": "Two-factor code (6 digits)",
     "submit": "Sign in",
     "submitting": "Signing in…",
     "error": {
@@ -46,20 +44,20 @@
     }
   },
   "home": {
-    "welcome": "Hello, {{username}}",
     "logout": "Sign out"
   },
   "common": {
+    "restarting": "Eve is restarting, wait a moment",
     "form": {
       "required": "{{field}} is missing.",
       "pick": "Choose {{field}}.",
       "requiredMark": "required",
-      "min": "{{field}} must be {{min}} or more.",
       "url": "This is not a valid address, for example https://example.com/path."
     },
     "screenError": {
       "body": "This screen failed to display. Open another screen from the menu, or reload the page.",
       "reload": "Reload the page",
+      "updated": "Eve was just updated. The page is reloading to use the new version.",
       "offline": "This screen could not be loaded because the connection to the Eve server is lost. It opens by itself when the connection is back.",
       "retry": "Try again now"
     },
@@ -70,6 +68,7 @@
       "title": "Confirm",
       "ok": "Agree"
     },
+    "copyFailed": "Could not copy. Select the text and copy it.",
     "learnMore": "Learn more"
   },
   "chat": {
@@ -138,6 +137,12 @@
       "open": "Connected",
       "closed": "Disconnected"
     },
+    "lost": {
+      "cut": "The connection was lost while Eve was answering, so the answer stops here.",
+      "waiting": "The connection was lost while Eve was answering and no answer is stored yet. If Eve finishes it, it will appear here.",
+      "missing": "The connection was lost before the question reached Eve. It was not sent and is back in the box.",
+      "elsewhere": "The connection was lost before the question reached Eve. It was not sent; open that chat again to find it in the box."
+    },
     "error": {
       "offline": "Not connected to the server yet. Please wait a moment.",
       "provider_unavailable": "This model is not connected yet: it has no API key or address.",
@@ -162,11 +167,14 @@
       "error": "error",
       "denied": "blocked",
       "timeout": "timed out",
-      "cancelled": "cancelled"
+      "cancelled": "cancelled",
+      "stopped": "stopped, may have run"
     },
+    "toolStopped": "Stopped while the tool \"{{names}}\" was running: it may already have done its work. Eve does not run it again by itself.",
     "confirm": {
       "title": "Allow Eve to run \"{{name}}\"?",
       "serviceTitle": "{{service}} asks before doing this",
+      "untrusted": "This chat has read web or outside content that may hold hidden instructions. Check that the details below are what you want before you allow it.",
       "serviceHelp": "This text comes from the service. Read it and choose; if you deny, nothing is done.",
       "once": "Allow once",
       "minutes": "Allow for {{count}} minutes",
@@ -174,6 +182,7 @@
     },
     "newShortcut": "Alt+N",
     "noChats": "No chats yet.",
+    "older": "Show older chats",
     "clearSearch": "Clear search",
     "groups": {
       "pinned": "Pinned",
@@ -196,9 +205,6 @@
     "closePanel": "Close panel",
     "you": "You",
     "writing": "Eve is writing…",
-    "helpRunning": "Eve is looking up the user guide…",
-    "toolsRunning_one": "Running {{count}} tool…",
-    "toolsRunning_other": "Running {{count}} tools…",
     "copy": "Copy",
     "copied": "Copied",
     "copyMessage": "Copy message",
@@ -234,7 +240,7 @@
       "modeHelp": {
         "off": "Eve only answers and runs no tools.",
         "readonly": "Only tools that read data, never change anything.",
-        "safe": "Safe tools only; high-risk tools ask you first.",
+        "safe": "Eve can read, create and change: files in the pinned folder, wiki pages, memories, assistants, skills, workflows, and connected Google calendars and files. It does not change or delete notes, send messages or mail, or publish posts: those need Full.",
         "full": "Every enabled tool runs at once without asking, including changing, deleting and sending outside."
       },
       "usedHere": "Used in this chat",
@@ -277,7 +283,6 @@
       "search": "Search models...",
       "pinned": "pinned to this chat",
       "pinnedHint": "This chat's own model (MAIN and other chats stay as they are).",
-      "defaultHint": "Follows the provider's default model.",
       "defaultProvider": "MAIN: answers first in the order of use",
       "noMatch": "No matching model.",
       "none": "No Model is connected yet. Connect one on the Models page.",
@@ -593,9 +598,7 @@
     }
   },
   "tools": {
-    "open": "Tools",
-    "title": "Tools",
-    "levelsHelp": "Read only: looks at data. Safe: small changes, runs on its own. Full: asks first, except in a chat you set to Full (never asks).",
+    "levelsHelp": "Read only: looks at data. Safe: small changes, runs on its own. Full: only in a chat set to Full, where it runs without asking.",
     "loadFailed": "Could not load tools.",
     "name": "Name",
     "source": "Source",
@@ -609,7 +612,6 @@
       "full": "Full"
     },
     "plugins": {
-      "title": "Plugins",
       "rescan": "Rescan",
       "none": "No plugins in the plugins folder.",
       "enable": "Enable",
@@ -648,19 +650,17 @@
     },
     "totp": {
       "title": "Allow \"{{name}}\" to run at Full",
-      "help": "At this level Eve may use the tool to write, change or delete data (it asks before each run, except in a chat you set to Full). Enter your password or PIN to confirm.",
+      "help": "At this level Eve may use the tool to write, change or delete data (only in a chat set to Full, where it runs without asking). Enter your password or PIN to confirm.",
       "confirm": "Confirm"
     }
   },
   "brain": {
     "picker": {
       "title": "Choose a brain",
-      "default": "Main brain",
       "current": "Brain in use: {{name}}. Open the list",
       "inUse": "In use",
       "isDefault": "Default",
       "paused": "Paused",
-      "count": "{{count}}/{{max}}",
       "create": "New brain",
       "name": "Name of the new brain",
       "createSubmit": "Create and open",
@@ -680,8 +680,6 @@
     }
   },
   "learning": {
-    "title": "Self-learning",
-    "open": "Learning and improvement",
     "category": {
       "user": "About the user",
       "preference": "Preference",
@@ -766,7 +764,6 @@
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
     "closeMenu": "Close menu",
-    "theme": "Appearance",
     "themes": {
       "light": "Light",
       "dark": "Dark",
@@ -777,21 +774,13 @@
       "vi": "Tiếng Việt",
       "en": "English"
     },
-    "role": {
-      "owner": "Owner",
-      "other": "User"
-    },
     "toggleTheme": "Switch to {{mode}} mode",
-    "bellUnread": "Notifications, {{count}} unread",
     "soon": "Soon",
     "lock": "Lock screen",
     "more": "More",
     "moreLabel": "More, open the full menu",
     "bottomNav": "Quick navigation",
-    "account": "open the account menu",
-    "generalSettings": "General settings",
     "systemSettings": "System settings",
-    "accountMenu": "Account menu",
     "versionTitle": "Running version: v{{version}}",
     "versionCommit": "Commit: {{commit}}",
     "versionBuilt": "Built: {{when}}",
@@ -817,6 +806,11 @@
     "showing": "Showing {{from}}–{{to}} of {{total}}",
     "prev": "Previous",
     "next": "Next"
+  },
+  "channels": {
+    "name": {
+      "zalo_personal": "Personal Zalo"
+    }
   },
   "overview": {
     "phone": {
@@ -1032,6 +1026,55 @@
       "hint": "When off, the Second Brain page shows the note list only and never draws the graph (lighter).",
       "on": "Graph on",
       "off": "Graph off"
+    },
+    "keys": {
+      "title": "Keyboard shortcuts",
+      "lead": "Press ? anywhere (when not typing) to open this list quickly. Keys cannot be changed in this version.",
+      "dialogTitle": "Keyboard shortcuts",
+      "close": "Close",
+      "openAll": "Open in Settings",
+      "mac": "On a Mac, use ⌘ instead of Ctrl.",
+      "groups": {
+        "all": "Every screen",
+        "chat": "Chat",
+        "brain": "Second Brain",
+        "editor": "Note editor",
+        "tasks": "Tasks"
+      },
+      "items": {
+        "help": "Open the list of shortcuts",
+        "escape": "Close the open dialog, menu or suggestions",
+        "tab": "Move between buttons and fields",
+        "newChat": "Start a new chat",
+        "send": "Send the message",
+        "newline": "New line in the message",
+        "menu": "Move through a chat’s menu",
+        "resize": "Change a column’s width (with the handle selected)",
+        "search": "Go to the note search box",
+        "pick": "Pick in search or link suggestions",
+        "save": "Save now",
+        "bold": "Bold",
+        "italic": "Italic",
+        "link": "Insert a link to another note",
+        "tag": "Add a tag (in the tag box)",
+        "moveCard": "Move a task card to the next column",
+        "orderCard": "Move a task card up or down",
+        "orderStep": "Move a checklist step up or down"
+      }
+    },
+    "password": {
+      "error": {
+        "mismatch": "The two new passwords do not match.",
+        "wrong_password": "The current password or the code is wrong.",
+        "length": "The new password needs 12 to 256 characters.",
+        "repetitive": "The new password repeats too many characters.",
+        "username": "The new password must not contain the username.",
+        "common": "The new password is too common and easy to guess. Pick a longer or less obvious one.",
+        "same": "The new password must differ from the current one.",
+        "account_locked": "Account locked for a while after too many wrong tries. Try again in {{minutes}} minutes.",
+        "rate_limited": "Too many tries. Please wait a moment.",
+        "generic": "The password was not changed. Please try again."
+      }
     }
   },
   "sub": {
@@ -1056,7 +1099,6 @@
     "teams": "Groups of assistants that chat and work together, with a coordinator"
   },
   "account": {
-    "later": "Password change and device management come in a later step.",
     "lockTitle": "Auto-lock",
     "lockLead": "Eve locks itself when you have not used it for this long. Once locked, the server refuses every request of the session until it is opened again. Applies to every device. Switch it off to never lock.",
     "lockAfter": "Lock after",
@@ -1143,7 +1185,7 @@
   },
 
   "google": {
-    "desc": "Google's own servers: Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Chat and Contacts with one sign-in. Reading, drafting, creating and editing run right away; sending and deleting ask first, except in a chat set to Full access. For sensitive actions Google also asks you itself.",
+    "desc": "Google's own servers: Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Chat and Contacts with one sign-in. Reading, drafting, creating and editing run right away; sending and deleting work only in a chat set to Full. For sensitive actions Google also asks you itself.",
     "connect": "Connect",
     "addAccount": "Add a Google account",
     "signIn": "Sign in with Google",
@@ -1192,7 +1234,7 @@
   "meta": {
     "title": "Meta connection",
     "category": "Social",
-    "desc": "Connect Facebook Pages once for two jobs: chat with Eve to see numbers, publish and schedule posts; Chatbots answering customers' messages and comments. Eve asks before it posts, edits, deletes or answers in public, except in a chat set to Full access.",
+    "desc": "Connect Facebook Pages once for two jobs: chat with Eve to see numbers, publish and schedule posts; Chatbots answering customers' messages and comments. Eve posts, edits, deletes or answers in public only in a chat set to Full.",
     "connect": "Connect",
     "addPage": "Add Pages",
     "relogin": "Sign in to Facebook again",
@@ -1317,7 +1359,6 @@
     "help": "One GitHub connection shared by Backup and by GitHub repository in a chat. Eve only reads; nothing is written to GitHub from here.",
     "badge": { "none": "Not connected", "ok": "Connected", "rejected": "Token refused", "unknown": "Not checked", "waiting": "Waiting for you on GitHub" },
     "state": {
-      "none": "Not connected.",
       "ok": "Connected as {{login}}.",
       "rejected": "GitHub does not accept the saved token. Replace it with a new one.",
       "unknown": "A token is saved but could not be checked right now (GitHub did not answer)."
@@ -1366,7 +1407,6 @@
       "search": "Find an MCP server",
       "noMatch": "No connection matches."
     },
-    "help": "MCP servers give Eve more tools and data sources.",
     "addCustom": "Add a server",
     "kind": "Kind",
     "kindAll": "All kinds",
@@ -1384,6 +1424,7 @@
       "command_not_found": "The command that starts this server was not found on the machine Eve runs on. Check the path of the command.",
       "command_not_allowed": "Eve is not allowed to run this server's command. Check that the file may be executed.",
       "unreachable": "The server's address cannot be reached. Check the address, the network and that the server is running.",
+      "address_refused": "The server names an unsafe sign-in address (a private network, or plain http on the internet), so Eve sent nothing there.",
       "http_status": "The server refused the request. Check the address and the token, or sign in again.",
       "closed": "The server closed the connection right after it opened. The command may have exited early, or this is not an MCP server.",
       "no_authorization": "The server did not ask for a sign-in. Press Connect again to retry.",
@@ -1400,9 +1441,7 @@
     },
     "level": "Default: {{level}}",
     "trusted": "Read-only",
-    "trustedHelp": "The server declares which tools are read-only and Eve trusts that label: read-only tools run without asking, the others still ask you, except in a chat you set to Full.",
-    "secrets": "Stored secret values",
-    "isSet": "set",
+    "trustedHelp": "The server declares which tools are read-only and Eve trusts that label: read-only tools run without asking, those that may change or delete work only in a chat set to Full.",
     "oauthNeeded": "Not signed in with OAuth yet.",
     "refresh": "Connect",
     "signIn": "Sign in",
@@ -1443,7 +1482,7 @@
     "keepHint": "Leave a value blank to keep the stored one. If you change the address or command, enter it again.",
     "useOauth": "Sign in with OAuth 2.1",
     "defaultLevel": "Default level for its tools",
-    "levelHelp": "Full: Eve asks before running, except in a chat you set to Full (never asks). Choosing Full, or trusting the server's hints, needs your password or PIN.",
+    "levelHelp": "Full: only in a chat set to Full, where it runs without asking. Choosing Full, or trusting the server's hints, needs your password or PIN.",
     "trust": "Trust the server's readOnly/destructive hints",
     "enabled": "On",
     "save": "Save",
@@ -1452,7 +1491,7 @@
     "totpStdio": "The stdio command runs on the Eve server. Enter your password or PIN to confirm.",
     "totpWiden": "This change widens what the server's tools may do (Full or trusting the server's read-only labels). Enter your password or PIN to confirm.",
     "totpAdd": "Add the connection \"{{name}}\"",
-    "totpHelp": "This connection lets Eve use tools that can change your data (Eve asks before each run, except in a chat you set to Full). Enter your password or PIN to confirm.",
+    "totpHelp": "This connection lets Eve use tools that can change your data (tools at Full work only in a chat set to Full, where they run without asking). Enter your password or PIN to confirm.",
     "oauthLater": "After adding, press Sign in on the connection card. This kind of sign-in needs a public address of Eve: turn on Settings > Remote access first.",
     "catalog": {
       "mslearn": {
@@ -1487,7 +1526,7 @@
         ]
       },
       "composio": {
-        "desc": "Composio's multi-app gateway: one connection opens 500+ apps (Gmail, Google Sheets, Notion, GitHub, Slack, Facebook...). Every tool is Full, so Eve asks you before each call, except in a chat you set to Full.",
+        "desc": "Composio's multi-app gateway: one connection opens 500+ apps (Gmail, Google Sheets, Notion, GitHub, Slack, Facebook...). Every tool is Full, so they work only in a chat set to Full, where they run without asking.",
         "steps": [
           "Sign in to Composio, open Connect my agent and choose an MCP client.",
           "Copy the consumer key that starts with ck_... (not a Project API key ak_...).",
@@ -1497,7 +1536,7 @@
         "token": "Consumer API key (ck_...)"
       },
       "meta_ads": {
-        "desc": "Meta's official MCP server for Facebook and Instagram ads: read insights and manage campaigns. It can change campaigns and spend real money, so Eve asks you before each call, except in a chat you set to Full.",
+        "desc": "Meta's official MCP server for Facebook and Instagram ads: read insights and manage campaigns. It can change campaigns and spend real money: tools at Full work only in a chat set to Full, where they run without asking.",
         "steps": [
           "Open Meta's Graph API Explorer and pick your app (a Meta app with Ads access).",
           "Grant ads_read; add ads_management only if Eve should change campaigns. Click Generate Access Token.",
@@ -1577,7 +1616,7 @@
     "exp": {
       "title": "Export \"{{name}}\" to a file",
       "knowledge": "Knowledge only (.zip)",
-      "knowledgeHelp": "Notes (Markdown, images, documents), what Eve learned and Projects. Opens in Obsidian or any unzip tool. No database, no secrets.",
+      "knowledgeHelp": "Notes (Markdown, images, sound, video, documents), skills with their files, what Eve learned and Projects. Opens in Obsidian or any unzip tool. No database, no secrets.",
       "full": "Everything (.eve-brain, encrypted)",
       "fullHelp": "Adds chats, tasks, reminders and settings. Always encrypted with a password you choose; only Eve opens it again. No secrets, bot tokens or MCP secret values.",
       "fullTitle": "A full export needs a file password and a TOTP code",
@@ -1591,11 +1630,12 @@
       "ready": "The file is ready.",
       "download": "Download {{name}} ({{size}})",
       "keepKnowledge": "The file is deleted from the server after 30 minutes.",
-      "keepFull": "The file is deleted from the server after 30 minutes. Keep the file and its password in two different places."
+      "keepFull": "The file is deleted from the server after 30 minutes. Keep the file and its password in two different places.",
+      "left": "{{count}} items are not in this file (hidden files, programs, types Eve does not import again)"
     },
     "imp": {
       "title": "Import a brain",
-      "lead": "Make a new brain from a file Eve exported (.zip or .eve-brain) or a .zip of Markdown notes (an Obsidian vault, for example). Hidden files (.obsidian, .git), programs and scripts are skipped.",
+      "lead": "Make a new brain from a file Eve exported (.zip or .eve-brain) or a .zip of Markdown notes (an Obsidian vault, for example). Hidden files (.obsidian, .git), programs and scripts outside the skills folder are skipped.",
       "file": "File",
       "isSealed": "Encrypted \"Everything\" file: needs its password",
       "isZip": ".zip file",
@@ -1619,6 +1659,12 @@
         "plugins": "Plugins",
         "mcp_servers": "HTTP MCP servers (type header values again); command MCP servers are not imported",
         "reminders": "Reminders and schedules",
+        "loops": "Loops",
+        "skills": "Skills that carry code (read them, then turn on)",
+        "auto": "Assistants on Auto",
+        "goals": "Goals under way (paused)",
+        "mandates": "Department goals of teams",
+        "team_jobs": "Unfinished team jobs (press Try again)",
         "webhooks": "Incoming webhooks (make new secret keys)",
         "channels": "Messaging channels (enter tokens, pair again)",
         "meeting_members": "E-mail and Zalo of the meeting members (enter again)",
@@ -1629,6 +1675,12 @@
         "plugins": "Tools",
         "mcp_servers": "MCP connections",
         "reminders": "Tasks, Eve does tab",
+        "loops": "Recurring work",
+        "skills": "Skills",
+        "auto": "Assistants",
+        "goals": "Assistants",
+        "mandates": "Teams",
+        "team_jobs": "Teams",
         "webhooks": "Webhooks",
         "channels": "Messaging channels",
         "meeting_members": "Meetings, Members tab",
@@ -1669,6 +1721,7 @@
       "purged": "\"{{name}}\" deleted for good.",
       "full": "There are already {{max}} brains, so nothing can be restored. Delete one or raise EVE_MAX_BRAINS first."
     },
+    "gone": { "text": "This Brain is no longer open (deleted).", "open": "Open the default Brain" },
     "error": {
       "conflict": "Another brain already has this name.",
       "brain_limit": "{{max}} brains already. Raise EVE_MAX_BRAINS for more.",
@@ -1684,6 +1737,7 @@
       "wrong_password": "Wrong file password, or the file is damaged.",
       "password_required": "This file is encrypted: type its password.",
       "bad_file": "The file cannot be read or breaks a safety rule (odd paths, links, unusual compression, no Markdown note).",
+      "newer_eve": "This file is from a newer version of Eve. Update Eve, then import it again.",
       "file_too_large": "The file is larger than the server allows (EVE_BRAIN_IMPORT_MAX_MB).",
       "upload_offset": "The file is not fully uploaded. Press Resume upload.",
       "backup_busy": "A backup is running and this Brain is in it. Wait until it ends (a few minutes) and delete again.",
@@ -1708,7 +1762,6 @@
       "newTag": "Add a new tag",
       "sort": "Sort the list",
       "sorts": { "recent": "Latest change first", "title": "By name", "links": "Most links first" },
-      "versions": "History",
       "cap": "{{name}} ({{count}})",
       "lit": "{{count}} matching notes. Show them in the list"
     },
@@ -1833,6 +1886,10 @@
       "loadFailed": "Could not load the history.",
       "versionFailed": "Could not open this version.",
       "restoreFailed": "Could not restore this version.",
+      "see": "See history",
+      "gone": "History of the deleted note",
+      "close": "Close history",
+      "restoreDeleted": "Restore what was deleted",
       "kind": {
         "save": "Created",
         "update": "Edited",
@@ -1932,9 +1989,15 @@
     "clearSearch": "Clear the search",
     "see": "See",
     "seeFor": "See: {{name}}",
-    "back": "Back",
-    "filter": "Filter",
-    "add": "Add",
-    "search": "Search"
+    "add": "Add"
+  },
+  "tasks": {
+    "undo": {
+      "action": "Undo",
+      "failed": "Could not undo: {{message}}"
+    }
+  },
+  "update": {
+    "dot": "new version"
   }
 }

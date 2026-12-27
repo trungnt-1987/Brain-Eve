@@ -11,6 +11,7 @@ import i18n from '../../i18n';
 import { asPhone } from '../../test-phone';
 import { jsonResponse, routedFetch } from '../../test-utils';
 import type { ToolInfo } from '../mcp/api';
+import { toolWords } from './labels';
 import { needsTotp, ToolsPage } from './ToolsPage';
 
 const TOOLS: ToolInfo[] = [
@@ -100,10 +101,27 @@ describe('ToolsPage', () => {
     expect(screen.queryByText('hello__greet')).toBeNull();
   });
 
+  it("shows Eve's own tools in the UI language and finds them by those words (QA2-10)", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText('Đọc trang web')).toBeInTheDocument();
+    expect(screen.getByText(/^Lấy chữ của một trang web công khai/)).toBeInTheDocument();
+    expect(screen.queryByText('Read a page')).toBeNull();
+    // MCP and plugin tools keep the server's words.
+    expect(screen.getByText('Open an issue')).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox'), 'doc trang');
+    expect(screen.getByText('web_fetch')).toBeInTheDocument();
+    expect(screen.queryByText('gh__create_issue')).toBeNull();
+    const tool = TOOLS[0] as ToolInfo;
+    expect(toolWords(tool, 'en').name).toBe('Read a web page');
+    expect(toolWords({ ...tool, source: 'mcp:x' }, 'vi')).toEqual({ name: 'web_fetch', line: 'Read a page', known: false });
+    expect(toolWords({ ...tool, name: 'constructor' }, 'vi').known).toBe(false);
+  });
+
   it('lowers a level and switches a tool off without a code', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByLabelText('Bật web_fetch'));
+    await user.click(await screen.findByLabelText('Bật Đọc trang web'));
     await waitFor(() => expect(calls('PATCH /api/mcp/tools/web_fetch')).toHaveLength(1));
     expect(body('PATCH /api/mcp/tools/web_fetch')).toEqual({ enabled: false });
     expect(screen.queryByRole('form', { name: 'Xác nhận' })).toBeNull();
@@ -112,10 +130,10 @@ describe('ToolsPage', () => {
   it('asks for the password or PIN before raising a tool to full (M12)', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.selectOptions(await screen.findByLabelText('Mức quyền của web_fetch'), 'full');
+    await user.selectOptions(await screen.findByLabelText('Mức quyền của Đọc trang web'), 'full');
     expect(calls('PATCH /api/mcp/tools/web_fetch')).toHaveLength(0);
     const form = screen.getByRole('form', { name: 'Xác nhận' });
-    expect(within(form).getByText(/Cho phép "web_fetch" chạy ở mức Toàn quyền/)).toBeInTheDocument();
+    expect(within(form).getByText(/Cho phép "Đọc trang web" chạy ở mức Toàn quyền/)).toBeInTheDocument();
     const confirm = within(form).getByRole('button', { name: 'Xác nhận' });
     expect(confirm).toBeDisabled();
     api.queue(
@@ -179,10 +197,10 @@ describe('Công cụ on a phone (v0.1.29)', () => {
   it('turns a tool off on its row and changes its level in a sheet', async () => {
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole('switch', { name: 'Bật web_fetch' }));
+    await user.click(await screen.findByRole('switch', { name: 'Bật Đọc trang web' }));
     expect(body('PATCH /api/mcp/tools/web_fetch')).toEqual({ enabled: false });
-    await user.click(screen.getByRole('button', { name: /^web_fetch/ }));
-    const sheet = within(screen.getByRole('dialog', { name: 'web_fetch' }));
+    await user.click(screen.getByRole('button', { name: /^Đọc trang web/ }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Đọc trang web' }));
     await user.click(sheet.getByRole('button', { name: /^An toàn/ }));
     await waitFor(() => expect(calls('PATCH /api/mcp/tools/web_fetch')).toHaveLength(2));
     expect(body('PATCH /api/mcp/tools/web_fetch', 1)).toEqual({ level: 'safe' });

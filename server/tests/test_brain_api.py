@@ -4,6 +4,9 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+import pytest
 from fastapi.testclient import TestClient
 
 from eve.chat.service import ContextUsed
@@ -157,6 +160,60 @@ def test_editor_session_history_and_restore(
     assert fresh.status_code == 200
 
 
+def test_undo_says_why_it_is_not_possible(client: TestClient, owner_secret: str) -> None:
+    """QA2-09: it answered 500 with git's own words ("error: could not revert ... hint: ...")."""
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+
+    def write(text: str) -> str:
+        done = client.put("/api/brain/notes/notes/undo.md", json={"body": text}, headers=headers)
+        assert done.status_code == 200, done.text
+        return str(done.json()["commit"])
+
+    def undo(sha: str) -> Any:
+        return client.post("/api/brain/revert", json={"sha": sha}, headers=headers)
+
+    first, _, last = write("một"), write("hai"), write("ba")
+    changed = undo(first)
+    assert (changed.status_code, changed.json()["error"]["code"]) == (409, "conflict")
+    unknown = undo("0000000")
+    assert (unknown.status_code, unknown.json()["error"]["code"]) == (404, "not_found")
+    for answer in (changed, unknown):
+        assert "details" not in answer.json()["error"]
+        assert "git" not in answer.text
+    # The vault is clean after both, so the newest change can still be undone; not twice.
+    assert undo(last).status_code == 200
+    assert client.get("/api/brain/notes/notes/undo.md").json()["body"].strip() == "hai"
+    assert undo(last).status_code == 409
+
+
+@pytest.mark.parametrize("outside", ["new", "changed", "many"])
+def test_undo_twice_with_files_changed_outside_eve(
+    client: TestClient, owner_secret: str, state: AppState, outside: str
+) -> None:
+    """RQA2-05: git words "nothing to undo" in another way then, after a list of the files."""
+    headers = {"X-CSRF-Token": login(client, owner_secret)}
+
+    def write(name: str, text: str) -> str:
+        url = f"/api/brain/notes/notes/{name}.md"
+        return str(client.put(url, json={"body": text}, headers=headers).json()["commit"])
+
+    write("khac", "một")
+    write("undo", "một")
+    last = write("undo", "hai")
+    notes = state.brain.root / "notes"
+    if outside == "changed":
+        (notes / "khac.md").write_text("sửa bằng Obsidian", encoding="utf-8")
+    for number in range({"new": 1, "changed": 0, "many": 40}[outside]):
+        (notes / f"ghi chú viết bằng ứng dụng khác {number}.md").write_text("x", encoding="utf-8")
+    answers = [
+        client.post("/api/brain/revert", json={"sha": last}, headers=headers) for _ in range(2)
+    ]
+    assert [a.status_code for a in answers] == [200, 409]
+    assert client.get("/api/brain/notes/notes/undo.md").json()["body"].strip() == "một"
+    if outside == "changed":
+        assert (notes / "khac.md").read_text(encoding="utf-8") == "sửa bằng Obsidian"
+
+
 def test_chat_context_hook_uses_vault(state: AppState) -> None:
     hook = state.chat.context_hook
     assert hook is not None
@@ -181,3 +238,52 @@ def test_chat_context_hook_uses_vault(state: AppState) -> None:
     memories = [i for i in used.items if i["path"] == "memory/me.md"]
     assert [(i["kind"], i["learned"]) for i in memories] == [("memory", False)]
     assert set(memories[0]) == {"kind", "path", "title", "learned"}
+
+
+def nested(levels: int) -> str:
+    return "[" * levels + "]" * levels
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        *(nested(n) for n in (50, 51, 300, 500)),
+        "{b: " * 400 + "1" + "}" * 400,
+        "0x" + "F" * 5000,  # Python writes no number this long
+        "!!binary /wAB",
+        '"\\ud800"',
+        ".nan",
+        ".inf",
+        "2026",
+    ],
+    ids=lambda value: value[:12] + str(len(value)),
+)
+def test_one_odd_note_breaks_no_screen(
+    client: TestClient, owner_secret: str, state: AppState, value: str
+) -> None:
+    """RSEC-01: a frontmatter nested about 500 deep made every list of notes answer 500."""
+    login(client, owner_secret)
+    keys = ("a", "title", "tags", "skills", "links", "steps", "assets", "interval_minutes")
+    text = "---\n" + "\n".join(f"{key}: {value}" for key in keys) + "\n---\nxin chào\n"
+    files = ("notes/x.md", "agents/x.md", "loops/x.md", "workflows/x.md", "skills/x/SKILL.md")
+    for name in files:
+        full = state.brain.root / name
+        full.parent.mkdir(parents=True, exist_ok=True)
+        full.write_text(text, encoding="utf-8")
+    screens = ["notes", "graph", "search?q=xin", "mdindex", *(f"notes/{name}" for name in files)]
+    screens = [f"/api/brain/{screen}" for screen in screens]
+    screens += [f"/api/{name}" for name in ("agents", "agents/x", "skills", "loops", "workflows")]
+    assert {url: client.get(url).status_code for url in screens} == dict.fromkeys(screens, 200)
+
+
+def test_a_frontmatter_eve_could_not_read_back_is_refused(
+    client: TestClient, owner_secret: str
+) -> None:
+    csrf = login(client, owner_secret)
+    for levels, status in ((50, 200), (51, 400), (400, 400)):
+        saved = client.put(
+            f"/api/brain/notes/notes/d{levels}.md",
+            content='{"body": "x", "frontmatter": {"a": ' + nested(levels) + "}}",
+            headers={"X-CSRF-Token": csrf, "Content-Type": "application/json"},
+        )
+        assert saved.status_code == status, saved.text

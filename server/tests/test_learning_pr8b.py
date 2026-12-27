@@ -446,6 +446,6 @@ def test_migration_adds_and_drops_the_table(tmp_path: Path) -> None:
         migrate.downgrade(url, "0013_tasks")
         assert "learning_settings" not in sa.inspect(engine).get_table_names()
         migrate.upgrade(url)
-        assert migrate.current(url) == "0044_meetings"
+        assert migrate.current(url) == "0045_status_indexes"
     finally:
         engine.dispose()

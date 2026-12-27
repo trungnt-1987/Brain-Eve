@@ -8,6 +8,7 @@ commit identifiers are validated before they reach git.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -16,7 +17,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from eve.core import hostos
-from eve.core.errors import ConfigurationError, EveError
+from eve.core.errors import ConfigurationError, ConflictError, EveError, NotFoundError
+from eve.core.log import redact_text
+
+logger = logging.getLogger("eve.brain.git")
 
 _SHA = re.compile(r"^[0-9a-f]{7,40}$")
 # Fixed identity, no signing, hooks and fsmonitor disabled: files in the vault cannot run code.
@@ -30,10 +34,27 @@ _IDENTITY = (
 
 
 class GitError(EveError):
-    """A git command failed."""
+    """A git command failed. What git said (``stderr``) is for the log, never for the page."""
 
     status_code = 500
     code = "vault_git_error"
+
+    def __init__(self, message: str | None = None, *, stderr: str = "") -> None:
+        super().__init__(message)
+        self.stderr = stderr
+
+
+#: What git says when a commit cannot be undone because of what came after it, or because there is
+#: nothing left of it (the messages are English: ``LC_ALL`` is C).
+_CANNOT_UNDO = (
+    "could not revert",
+    "nothing to commit",
+    # The same, with files that were added or changed outside Eve (RQA2-05).
+    "nothing added to commit",
+    "no changes added to commit",
+    "would be overwritten",
+    "is a merge",
+)
 
 
 @dataclass(frozen=True)
@@ -110,7 +131,9 @@ class GitRepo:
             check=False,
         )
         if check and result.returncode != 0:
-            raise GitError(f"git {args[0]} failed", stderr=result.stderr.strip()[:500])
+            # On stdout the sentence that counts comes last, after a list of files.
+            said = result.stderr.strip()[:500] or result.stdout.strip()[-500:]
+            raise GitError(f"git {args[0]} failed", stderr=said)
         return result.stdout
 
     def is_repo(self) -> bool:
@@ -267,8 +290,17 @@ class GitRepo:
         if not is_sha(sha):
             raise EveError("invalid commit id")
         try:
+            self.run("cat-file", "-e", f"{sha}^{{commit}}")
+        except GitError as exc:
+            raise NotFoundError("this change is not in the history") from exc
+        try:
             self.run("revert", "--no-edit", sha)
-        except GitError:
+        except GitError as exc:
             self.run("revert", "--abort", check=False)
+            if any(words in exc.stderr for words in _CANNOT_UNDO):
+                raise ConflictError(
+                    "this was changed again later, so it cannot be undone automatically"
+                ) from exc
+            logger.warning("git revert failed: %s", redact_text(exc.stderr))
             raise
         return self.run("rev-parse", "HEAD").strip()

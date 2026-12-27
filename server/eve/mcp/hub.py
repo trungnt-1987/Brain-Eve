@@ -66,7 +66,7 @@ from eve.mcp.types import (
     ToolResult,
     allowed,
 )
-from eve.providers.base import ToolCall, ToolSpec
+from eve.providers.base import CancelToken, ToolCall, ToolSpec
 from eve.security.audit import AuditLog
 
 logger = logging.getLogger("eve.mcp.hub")
@@ -78,6 +78,15 @@ QUESTION_CHARS = 20_000
 #: What strangers will read is shown to the owner in full (the dialog scrolls).
 PUBLIC_PREVIEW_CHARS = 100_000
 MAX_QUESTIONS = 3
+#: Seconds a stopped call may take to tidy up (the word to its server, the log line) before the
+#: turn ends without it.
+STOP_GRACE = 2.0
+#: What the model reads about a call "Dừng" ended. The second one may have done its work.
+STOPPED_BEFORE = "Cancelled by the owner."
+STOPPED_RUNNING = (
+    "The owner stopped this call while it was running. It may already have done its work. Do not "
+    "run it again unless the owner asks for it."
+)
 MAX_TAINTED = 5000  # in-memory cache of conversations known to hold untrusted content
 
 
@@ -125,6 +134,8 @@ class McpHub:
         self._providers: list[ToolProvider] = []
         self._grants: dict[tuple[str, str], float] = {}
         self._tainted: dict[str, None] = {}  # cache of tainted conversation ids (LRU order)
+        #: Stopped calls that did not end within ``STOP_GRACE`` (a thread cannot be ended).
+        self._stopped: set[asyncio.Task[Outcome]] = set()
         self.register(results.tool())
 
     # -- registration ------------------------------------------------------------------------
@@ -255,14 +266,6 @@ class McpHub:
         if minutes > 0 and ctx.conversation_id:
             self._grants[(ctx.conversation_id, tool)] = time.monotonic() + minutes * 60
 
-    def revoke_grants(self, conversation_id: str | None = None) -> None:
-        """Drop grants (of one chat, or all)."""
-        if conversation_id is None:
-            self._grants.clear()
-        else:
-            for key in [k for k in self._grants if k[0] == conversation_id]:
-                del self._grants[key]
-
     def revoke_tool_grants(self, prefix: str) -> None:
         """Drop every chat's grants for tools whose name starts with ``prefix`` (a source)."""
         for key in [k for k in self._grants if k[1].startswith(prefix)]:
@@ -344,9 +347,47 @@ class McpHub:
         ctx: ToolContext,
         mode: Mode,
         confirm: Confirmer | None = None,
+        stop: CancelToken | None = None,
     ) -> Outcome:
-        """Run one tool call through every check. Never raises for tool problems."""
+        """Run one tool call through every check. Never raises for tool problems. ``stop``:
+        "Dừng" of the turn ends the call at once, also while the tool runs (RQA2-03)."""
         call = unwrap(call)
+        began = asyncio.Event()
+        if stop is None:
+            return await self._call(call, ctx, mode, confirm, began)
+        task = asyncio.create_task(self._call(call, ctx, mode, confirm, began))
+        stopping = asyncio.create_task(stop.wait())
+        try:
+            await asyncio.wait({task, stopping}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            stopping.cancel()
+            if not task.done():
+                task.cancel()
+                self._stopped.add(task)
+                task.add_done_callback(self._let_go)
+                await asyncio.wait({task}, timeout=STOP_GRACE)
+        if task.done() and not task.cancelled():
+            return task.result()
+        if began.is_set():  # its audit event is written where it ran
+            return Outcome(tool=call.name, status="stopped", text=STOPPED_RUNNING)
+        outcome = Outcome(tool=call.name, status="cancelled", text=STOPPED_BEFORE)
+        self._audit_call(ctx, None, call.name, outcome, False)
+        return outcome
+
+    def _let_go(self, task: asyncio.Task[Outcome]) -> None:
+        self._stopped.discard(task)
+        if not task.cancelled() and (exc := task.exception()) is not None:
+            logger.warning("a stopped tool call failed", exc_info=exc)
+
+    async def _call(
+        self,
+        call: ToolCall,
+        ctx: ToolContext,
+        mode: Mode,
+        confirm: Confirmer | None,
+        began: asyncio.Event,
+    ) -> Outcome:
+        """:meth:`call` itself. ``began`` is set when the tool starts."""
         start = time.monotonic()
         tool = await asyncio.to_thread(self.find, call.name)
         unasked = False
@@ -409,6 +450,7 @@ class McpHub:
         run_ctx = dataclasses.replace(ctx, untrusted=True) if tainted and not ctx.untrusted else ctx
         limit = tool.timeout or self.timeout
         questions = 0
+        began.set()
         try:
             raw: ToolResult = await asyncio.wait_for(tool.handler(call.arguments, run_ctx), limit)
             while isinstance(raw, OwnerQuestion):
@@ -426,6 +468,9 @@ class McpHub:
                     )
                 unasked = False
                 raw = await asyncio.wait_for(raw.resume(), limit)
+        except asyncio.CancelledError:
+            finish("stopped", STOPPED_RUNNING)
+            raise
         except TimeoutError:
             return finish("timeout", f"Tool {call.name!r} took longer than {limit:.0f} s.")
         except ToolError as exc:
@@ -490,17 +535,10 @@ class McpHub:
         untrusted: bool = False,
         owner_only: bool = False,
     ) -> ConfirmDecision:
-        description = tool.description[:500]
-        if untrusted:
-            description = (
-                "This chat has read web or external content that may contain hidden "
-                "instructions. Check that the arguments below are what you expect before "
-                "allowing. " + description
-            )[:700]
         request = ConfirmRequest(
             id=uuid.uuid4().hex,
             tool=tool.name,
-            description=description,
+            description=tool.description[:500],
             level=tool.level,
             source=tool.source,
             arguments=preview_arguments(

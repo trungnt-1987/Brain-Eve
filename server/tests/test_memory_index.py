@@ -212,6 +212,9 @@ def test_migration_runs_once_and_undoes(state: AppState, brain: BrainStore) -> N
     assert brain.read("memory/learned/2026-11-20-nas.md").frontmatter["category"] == "project"
     assert learner.migration()["undone"]  # type: ignore[index]
     assert learner.migrate() == 0  # not moved again after an undo
+    learner.evidence.prune(older_than_days=-1)  # a year later: the mark is still there (DEV3-08)
+    assert learner.migrate() == 0
+    assert brain.read("memory/learned/2026-11-20-nas.md").frontmatter["category"] == "project"
     with pytest.raises(ConflictError):
         learner.undo_migration(actor="t")
 

@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
 from eve.brain.notes import fold
-from eve.brain.store import BrainStore
+from eve.brain.store import BrainStore, settled
 from eve.core import hostos
 from eve.core.errors import ConflictError, EveError, NotFoundError
 
@@ -144,15 +144,22 @@ def sanitize_name(name: str) -> str:
     """A file or folder name typed by the owner, made safe: odd characters become ``_``.
 
     Vietnamese letters, dots, dashes, underscores, spaces, brackets are kept, and so are emoji
-    and other picture symbols, as in the name of a note (QA3-011)."""
+    and other picture symbols, as in the name of a note (QA3-011). An accent written as a
+    character of its own (names from a Mac) joins its letter instead of becoming ``_``."""
 
     def safe(match: re.Match[str]) -> str:
         char = match.group()
         return char if char in _EMOJI_PARTS or unicodedata.category(char) == "So" else "_"
 
+    name = unicodedata.normalize("NFC", name)
     clean = _UNSAFE_NAME.sub(safe, name.replace("/", "_").replace("\\", "_")).strip()
     clean = clean.strip(".").strip()
-    if not clean or clean in {".", ".."} or not _SEGMENT.match(clean):
+    if (
+        not clean
+        or clean in {".", ".."}
+        or not _SEGMENT.match(clean)
+        or not hostos.name_fits(clean)
+    ):
         raise FilePathError("invalid name", reason="invalid_name")
     return clean[:120]
 
@@ -190,13 +197,14 @@ class FileArea:
                 or part.startswith(".")
                 or not _SEGMENT.match(part)
                 or not hostos.plain_name(part)
+                or not hostos.name_fits(part)
             ):
                 raise FilePathError("path has a forbidden segment", reason="invalid_name")
         return "/".join(parts)
 
     def resolve(self, path: str) -> tuple[str, Path]:
         """The canonical path and its place on disk; symlinks and escapes are refused."""
-        rel = self.normalize(path)
+        rel = settled(self.root, self.normalize(path))
         full = self.root / rel if rel else self.root
         for parent in [full, *full.parents]:
             if parent == self.root:

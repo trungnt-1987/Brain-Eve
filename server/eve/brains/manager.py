@@ -510,6 +510,13 @@ class BrainManager:
                 continue
             await self.get(info.id).start()
 
+    def ending(self) -> None:
+        """The server was told to stop: no schedule starts any more and the pages' live streams
+        say goodbye, or the server would wait for them (QA3-01)."""
+        self._running = False
+        for state in self.all():
+            state.jobs.ending()
+
     async def shutdown(self) -> None:
         """App shutdown: stop every Brain and close its database."""
         self._running = False

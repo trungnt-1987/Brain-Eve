@@ -3,7 +3,7 @@
 // The Chatbot page (v0.0.3 Đợt 3, 3A + 3B).
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../i18n";
@@ -470,6 +470,8 @@ describe("ChatbotsPage", () => {
     expect(
       within(form).getByText(/Chỉ bật cho chatbot hỗ trợ khách hàng của chính/),
     ).toBeInTheDocument();
+    // QA4-04: no switch for something no code does (what is stored stays as it is).
+    expect(within(form).queryByRole("checkbox", { name: /ảnh đại diện/ })).toBeNull();
     await user.click(within(form).getByRole("button", { name: "Tạo bot" }));
     await waitFor(() =>
       expect(posted.find((p) => p.path === "create")).toBeDefined(),
@@ -477,6 +479,7 @@ describe("ChatbotsPage", () => {
     expect(posted.find((p) => p.path === "create")?.body).toMatchObject({
       use_guide: false,
     });
+    expect(posted.find((p) => p.path === "create")?.body).not.toHaveProperty("avatar_hint");
     await waitFor(() =>
       expect(
         screen.queryByRole("form", { name: "Bot mới" }),
@@ -1023,6 +1026,107 @@ describe("Hộp thư: ảnh và tệp (v0.1.25)", () => {
     expect(await within(chat).findByText("Không tải được ảnh")).toBeInTheDocument();
   });
 
+  it("tells a file, a place and a sticker in words, never the raw kind (QA4-09)", async () => {
+    const user = userEvent.setup();
+    const map = "https://www.google.com/maps?q=10.77690,106.70090";
+    const rows = [
+      { ...MESSAGE, id: 21, kind: "file", text: "" },
+      { ...MESSAGE, id: 22, kind: "file", text: "hop-dong.pdf" },
+      { ...MESSAGE, id: 23, kind: "location", text: map },
+      { ...MESSAGE, id: 24, kind: "location", text: "https://vi-du.test/maps?q=1,2" },
+      { ...MESSAGE, id: 25, kind: "sticker", text: "[sticker]" },
+      { ...MESSAGE, id: 26, kind: "sth_new", text: "" },
+      { ...MESSAGE, id: 27, kind: "file", text: "", direction: "owner" as const },
+    ];
+    api.queue("GET /api/chatbot-inbox/7", jsonResponse(200, { ...DETAIL, channel: "messenger" }));
+    api.queue("GET /api/chatbot-inbox/7/messages", jsonResponse(200, rows));
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    expect(await within(chat).findAllByText("Khách gửi một tệp")).toHaveLength(2);
+    expect(within(chat).getAllByText("Mở trong hộp thư của Page để xem")).toHaveLength(2);
+    expect(within(chat).getByText("hop-dong.pdf")).toBeInTheDocument();
+    expect(within(chat).getAllByText("Khách gửi vị trí")).toHaveLength(2);
+    // Only the address Eve itself writes becomes a link.
+    const link = within(chat).getByRole("link", { name: "Mở bản đồ" });
+    expect(link).toHaveAttribute("href", map);
+    expect(link.getAttribute("rel")).toContain("noopener");
+    expect(within(chat).getByText("https://vi-du.test/maps?q=1,2").closest("a")).toBeNull();
+    expect(within(chat).getByText("Nhãn dán")).toBeInTheDocument();
+    expect(within(chat).getByText("Tin không có chữ")).toBeInTheDocument();
+    expect(within(chat).getByText("Tệp đính kèm")).toBeInTheDocument();
+    expect(within(chat).queryByText(/^\[/)).toBeNull();
+  });
+
+  it("sends an answer of the bot that did not go out again, and says why when it fails again (QA4-06)", async () => {
+    const user = userEvent.setup();
+    const failed = { error: "Messenger: cannot reach Meta (ConnectError)" };
+    const rows = [
+      { ...MESSAGE, id: 30 },
+      { ...MESSAGE, id: 31, direction: "out" as const, text: "Còn ạ", ...failed },
+      { ...MESSAGE, id: 32, direction: "owner" as const, text: "Tin của chủ", ...failed },
+    ];
+    api.queue("GET /api/chatbot-inbox/7/messages", jsonResponse(200, rows));
+    const path = "POST /api/chatbot-inbox/7/messages/31/resend";
+    api.queue(
+      path,
+      jsonResponse(409, {
+        error: {
+          code: "inbox_action",
+          message: "the message was not sent",
+          details: { reason: "send_failed" },
+        },
+      }),
+    );
+    api.queue(
+      path,
+      jsonResponse(404, { error: { code: "not_found", message: "no failed message of the bot here" } }),
+    );
+    api.queue(path, new Response(null, { status: 204 }));
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    // Only on the bot's own message: what the owner typed is theirs to send.
+    const again = await within(chat).findByRole("button", { name: "Gửi lại" });
+    await user.click(again);
+    expect(await screen.findByText(/Tin chưa gửi được tới khách/)).toBeInTheDocument();
+    await user.click(again);
+    expect(await screen.findByText(/Tin này đã gửi tới khách rồi/)).toBeInTheDocument();
+    await user.click(again);
+    expect(await screen.findByText("Đã gửi lại cho khách.")).toBeInTheDocument();
+    // Read again: the message went out, nothing more to press.
+    await waitFor(() =>
+      expect(within(chat).queryByRole("button", { name: "Gửi lại" })).toBeNull(),
+    );
+  });
+
+  it("tells waiting, unknown and out-of-date answers apart (RQA4-03, RQA4-05)", async () => {
+    const user = userEvent.setup();
+    const out = { ...MESSAGE, direction: "out" as const };
+    const unknown = "it is not known whether the message went out";
+    const rows = [
+      { ...out, id: 30, text: "Câu cũ", error: "Zalo cá nhân: internal", can_resend: false },
+      { ...out, id: 31, text: "Còn ạ", error: unknown, can_resend: true },
+      { ...out, id: 32, text: "Giá 50k", error: "sending", can_resend: false },
+    ];
+    api.queue("GET /api/chatbot-inbox/7/messages", jsonResponse(200, rows));
+    api.queue("POST /api/chatbot-inbox/7/messages/31/resend", new Response(null, { status: 204 }));
+    page();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    expect(await within(chat).findByText("Đang chờ tới lượt gửi")).toBeInTheDocument();
+    expect(within(chat).getByText("Chưa rõ đã gửi hay chưa")).toBeInTheDocument();
+    expect(within(chat).getAllByText(/^Không gửi được/)).toHaveLength(1);
+    // Only the one that may never have arrived has the button, and it asks first.
+    const again = within(chat).getByRole("button", { name: "Gửi lại" });
+    const ask = answerConfirm(false, true);
+    await user.click(again);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Đã gửi lại cho khách.")).toBeNull();
+    await user.click(again);
+    expect(await screen.findByText("Đã gửi lại cho khách.")).toBeInTheDocument();
+  });
+
   it("plays a video and a voice message, shows an album, and says when a file is gone", async () => {
     const user = userEvent.setup();
     const src = "/api/chatbot-inbox/7/media";
@@ -1267,6 +1371,75 @@ describe("Hộp thư: ảnh và tệp (v0.1.25)", () => {
   });
 });
 
+describe("The open chat (v0.1.34)", () => {
+  function Address() {
+    return <output data-testid="address">{useLocation().search}</output>;
+  }
+
+  it("is in the address on a computer: a reload or a link opens it, another tab closes it", async () => {
+    const user = userEvent.setup();
+    const open = (path: string) =>
+      render(
+        <MemoryRouter initialEntries={[path]}>
+          <ChatbotsPage />
+          <Address />
+        </MemoryRouter>,
+      );
+    const first = open("/chatbots");
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    await screen.findByRole("region", { name: "Chị Lan" });
+    const address = screen.getByTestId("address").textContent ?? "";
+    expect(address).toMatch(/^\?chat=\d+$/);
+    first.unmount();
+    open(`/chatbots${address}`);
+    expect(await screen.findByRole("region", { name: "Chị Lan" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Thống kê" }));
+    expect(screen.getByTestId("address")).toHaveTextContent("?tab=stats");
+  });
+
+  it("fits a low window: a phone on its side does not scroll the page to reach the box", async () => {
+    const before = window.innerHeight;
+    window.innerHeight = 412;
+    page("/chatbots");
+    const list = await screen.findByRole("region", { name: "Hội thoại" });
+    expect((list.parentElement as HTMLElement).style.getPropertyValue("--ib-h")).toBe("410px");
+    window.innerHeight = before;
+  });
+
+  it("stays at its end when a picture arrives late, and lets the person read further up", async () => {
+    const watching = new Map<Element, () => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly run: () => void) {}
+        observe(el: Element) {
+          watching.set(el, this.run);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    page("/chatbots");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Chị Lan/ }));
+    const chat = await screen.findByRole("region", { name: "Chị Lan" });
+    const row = (await within(chat).findByText("Còn hàng size M không?")).closest(".ib-messages > li") as HTMLElement;
+    const list = row.parentElement as HTMLElement;
+    let height = 1000;
+    Object.defineProperties(list, { scrollHeight: { get: () => height }, clientHeight: { get: () => 400 } });
+    list.scrollTop = 600;
+    fireEvent.scroll(list);
+    height = 1047;
+    watching.get(row)?.();
+    expect(list.scrollTop).toBe(1047); // the browser stops at the end by itself
+    list.scrollTop = 200;
+    fireEvent.scroll(list);
+    height = 1300;
+    watching.get(row)?.();
+    expect(list.scrollTop).toBe(200);
+  });
+});
+
 describe("Chatbot on a phone (v0.1.29)", () => {
   beforeEach(asPhone);
 
@@ -1334,6 +1507,9 @@ describe("Chatbot on a phone (v0.1.29)", () => {
     await user.type(await screen.findByRole("textbox", { name: "Nhập tin gửi khách" }), "Dạ còn ạ");
     turn(false);
     expect(await screen.findByRole("textbox", { name: "Nhập tin gửi khách" })).toHaveValue("Dạ còn ạ");
+    // The page on its side is fitted to the window at once.
+    const chat = screen.getByRole("region", { name: "Chị Lan" });
+    expect((chat.closest(".ib-page") as HTMLElement).style.getPropertyValue("--ib-h")).toMatch(/px$/);
     turn(true);
     expect(await screen.findByRole("textbox", { name: "Nhập tin gửi khách" })).toHaveValue("Dạ còn ạ");
     expect(posted.filter((p) => p.path === "reply")).toEqual([]);

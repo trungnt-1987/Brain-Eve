@@ -4,22 +4,27 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import time
 import zipfile
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from eve.agents.lessons import SCOPE_ACTIVE_CAP, split_markers
+from eve.agents.models import WorkflowRun
 from eve.agents.store import InvalidAgentError, merge_bullets, read_share
 from eve.chat.commands import find_command
 from eve.chat.models import Conversation
 from eve.core.errors import ConflictError, NotFoundError
-from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Tool, ToolContext
-from eve.providers.base import ToolCall
+from eve.mcp.background import NO_ANSWER
+from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, Tool, ToolContext
+from eve.providers.base import CancelToken, ToolCall
 from eve.state import AppState
+from eve.usage.service import UsageService
 from eve.workflows.runner import verdict
 from eve.workflows.store import InvalidWorkflowError, Step
 from tests.conftest import login
@@ -51,6 +56,13 @@ def make_agent(state: AppState, name: str = "Chuyên viên email", **kw: Any) ->
 
 
 # -- store ---------------------------------------------------------------------------------
+
+
+def test_a_name_of_emoji_only_gets_the_word_of_its_kind(state: AppState) -> None:
+    """QA2-11: skills, assistants, workflows and loops all fell back to "memory"."""
+    assert state.agents.free_slug("🙂🙂") == "tro-ly"
+    assert state.workflows.free_slug("🙂🙂") == "quy-trinh"
+    assert state.loops.store.free_slug("🙂🙂") == "viec-lap"
 
 
 def test_agent_note_round_trip(brain: AppState) -> None:
@@ -313,11 +325,128 @@ def test_workflow_runs_steps_with_input_and_prev(brain: AppState, owner_id: int)
     assert answer.content.endswith("Bài viết dựa trên A, B")
     runs = brain.workflow_runner.runs("viet-bai")
     assert runs[0].status == "done"
+    # RQA3-03: "Mức dùng" counts the steps, under their Model; the result itself is no turn.
+    for group, key in (("model", "fake-1"), ("source", "workflow"), ("assistant", "@workflow")):
+        [row] = UsageService(brain.db).report(owner_id, period="today", group=group)["rows"]
+        assert (row["key"], row["turns"], row["input"], row["output"]) == (key, 2, 20, 4)
     assert len(runs[0].steps) == 2
     # The next message of the same chat carries the previous result ("viết ngắn hơn").
     provider.answers = ["r2", "w2"]
     reply(brain, owner_id, "viết ngắn hơn", conversation_id=conv)
     assert "# Kết quả lần trước" in provider.requests[2].messages[0].content
+
+
+def test_a_workflow_step_without_a_word_is_an_error(brain: AppState, owner_id: int) -> None:
+    """RQA3-02: the step was "done" and the next one worked on nothing."""
+    provider = Script(["", "không bao giờ tới"])
+    brain.chat.registry.override("fake", lambda: provider)
+    agent = make_agent(brain, provider="fake")
+    brain.workflows.save(
+        "wf",
+        name="W",
+        description="",
+        group="",
+        steps=[Step(agent, "a"), Step(agent, "b")],
+        actor="t",
+        agent_exists=brain.agents.exists,
+    )
+    events = reply(brain, owner_id, "x", persona="workflow:wf")
+    run = brain.workflow_runner.runs("wf")[0]
+    assert (run.status, run.steps[0]["status"]) == ("error", "error")
+    assert NO_ANSWER in run.error
+    assert NO_ANSWER in "".join(e["text"] for e in events if e["type"] == "delta")
+    assert len(provider.requests) == 1
+
+
+@pytest.mark.parametrize("steps", [1, 2])
+def test_stop_ends_a_workflow_step_whose_tool_runs(
+    brain: AppState, owner_id: int, steps: int
+) -> None:
+    """RQA2-03: "Dừng" waited for the tool, for the rest of the step and its Model."""
+
+    async def slow(args: dict[str, Any], ctx: ToolContext) -> str:
+        await asyncio.sleep(10)
+        return "xong"
+
+    brain.tooling.hub.register(
+        Tool("slow", "Slow", {"type": "object"}, Level.SAFE, "builtin", slow)
+    )
+    provider = FakeProvider(chunks=[], tool=ToolCall("t1", "slow", {}))
+    brain.chat.registry.override("fake", lambda: provider)
+    agent = make_agent(brain, provider="fake")
+    brain.workflows.save(
+        "wf",
+        name="W",
+        description="",
+        group="",
+        steps=[Step(agent, "a"), Step(agent, "b")][:steps],
+        actor="t",
+        agent_exists=brain.agents.exists,
+    )
+    cancel = CancelToken()
+
+    async def scenario() -> float:
+        started = time.monotonic()
+        asyncio.get_running_loop().call_later(1, cancel.cancel)
+        async for _ in brain.chat.reply(
+            owner_id, "x", persona="workflow:wf", cancel=cancel, tool_mode=Mode.SAFE
+        ):
+            pass
+        return time.monotonic() - started
+
+    assert asyncio.run(scenario()) < 6
+    run = brain.workflow_runner.runs("wf")[0]
+    assert run.status == "stopped"
+    assert run.steps[0]["calls"][-1]["status"] == "stopped"
+    assert run.steps[0]["status"] == "stopped"
+    assert "có thể nó đã chạy xong" in run.error
+    assert len(provider.requests) == 1
+
+
+def test_a_run_cut_by_a_restart_closes_its_step_and_keeps_its_time(brain: AppState) -> None:
+    """QA3-03: the step stayed "Đang chạy" and the run said 0 seconds."""
+    with brain.db.session() as session:
+        session.add(
+            WorkflowRun(
+                id="a" * 32,
+                slug="wf",
+                status="running",
+                steps=[{"i": 0, "status": "done"}, {"i": 1, "status": "running"}, {"i": 2}],
+                started_at=datetime.now(UTC) - timedelta(seconds=18),
+            )
+        )
+    assert brain.workflow_runner.recover() == 1
+    [run] = brain.workflow_runner.runs("wf")
+    assert (run.status, run.error) == ("stopped", "Eve khởi động lại giữa chừng")
+    assert [s.get("status") for s in run.steps] == ["done", "stopped", None]
+    assert 18 <= run.seconds < 60
+
+
+def test_a_workflow_that_misses_an_assistant_does_not_start(brain: AppState, owner_id: int) -> None:
+    """QA3-04: the steps before the missing assistant used the Model for nothing."""
+    provider = Script(["bước 1"])
+    brain.chat.registry.override("fake", lambda: provider)
+    kept = make_agent(brain, "Researcher", provider="fake")
+    gone = make_agent(brain, "Người soát", provider="fake")
+    brain.workflows.save(
+        "wf",
+        name="W",
+        description="",
+        group="",
+        steps=[Step(kept, "Tìm {{input}}"), Step(kept, "Viết", verify_agent=gone)],
+        actor="t",
+        agent_exists=brain.agents.exists,
+    )
+    brain.agents.delete(gone, actor="t")
+    events = reply(brain, owner_id, "x", persona="workflow:wf")
+    answer = brain.chat.messages(owner_id, events[-1]["conversation_id"])[-1]
+    assert answer.content == (
+        f"Quy trình không chạy được: trợ lý của bước 2 ({gone}) không còn nữa. Sửa quy trình, "
+        "chọn trợ lý khác rồi gửi lại."
+    )
+    assert (answer.meta or {})["error"] == "workflow_missing_agents"
+    assert provider.requests == []
+    assert brain.workflow_runner.runs("wf") == []
 
 
 def test_verifier_is_fail_closed(brain: AppState, owner_id: int) -> None:
@@ -746,6 +875,14 @@ def test_the_job_list_gathers_team_goal_and_workflow_work(
                 steps=[{"agent": slug}, {"agent": other}],
             )
         )
+        gone = TeamJob(team_id="t1", title="Việc bỏ", status="cancelled")
+        session.add(gone)
+        session.flush()
+        session.add(TeamStep(job_id=gone.id, team_id="t1", kind="work", agent=slug))
+        session.add(Goal(agent=slug, title="Mục tiêu bỏ", status="cancelled"))
+        session.add(
+            WorkflowRun(id="r3", slug="c", name="Dở", status="stopped", steps=[{"agent": slug}])
+        )
         session.add(WorkflowRun(id="r2", slug="khac", name="Khác", steps=[{"agent": other}]))
     jobs = client.get(f"/api/agents/{slug}/jobs").json()["jobs"]
     assert {(j["source"], j["bucket"], j["title"]) for j in jobs} == {
@@ -753,6 +890,15 @@ def test_the_job_list_gathers_team_goal_and_workflow_work(
         ("goal", "running", "Trả lời trong 5 phút"),
         ("workflow", "done", "Chào khách (lần chạy #1)"),
         ("goal", "done", "Xong rồi"),
+        ("team", "done", "Việc bỏ"),
+        ("goal", "done", "Mục tiêu bỏ"),
+        ("workflow", "done", "Dở (lần chạy #1)"),
+    }
+    # QA3-17: a cancelled or stopped job is not shown as finished.
+    assert {j["title"]: j["outcome"] for j in jobs if j["outcome"]} == {
+        "Việc bỏ": "cancelled",
+        "Mục tiêu bỏ": "cancelled",
+        "Dở (lần chạy #1)": "stopped",
     }
     assert jobs[0]["bucket"] == "needs_you"
     assert [j["bucket"] for j in jobs] == sorted(

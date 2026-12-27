@@ -11,11 +11,11 @@ with ``git fsck`` and count notes. Nothing touches the live data. Format 2 archi
 from __future__ import annotations
 
 import sqlite3
-import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from eve.backup.archive import extract_backup
+from eve.backup.archive import extract_backup, work_folder
 from eve.brain.git import GitRepo, find_git
 from eve.core.errors import EveError
 
@@ -78,11 +78,15 @@ def _check_vault(
         report.errors.append(f"{label} git check failed: {exc.message} {exc.details}")
 
 
-def run_restore_test(archive: Path, *, expect_db: bool = True) -> RestoreTestReport:
-    """Restore ``archive`` into a throw-away folder and check it."""
+def run_restore_test(
+    archive: Path, *, expect_db: bool = True, places: Sequence[Path] = ()
+) -> RestoreTestReport:
+    """Restore ``archive`` into a throw-away folder in one of ``places`` and check it."""
     report = RestoreTestReport(archive=archive.name)
-    with tempfile.TemporaryDirectory(prefix="eve-restore-test-") as tmp:
-        target = Path(tmp) / "restore"
+    # Unpacked it takes at least its own size, mostly more: how much is known only at the end.
+    need = 2 * archive.stat().st_size if archive.is_file() else 0
+    with work_folder(*places, need=need) as tmp:
+        target = tmp / "restore"
         try:
             verify = extract_backup(archive, target)
         except EveError as exc:

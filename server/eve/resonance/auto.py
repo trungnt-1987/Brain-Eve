@@ -686,6 +686,7 @@ class AutoService:
                 ctx,
                 mode=Mode.FULL,
                 confirm=unattended_confirm(tools.hub, ctx),
+                must_answer=False,  # nothing to say is a quiet wake
             )
             result_text = (result.text or "").strip()
             refused = ", ".join(sorted(set(result.refused)))

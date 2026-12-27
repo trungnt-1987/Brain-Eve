@@ -19,13 +19,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from eve import __version__
-from eve.auth import totp
 from eve.jobs.inbox import InboxKind
 from eve.security.models import AuditEvent
 from eve.state import AppState
 from eve.system import updates
 from eve.system.apply import ApplyStatus, read_apply
-from tests.conftest import login
+from tests.conftest import current_code, login
 
 NEWER = "9.0.0"
 COMMIT = "9" * 40
@@ -33,7 +32,7 @@ NOW = datetime.now(UTC).replace(microsecond=0)
 
 
 def code(secret: str, step: int = 1) -> str:
-    return totp.current_code(secret, time.time() + 30 * step)
+    return current_code(secret, time.time() + 30 * step)
 
 
 def _iso(when: datetime) -> str:

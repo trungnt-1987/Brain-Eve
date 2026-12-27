@@ -121,11 +121,9 @@ def test_grant_for_minutes(hub: McpHub) -> None:
     run(hub, "full_x", Mode.FULL, yes)
     run(hub, "full_x", Mode.FULL, yes)
     assert asked == 1
-    hub.revoke_grants("c1")
+    hub.revoke_tool_grants("full_")
     run(hub, "full_x", Mode.FULL, yes)
     assert asked == 2
-    hub.revoke_grants()
-    assert not hub._granted(CTX, "full_x")
 
 
 def test_confirm_each_is_never_granted(hub: McpHub) -> None:
@@ -303,7 +301,7 @@ def test_egress_after_untrusted_output_needs_confirmation(hub: McpHub) -> None:
     assert out.status == "denied"
     assert "untrusted" in out.text
     assert call("send_out", yes).status == "ok"
-    assert "hidden instructions" in asked[0].description
+    assert asked[0].untrusted  # the page warns in the owner's language (R3B-03)
     assert asked[0].max_grant_minutes == 0  # the web app hides "allow for N minutes"
     # Other chats are not affected.
     other = ToolContext(actor="trung", user_id=1, conversation_id="taint-2")

@@ -45,7 +45,7 @@ def test_full_cli_flow(
     lines = capsys.readouterr().out.strip().splitlines()
     assert lines[0] == "core: c0008_two_factor"
     brain_id, rest = lines[1].split(" ", 1)
-    assert rest == "Bộ não chính: 0044_meetings"
+    assert rest == "Bộ não chính: 0045_status_indexes"
     # A Brain key alone, then every key (ADR 0012 section 5).
     assert cli.main(["keys", "rotate", "--brain", brain_id]) == 0
     out = capsys.readouterr().out
@@ -62,7 +62,7 @@ def test_full_cli_flow(
     assert cli.main(["db", "current"]) == 0
     assert capsys.readouterr().out.strip().splitlines()[1].endswith(": 0011_chat_list")
     assert cli.main(["db", "upgrade"]) == 0
-    assert f"{brain_id}: 0044_meetings" in capsys.readouterr().out
+    assert f"{brain_id}: 0045_status_indexes" in capsys.readouterr().out
     assert cli.main(["db", "downgrade", "base", "--core"]) == 0
     capsys.readouterr()
     assert cli.main(["db", "current"]) == 0
@@ -86,12 +86,19 @@ def test_usage_errors(env: Settings) -> None:
 def test_serve_calls_uvicorn(env: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
     import uvicorn
 
-    called: dict[str, object] = {}
-    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: called.update(k))
+    served: list[uvicorn.Config] = []
+
+    def run(self: uvicorn.Server) -> None:
+        self.started = True
+        served.append(self.config)
+
+    monkeypatch.setattr(uvicorn.Server, "run", run)
+    assert cli.main(["keys", "init"]) == 0
+    assert cli.main(["db", "upgrade"]) == 0
     assert cli.main(["serve", "--port", "9000"]) == 0
-    assert called["port"] == 9000
-    assert called["host"] == "127.0.0.1"
-    assert called["factory"] is True
+    assert (served[0].host, served[0].port) == ("127.0.0.1", 9000)
+    # Well under the 10 seconds Docker gives a container that has no stop_grace_period.
+    assert served[0].timeout_graceful_shutdown == cli.STOP_SECONDS <= 5
 
 
 def test_secret_commands(

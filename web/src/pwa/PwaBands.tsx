@@ -2,16 +2,41 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Bands at the top of every screen, the sign-in page included: "Mất kết nối" while the server
 // does not answer (round 12 P2) and "Eve có bản cập nhật mới · Tải lại" after the server was updated
-// (P3). The install button and the iPhone hint (P1) live in the signed-in frame.
-import { Download, RefreshCw, Share, WifiOff, X } from 'lucide-react';
+// (P3), that the Brain of this page is gone (QA1-14) and that a language could not be loaded
+// (RQA1-02). The install button and the iPhone hint (P1) live in the signed-in frame.
+import { Brain, Download, RefreshCw, Share, WifiOff, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { onBrainGone } from '../api';
+import { LANGUAGE_NOT_LOADED } from '../i18n';
 import { checkNow, useReachable } from './connection';
 import { installNow, useInstallState } from './install';
+import { useNotLoaded } from './notLoaded';
 import { useNewVersion } from './version';
 import './i18n';
 import './pwa.css';
+
+/** The words of the language just chosen did not come (RQA1-02). */
+function LanguageNotLoaded({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const why = useNotLoaded();
+  if (why === 'asking') return null;
+  return (
+    <div className="pwa-band update" role="alert">
+      <RefreshCw aria-hidden="true" />
+      <span>{t(why === 'updated' ? 'common.screenError.updated' : 'pwa.language')}</span>
+      <button type="button" className="pwa-btn" onClick={() => window.location.reload()}>
+        {t('pwa.reload')}
+      </button>
+      {why === 'offline' && (
+        <button type="button" className="pwa-x" aria-label={t('pwa.later')} title={t('pwa.later')} onClick={onClose}>
+          <X aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function PwaBands() {
   const { t } = useTranslation();
@@ -19,6 +44,14 @@ export function PwaBands() {
   const newer = useNewVersion();
   const [later, setLater] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [brainGone, setBrainGone] = useState(false);
+  const [noLanguage, setNoLanguage] = useState(false);
+  useEffect(() => {
+    const say = () => setNoLanguage(true);
+    window.addEventListener(LANGUAGE_NOT_LOADED, say);
+    return () => window.removeEventListener(LANGUAGE_NOT_LOADED, say);
+  }, []);
+  useEffect(() => onBrainGone(() => setBrainGone(true)), []);
 
   async function retry() {
     setChecking(true);
@@ -40,7 +73,17 @@ export function PwaBands() {
           </button>
         </div>
       )}
-      {newer && !later && (
+      {brainGone && (
+        <div className="pwa-band offline" role="alert">
+          <Brain aria-hidden="true" />
+          <span>{t('brains.gone.text')}</span>
+          <button type="button" className="pwa-btn" onClick={() => window.location.assign('/')}>
+            {t('brains.gone.open')}
+          </button>
+        </div>
+      )}
+      {noLanguage && <LanguageNotLoaded onClose={() => setNoLanguage(false)} />}
+      {newer && !later && !noLanguage && (
         <div className="pwa-band update" role="status">
           <RefreshCw aria-hidden="true" />
           <span>{t('pwa.update')}</span>

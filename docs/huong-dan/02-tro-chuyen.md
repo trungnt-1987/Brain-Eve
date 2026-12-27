@@ -54,10 +54,10 @@ Hai khung bên ẩn/hiện và kéo đổi độ rộng được.
 |---|---|
 | **Tắt công cụ** | Chỉ trả lời, không chạy công cụ nào |
 | **Chỉ đọc** | Chỉ công cụ đọc dữ liệu (đọc trang web, đọc tin Zalo...) |
-| **An toàn (mặc định)** | Công cụ đọc và công cụ chỉ tạo mới (ghi chú trong `notes/`, trang `wiki/`, việc, lời nhắc, kỹ năng); không sửa, không xoá. Mỗi thay đổi có **Hoàn tác** |
-| **Toàn quyền** | Mọi công cụ đang bật chạy ngay, kể cả sửa, xoá và gửi ra ngoài, không hiện hộp hỏi. Một câu lệnh cài trong trang web hay tệp Eve vừa đọc cũng chạy được, nên chỉ chọn cho việc và nguồn tin cậy. Ở các mức khác, khi cần xác nhận Eve hiện hộp **Cho phép Eve chạy "..."?** với **Cho phép lần này**, **Từ chối** |
+| **An toàn** | Đọc; tạo mới ghi chú trong `notes/`, việc, lời nhắc; tạo và sửa tệp trong thư mục làm việc đã ghim, trang `wiki/`, ghi nhớ, trợ lý, kỹ năng, quy trình, việc lặp, team, Lịch và tệp Google đã kết nối. Không sửa hay xoá ghi chú có sẵn, không gửi tin, gửi thư hay đăng bài. Phần lớn thay đổi trong bộ não và thư mục đã ghim có **Hoàn tác** |
+| **Toàn quyền (mặc định)** | Mọi công cụ đang bật chạy ngay, kể cả sửa, xoá và gửi ra ngoài, không hiện hộp hỏi. Một câu lệnh cài trong trang web hay tệp Eve vừa đọc cũng chạy được, nên chỉ chọn cho việc và nguồn tin cậy. Ở các mức khác, khi cần xác nhận Eve hiện hộp **Cho phép Eve chạy "..."?** với **Cho phép lần này**, **Từ chối** |
 
-Trong trò chuyện với một trợ lý ở trang **Trợ lý**, quyền mặc định là **Toàn quyền**; ở trang Chat chính mặc định vẫn là An toàn.
+Cuộc trò chuyện mới mặc định là **Toàn quyền**, ở cả trang Chat chính (từ v0.1.13) và trang **Trợ lý**; trợ lý và dự án có thể đặt mức riêng.
 
 ## Lệnh `/plan` và `/goal`
 

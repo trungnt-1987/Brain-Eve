@@ -4,7 +4,7 @@
 // after a connect, sync log, search, labels, join requests, files, media, live feed).
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -268,6 +268,208 @@ test('bridge: replay after the first connect and after a drop, deduplicated, syn
   assert.equal(all.sync.complete, true, 'the replay covered the drop');
 });
 
+test('R3A-01: a restart within seconds of the last heartbeat is caught up too', async () => {
+  let now = T0;
+  const dir = await tmp('zb-');
+  const start = async () => {
+    const history = new MessageHistory(join(dir, 'h'), SECRET, { now: () => now, label: 'a' });
+    const bridge = await bridgeWith({ now: () => now, history, syncLog: new SyncLog(join(dir, 'sync.json'), { now: () => now }) });
+    const api = fakeApi();
+    api.asked = 0;
+    api.batches = { 0: [], 1: [] };
+    api.listener.requestOldMessages = (type) => {
+      api.asked += 1;
+      setImmediate(() => api.listener.emit('old_messages', api.batches[type].shift() ?? [], type));
+    };
+    bridge.attach(api);
+    return { bridge, api };
+  };
+  const first = await start();
+  await first.bridge.onConnected(first.api);
+  now += 60_000;
+  await first.bridge.syncLog.beat();
+  // Stopped half a second after the beat, a message is written, up again 2 seconds after the beat.
+  now += 2000;
+  const { bridge, api } = await start();
+  api.batches[0] = [[text('42', '21', 'lúc đang khởi động lại', { ts: now - 1000 })]];
+  await bridge.onConnected(api);
+  const { messages, sync } = await bridge.messages({ since: 0 });
+  assert.deepEqual(messages.map((m) => [m.msg_id, m.recovered]), [['21', true]]);
+  assert.deepEqual(bridge.feedSeen, ['text']);
+  assert.equal(sync.complete, true);
+  const asked = api.asked;
+  await bridge.onConnected(api);
+  assert.equal(api.asked, asked, 'later connects replay only after a drop');
+});
+
+test('R4-01: what waits goes on after a reconnect of the same account, never from another one', async () => {
+  const opened = [];
+  const login = (own) => Object.assign(fakeApi(), { getOwnId: () => own });
+  for (const [own, sent] of [['700', 1], ['900', 0]]) {
+    const bridge = await bridgeWith({});
+    bridge.limiter = new SendLimiter({ minIntervalMs: 1, jitterMs: 0, sleep: () => new Promise((resolve) => opened.push(resolve)) });
+    bridge.limiter.last = Date.now() + 60_000;
+    const [first, second] = [login('700'), login(own)];
+    bridge.attach(first);
+    const waiting = bridge.sendTo('42', 'Dạ còn', 'user', { purpose: 'owner' });
+    while (!opened.length) await new Promise((resolve) => setTimeout(resolve, 5));
+    bridge.api = null; // Zalo closed the session
+    bridge.attach(second);
+    opened.shift()();
+    if (sent) await waiting;
+    else await assert.rejects(waiting, { code: 'account_changed' });
+    assert.deepEqual([first.sent.length, second.sent.length], [0, sent]);
+  }
+});
+
+test('bridge: a read that is up to date comes from memory, the day files only when it must (v0.1.34)', async () => {
+  let now = T0;
+  const dir = await tmp('zm-');
+  const open = () => new MessageHistory(dir, SECRET, { now: () => now, label: 'a' });
+  const history = open();
+  let files = 0;
+  const query = history.query.bind(history);
+  history.query = (filter) => {
+    files += 1;
+    return query(filter);
+  };
+  const ids = (read) => read.messages.map((m) => m.msg_id);
+  // Written by an earlier run of the sidecar, not read by Eve yet.
+  const before = await bridgeWith({ now: () => now, history: open() });
+  before.attach(fakeApi());
+  await before.onMessage(text('42', '1', 'trước khi khởi động lại'));
+  now += 60_000;
+  const bridge = await bridgeWith({ now: () => now, history });
+  bridge.attach(fakeApi());
+  let read = await bridge.messages({ since: 1 });
+  assert.deepEqual(ids(read), ['1']);
+  read = await bridge.messages({ since: read.cursor });
+  assert.deepEqual([ids(read), files], [[], 2]);
+  // Nothing more in the files: idle reads and new messages come from memory.
+  for (const id of ['2', '3', '4']) {
+    now += 1000;
+    await bridge.onMessage(text('42', id, `tin số ${id}`));
+    read = await bridge.messages({ since: read.cursor });
+    assert.deepEqual(ids(read), [id]);
+    assert.deepEqual(ids(await bridge.messages({ since: read.cursor })), []);
+  }
+  assert.equal(files, 2);
+  // zalo_mark_read empties the memory: an older position is answered from the files, in full.
+  const mark = read.cursor;
+  bridge.markRead(mark);
+  assert.deepEqual(ids(await bridge.messages({ since: 1 })), ['1', '2', '3', '4']);
+  assert.equal(files, 3);
+  assert.deepEqual(ids(await bridge.messages({ since: mark })), []);
+  assert.equal(files, 3);
+  // The same for what left the memory by age.
+  now += 60_000;
+  await bridge.onMessage(text('42', '5', 'sắp cũ', { ts: now }));
+  now += 3 * 3_600_000;
+  assert.deepEqual(ids(await bridge.messages({ since: mark })), ['5']);
+  assert.equal(files, 4);
+});
+
+test('bridge: a message that comes while the files are read is not skipped (v0.1.34)', async () => {
+  let now = T0;
+  const history = new MessageHistory(await tmp('zw-'), SECRET, { now: () => now, label: 'a' });
+  const bridge = await bridgeWith({ now: () => now, history });
+  bridge.attach(fakeApi());
+  const query = history.query.bind(history);
+  history.query = async (filter) => {
+    const found = await query(filter);
+    now += 1000;
+    history.query = query;
+    await bridge.onMessage(text('42', '9', 'đến đúng lúc đang đọc'));
+    return found;
+  };
+  const read = await bridge.messages({ since: 1 });
+  assert.deepEqual(read.messages, []);
+  assert.deepEqual((await bridge.messages({ since: read.cursor })).messages.map((m) => m.msg_id), ['9']);
+});
+
+test('server: chatbots read oldest first, every message once: a backlog, one during the read, a full day (v0.1.34)', async () => {
+  let clock = T0 - 86_400_000;
+  const dir = await tmp('zb-');
+  const id = 'a'.repeat(12);
+  await writeFile(join(dir, 'accounts.json'), JSON.stringify({ v: 1, accounts: [{ id }] }));
+  const run = async () => {
+    const accounts = new AccountManager({ dir, secret: SECRET, createZalo: () => ({}), eve: { async event() { return 200; } }, limiterFor: instant, now: () => clock });
+    await accounts.load();
+    const { bridge } = accounts.entry(id);
+    bridge.attach(fakeApi());
+    return { accounts, bridge };
+  };
+  const first = (await run()).bridge;
+  // Yesterday and today, before a restart of the sidecar, in a group and a private chat.
+  let next = 1;
+  const send = async (bridge) => {
+    clock += 1000;
+    await bridge.onMessage(text(next % 3 ? '42' : '7', String(next), `tin số ${next}`, { ts: clock, group: next % 3 === 0 }));
+    next += 1;
+  };
+  await send(first);
+  const start = first.seq;
+  for (let i = 0; i < 124; i += 1) await send(first);
+  clock = T0;
+  for (let i = 0; i < 126; i += 1) await send(first);
+
+  const { accounts, bridge } = await run();
+  const server = buildServer({ accounts, secret: SECRET });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const ask = async (extra) => {
+    const path = '/accounts/messages';
+    const body = JSON.stringify({ op: path, id, limit: 100, ...extra });
+    const res = await fetch(`http://127.0.0.1:${server.address().port}${path}`, { method: 'POST', headers: signedHeaders(SECRET, body), body });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  // The loop of eve.chatbots.zalo read_once.
+  let cursor = start;
+  const got = [];
+  const readOnce = async () => {
+    for (let page = 0; page < 20; page += 1) {
+      const data = await ask({ since: cursor, oldest_first: true });
+      got.push(...data.messages.map((m) => Number(m.msg_id)));
+      cursor = Math.max(cursor, data.cursor);
+      if (!data.has_more) return;
+    }
+  };
+  const all = () => Array.from({ length: next - 2 }, (_, i) => i + 2);
+  try {
+    // 250 are waiting, and one more comes during each read of the files.
+    const query = bridge.history.query.bind(bridge.history);
+    let reads = 0;
+    bridge.history.query = async (filter) => {
+      reads += 1;
+      const reading = query(filter);
+      await send(bridge);
+      return reading;
+    };
+    await readOnce();
+    assert.equal(got.length, 250 + reads - 1);
+    bridge.history.query = query;
+    await readOnce();
+    assert.deepEqual(got, all());
+    // The day's file is full: what comes is in memory only, here more than one page of it, and
+    // the last message the file took has left the memory already.
+    await send(bridge);
+    const file = join(dir, 'accounts', id, 'history', `${new Date(clock).toISOString().slice(0, 10)}.log`);
+    await appendFile(file, `${'A'.repeat(16 * 1024 * 1024)}\n`);
+    clock += 1.9 * 3_600_000;
+    for (let i = 0; i < 150; i += 1) await send(bridge);
+    clock += 0.15 * 3_600_000;
+    await readOnce();
+    assert.deepEqual(got, all());
+    // Eve's Zalo tool, and an Eve from before v0.1.34: the newest ones, as before.
+    const tool = await ask({ since: start });
+    assert.deepEqual(tool.messages.map((m) => Number(m.msg_id)), all().slice(-100));
+    assert.equal(tool.cursor, bridge.seq);
+    assert.equal(tool.has_more, true);
+  } finally {
+    server.close();
+  }
+});
+
 test('bridge: quote replies, styles, reactions, typing, files, all within the contact rules', async () => {
   const bridge = await bridgeWith();
   const api = fakeApi();
@@ -441,6 +643,7 @@ test('server: new signed routes, big bodies only for send_file; feed pushes coal
   await bridge.onMessage(text('42', '4', 'd'));
   await new Promise((r) => setTimeout(r, 250));
   assert.equal(events.filter((e) => e.type === 'feed').length, 2, 'after a refusal pushes pause');
+  assert.ok(accounts.feedOffUntil > now);
 
   const server = buildServer({ accounts, secret: SECRET });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -454,6 +657,8 @@ test('server: new signed routes, big bodies only for send_file; feed pushes coal
   assert.equal(s1, 200);
   assert.deepEqual(hist.messages.map((m) => m.msg_id), ['1', '3', '4']);
   assert.equal(hist.sync.connected, false, 'no connect event in this fake');
+  assert.equal((await call('/accounts/messages', { id: acc.id, since: 0, oldest_first: true }))[0], 200);
+  assert.equal(accounts.feedOffUntil, 0, 'a chatbot reads here: the pushes start again (RQA4-04)');
   assert.equal((await call('/accounts/react', { id: acc.id, thread_id: '42', msg_id: '1', reaction: 'nope' }))[0], 400);
   assert.equal((await call('/accounts/typing', { id: acc.id, thread_id: '777' }))[0], 200, 'any chat (D2)');
   assert.equal((await call('/accounts/mark_read', { id: acc.id, cursor: hist.messages[0].seq }))[1].discarded, 1);
@@ -506,6 +711,26 @@ test('bridge: a chatbot only answers chats that wrote in 24 hours; Eve tools rea
   await assert.rejects(bridge.sendTo('888', 'Chào', 'user', { purpose: 'bot' }), { code: 'not_allowed' });
   await assert.rejects(bridge.typing('888', 'user', 'bot'), { code: 'not_allowed' });
   assert.equal((await bridge.sendTo('888', 'Chào', 'user')).status, 'sent');
+});
+
+test('bridge: a chatbot answers who wrote before the sidecar started again (v0.1.34)', async () => {
+  let now = T0;
+  const dir = await tmp('zr-');
+  const run = async () => {
+    const bridge = await bridgeWith({ now: () => now, history: new MessageHistory(dir, SECRET, { now: () => now, label: 'a' }) });
+    bridge.attach(fakeApi());
+    return bridge;
+  };
+  const before = await run();
+  await before.onMessage(text('42', '1', 'còn hàng không?'));
+  await before.onMessage(text('888', '2', 'chủ nhắn trước', { self: true }));
+  now += 3_600_000;
+  const bridge = await run();
+  assert.equal((await bridge.sendTo('42', 'Dạ còn ạ', 'user', { purpose: 'bot' })).status, 'sent');
+  await assert.rejects(bridge.sendTo('42', 'Dạ', 'group', { purpose: 'bot' }), { code: 'not_allowed' });
+  await assert.rejects(bridge.sendTo('888', 'Dạ', 'user', { purpose: 'bot' }), { code: 'not_allowed' });
+  now += 24 * 3_600_000;
+  await assert.rejects(bridge.sendTo('42', 'Dạ', 'user', { purpose: 'bot' }), { code: 'not_allowed' });
 });
 
 test('3B: a group reply tags the person, the owner replies to any chat the account knows', async () => {
@@ -616,4 +841,76 @@ test('bridge: editLabels reads fresh, sends the whole list with the version, one
   const none = await bridge.editLabels([{ op: 'create', name: 'vip' }]);
   assert.equal(none.changed, false);
   assert.equal(sent.length, 2, 'nothing sent when nothing changes');
+});
+
+test('RQA4-03: a named send says queued, sent or failed, and is never sent twice', async () => {
+  const api = fakeApi();
+  const opened = []; // one resolve per send the limiter lets through
+  const limiter = new SendLimiter({ minIntervalMs: 1, jitterMs: 0, sleep: () => new Promise((resolve) => opened.push(resolve)) });
+  limiter.last = Date.now() + 60_000; // as after a send a moment ago: the next one waits its turn
+  const accounts = new AccountManager({ dir: await tmp('zq-'), secret: SECRET, createZalo: () => ({}), eve: { async event() { return 200; } }, limiterFor: () => limiter });
+  await accounts.load();
+  const meta = { id: 'abcdefabcdef', nickname: '', zalo_name: '', own_id: '1', chat: true };
+  const bridge = accounts.bridgeFor(meta);
+  bridge.api = api;
+  accounts.accounts.set(meta.id, { meta, bridge });
+  const server = buildServer({ accounts, secret: SECRET });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  let n = 0;
+  const call = async (path, payload) => {
+    const body = Buffer.from(JSON.stringify({ id: meta.id, ...payload, op: path, nonce: String((n += 1)) }));
+    const res = await fetch(`http://127.0.0.1:${server.address().port}${path}`, { method: 'POST', headers: signedHeaders(SECRET, body), body });
+    return [res.status, await res.json()];
+  };
+  const turn = async () => {
+    while (!opened.length) await new Promise((resolve) => setTimeout(resolve, 5));
+    opened.shift()();
+  };
+  try {
+    const ref = 'a'.repeat(32);
+    const message = { thread_id: '42', text: 'chào', thread_type: 'user', ref, wait_ms: 20 };
+    assert.deepEqual(await call('/accounts/send', message), [200, { status: 'queued' }]);
+    assert.deepEqual(await call('/accounts/send', message), [200, { status: 'queued' }], 'the same name again: not a second send');
+    assert.deepEqual(await call('/accounts/sent', { ref, wait_ms: 1 }), [200, { status: 'queued' }]);
+    const asked = call('/accounts/sent', { ref, wait_ms: 5000 });
+    await turn();
+    assert.deepEqual(await asked, [200, { status: 'sent', msg_id: '77' }], 'answered the moment it is out');
+    assert.deepEqual(await call('/accounts/send', message), [200, { status: 'sent', msg_id: '77' }]);
+    assert.equal(api.sent.length, 1);
+    assert.deepEqual(await call('/accounts/sent', { ref: 'b'.repeat(32), wait_ms: 1 }), [200, { status: 'unknown' }]);
+    // A send Zalo refused: said once, and the same name may then be tried again.
+    const works = api.sendMessage;
+    api.sendMessage = async () => { throw new Error('refused'); };
+    limiter.last = Date.now() + 60_000;
+    const other = { ...message, ref: 'c'.repeat(32) };
+    assert.deepEqual(await call('/accounts/send', other), [200, { status: 'queued' }]);
+    await turn();
+    assert.deepEqual(await call('/accounts/sent', { ref: other.ref, wait_ms: 1000 }), [200, { status: 'failed', error: 'internal' }]);
+    // Zalo's own no is told apart from an error that says nothing about what it did (R3S-01).
+    api.sendMessage = async () => { throw Object.assign(new Error('no'), { name: 'ZcaApiError', code: 114 }); };
+    limiter.last = Date.now() + 60_000;
+    const refused = { ...message, ref: 'd'.repeat(32) };
+    await call('/accounts/send', refused);
+    await turn();
+    assert.deepEqual(await call('/accounts/sent', { ref: refused.ref, wait_ms: 1000 }), [200, { status: 'failed', error: 'refused' }]);
+    api.sendMessage = works;
+    limiter.last = 0;
+    assert.deepEqual((await call('/accounts/send', other))[1], { status: 'sent', msg_id: '77' });
+    // An Eve before v0.1.34 gives no name: the answer comes when the message is out.
+    limiter.last = Date.now() + 60_000;
+    const old = call('/accounts/send', { thread_id: '42', text: 'cũ', thread_type: 'user' });
+    await turn();
+    assert.deepEqual(await old, [200, { status: 'sent', msg_id: '77' }]);
+    // What still waits when the account is removed does not go out (R3S-04).
+    limiter.last = Date.now() + 60_000;
+    const out = api.sent.length;
+    const waiting = bridge.sendNamed('e'.repeat(32), 5000, () => bridge.sendTo('42', 'còn chờ', 'user'));
+    while (!opened.length) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal((await call('/accounts/remove', {}))[0], 200);
+    await turn();
+    await assert.rejects(waiting, { code: 'account_changed' });
+    assert.equal(api.sent.length, out);
+  } finally {
+    server.close();
+  }
 });

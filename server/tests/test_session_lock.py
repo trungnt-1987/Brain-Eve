@@ -17,7 +17,7 @@ from eve.auth import totp
 from eve.core.db import utcnow
 from eve.core.errors import AuthenticationError
 from eve.state import AppState
-from tests.conftest import PASSWORD, login
+from tests.conftest import PASSWORD, current_code, login
 
 PIN = "482916"
 
@@ -43,7 +43,7 @@ def _h(csrf: str) -> dict[str, str]:
 
 def _set_pin(client: TestClient, csrf: str, secret: str, clock: Clock, pin: str = PIN) -> int:
     clock.now += 30  # a fresh TOTP step; the one used to sign in is spent
-    body = {"pin": pin, "totp": totp.current_code(secret)}
+    body = {"pin": pin, "totp": current_code(secret)}
     return int(client.put("/api/auth/pin", json=body, headers=_h(csrf)).status_code)
 
 
@@ -81,7 +81,7 @@ def test_set_pin_needs_fresh_totp(
     client: TestClient, owner_secret: str, clock: Clock, state: AppState
 ) -> None:
     csrf = login(client, owner_secret)
-    reused = {"pin": PIN, "totp": totp.current_code(owner_secret)}
+    reused = {"pin": PIN, "totp": current_code(owner_secret)}
     response = client.put("/api/auth/pin", json=reused, headers=_h(csrf))
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "wrong_code"
@@ -306,7 +306,7 @@ def test_cookie_lives_as_long_as_the_session(
 ) -> None:
     response = client.post(
         "/api/auth/login",
-        json={"username": "trung", "password": PASSWORD, "totp": totp.current_code(owner_secret)},
+        json={"username": "trung", "password": PASSWORD, "totp": current_code(owner_secret)},
     )
     max_age = int(response.headers["set-cookie"].lower().split("max-age=")[1].split(";")[0])
     assert 7 * 86400 - 60 <= max_age <= 7 * 86400

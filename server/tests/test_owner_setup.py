@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from eve.auth import totp
 from eve.auth.setup_code import OwnerSetup, WrongSetupCodeError, normalize
 from eve.state import AppState
-from tests.conftest import PASSWORD, login
+from tests.conftest import PASSWORD, current_code, login
 
 
 class Clock:
@@ -46,7 +46,7 @@ def _finish(client: TestClient, code: str, secret: str, **override: str) -> int:
         "username": "Chu.May",
         "password": PASSWORD,
         "secret": secret,
-        "totp": totp.current_code(secret),
+        "totp": current_code(secret),
     }
     body.update(override)
     return int(client.post("/api/auth/setup/finish", json=body).status_code)
@@ -159,7 +159,7 @@ def test_full_setup_then_sign_in(client: TestClient, state: AppState) -> None:
     # The code typed in the last step cannot be replayed to sign in.
     replay = client.post(
         "/api/auth/login",
-        json={"username": "chu.may", "password": PASSWORD, "totp": totp.current_code(secret)},
+        json={"username": "chu.may", "password": PASSWORD, "totp": current_code(secret)},
     )
     assert replay.status_code == 401
     records = [r for r in state.audit.recent(20) if r.action == "user.create"]

@@ -321,6 +321,7 @@ class ZaloTools:
             cursor = _int(since, 0, 0, 2**62) if since is not None else None
             limit = _int(args.get("limit"), 50, 1, 100)
             data = await self._run(adapter.account_messages(account["id"], thread, cursor, limit))
+            data.pop("has_more", None)
             return UNTRUSTED_NOTE + "\n" + _dump(data)
 
         async def history(args: dict[str, Any], _: ToolContext) -> str:

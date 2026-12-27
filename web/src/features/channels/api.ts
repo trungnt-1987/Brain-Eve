@@ -3,6 +3,8 @@
 // Client for /api/channels (EVE-046..052, M11 EVE-105). Channel tokens are set through the
 // write-only secrets API (features/credentials/api.ts); this client never sees a token.
 
+import type { TFunction } from 'i18next';
+
 import { request } from '../../api';
 
 export interface ChannelInfo {
@@ -46,6 +48,11 @@ export interface PairingCode {
 }
 
 const base = (id: string) => `/api/channels/${encodeURIComponent(id)}`;
+
+/** The channels under their names in the page's language (the server sends the Vietnamese one). */
+export function namedChannels(channels: ChannelInfo[], t: TFunction): ChannelInfo[] {
+  return channels.map((c) => ({ ...c, label: t(`channels.name.${c.id}`, { defaultValue: c.label }) }));
+}
 
 export function listChannels(): Promise<ChannelInfo[]> {
   return request<ChannelInfo[]>('GET', '/api/channels');

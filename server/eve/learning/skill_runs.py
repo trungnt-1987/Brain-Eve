@@ -37,6 +37,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from eve.brain.notes import unusable
 from eve.brain.store import BrainStore
 from eve.core import hostos
 from eve.core.errors import ConflictError, EveError, NotFoundError
@@ -107,7 +108,7 @@ def check(case: lp.Case, output: str) -> lp.Grade:
                 if expected is not None
                 else json.loads(output.strip() or "null")
             )
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, RecursionError):
             return lp.Grade(False, 0.0, "the answer must be JSON in the skill's format")
         if isinstance(expected, dict) and isinstance(got, dict):
             keys = sorted(expected)
@@ -156,6 +157,7 @@ def parse_examples(raw: Any) -> list[tuple[str, str, Any]]:
             or type(item.get("prompt")) is not str
             or "expected" not in item
             or not 1 <= len(item["prompt"]) <= MAX_PROMPT_CHARS
+            or unusable(item)
         ):
             raise SkillRunError(f"ví dụ {index + 1} sai dạng", reason="shape")
         family = str(item.get("family") or f"example-{index + 1}")[:80]
@@ -305,7 +307,7 @@ class SkillRuns:
             raise SkillRunError("tệp ví dụ quá lớn", reason="too_large")
         try:
             raw = json.loads(full.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, RecursionError) as exc:
             raise SkillRunError("tệp ví dụ không phải JSON hợp lệ", reason="json") from exc
         return parse_examples(raw)
 

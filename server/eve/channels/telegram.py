@@ -21,6 +21,7 @@ import json
 import re
 import secrets
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any, ClassVar
 
 from eve.channels.base import (
@@ -68,8 +69,6 @@ class TelegramAdapter(ChannelAdapter):
     pair_needs_check = True
     can_poll = True
     poll_always = True
-    #: Next ``update_id`` to ask for while polling; None until the first answer.
-    _offset: int | None = None
 
     def _url(self, method: str) -> str:
         return f"{API}/bot{self.require('bot_token')}/{method}"
@@ -98,6 +97,7 @@ class TelegramAdapter(ChannelAdapter):
         if chat.get("type") != "private" or sender.get("is_bot"):
             return []
         text = message.get("text")
+        date = message.get("date")
         return [
             Inbound(
                 sender_id=str(sender.get("id", "")),
@@ -106,6 +106,7 @@ class TelegramAdapter(ChannelAdapter):
                 text=text if isinstance(text, str) else None,
                 sender_name=str(sender.get("username") or sender.get("first_name") or "")[:100]
                 or None,
+                sent_at=float(date) if isinstance(date, int) else None,
             )
         ]
 
@@ -144,7 +145,7 @@ class TelegramAdapter(ChannelAdapter):
 
     async def start_polling(self, *, fresh: bool = True) -> None:
         # A fresh start drops pending updates: messages sent while the channel was off stay
-        # unanswered. After an outage they are kept and the offset carries on.
+        # unanswered. After an outage or a restart they are kept and the offset carries on.
         result = await self.request_json(
             "POST",
             self._url("deleteWebhook"),
@@ -154,12 +155,12 @@ class TelegramAdapter(ChannelAdapter):
         if not result.get("ok"):
             raise ChannelSendError("Telegram: deleteWebhook was refused")
         if fresh:
-            self._offset = None
+            self.poll_offset = None
 
     async def poll(self) -> list[Inbound]:
         body: dict[str, Any] = {"timeout": POLL_SECONDS, "allowed_updates": ["message"]}
-        if self._offset is not None:
-            body["offset"] = self._offset
+        if self.poll_offset is not None:
+            body["offset"] = self.poll_offset
         result = await self.request_json(
             "POST",
             self._url("getUpdates"),
@@ -177,8 +178,8 @@ class TelegramAdapter(ChannelAdapter):
             update_id = update.get("update_id")
             if isinstance(update_id, int) and not isinstance(update_id, bool):
                 # Confirmed on the next call, so a message is never fetched twice.
-                self._offset = max(self._offset or 0, update_id + 1)
-            messages.extend(self._parse_update(update))
+                self.poll_offset = max(self.poll_offset or 0, update_id + 1)
+            messages.extend(replace(m, place=self.poll_offset) for m in self._parse_update(update))
         return messages
 
     async def check(self) -> str:

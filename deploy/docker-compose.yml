@@ -4,6 +4,13 @@
 # Usage (from this folder): see docs/deploy/huong-dan-trien-khai.md
 name: eve
 
+# Docker keeps what a container prints for ever unless told otherwise: at most 30 MB per service.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   eve-server:
     build:
@@ -16,6 +23,8 @@ services:
         EVE_COMMIT: ${EVE_COMMIT:-}
     image: eve-server:${EVE_IMAGE_TAG:-local}
     restart: unless-stopped
+    stop_grace_period: 30s # answers and a running backup end first (eve serve, STOP_SECONDS)
+    logging: *logging
     env_file:
       - path: .env
         required: false
@@ -70,6 +79,12 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     # No published port: only eve-web can reach it.
+    # A program that keeps starting others is stopped here, not by the whole machine. Eve at work
+    # (Model programs, ffmpeg, git, rclone, MCP servers) needs a fraction of it.
+    pids_limit: ${EVE_SERVER_PIDS:-2048}
+    # No limit unless one is set in .env: too little memory would end Eve in the middle of work.
+    mem_limit: ${EVE_SERVER_MEMORY:-0}
+    cpus: ${EVE_SERVER_CPUS:-0}
 
   eve-web:
     build:
@@ -77,6 +92,7 @@ services:
       dockerfile: web/Dockerfile
     image: eve-web:${EVE_IMAGE_TAG:-local}
     restart: unless-stopped
+    logging: *logging
     depends_on:
       eve-server:
         condition: service_healthy
@@ -99,6 +115,7 @@ services:
       dockerfile: sandbox/Dockerfile
     image: eve-sandbox:${EVE_IMAGE_TAG:-local}
     restart: unless-stopped
+    logging: *logging
     network_mode: none
     environment:
       SANDBOX_SLOTS: ${EVE_SANDBOX_SLOTS:-2}
@@ -115,7 +132,9 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: ${EVE_SANDBOX_MEMORY:-1g}
     cpus: ${EVE_SANDBOX_CPUS:-1.0}
-    pids_limit: 256
+    # 8 slots (the most EVE_SANDBOX_SLOTS takes) of 128 processes each, and 128 places for the
+    # agent, which must always be able to stop and clean up a job.
+    pids_limit: 1152
     # Shared memory and message queues outlive a job: keep them small (64 MB of shared memory
     # in all); the agent removes a job's objects when it ends.
     sysctls:
@@ -134,6 +153,7 @@ services:
     image: cloudflare/cloudflared:${CLOUDFLARED_TAG:-2026.12.2}
     profiles: [tunnel]
     restart: unless-stopped
+    logging: *logging
     command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run"]
     env_file:
       - path: cloudflared.env
@@ -160,6 +180,7 @@ services:
         CLOUDFLARED_TAG: ${CLOUDFLARED_TAG:-2026.12.2}
     image: eve-tunnel:${EVE_IMAGE_TAG:-local}
     restart: unless-stopped
+    logging: *logging
     # eve-server first, so it creates the shared volume with its own owner (eve, 10001).
     depends_on:
       eve-server:
@@ -190,6 +211,7 @@ services:
       dockerfile: sidecars/zalo-personal/Dockerfile
     image: eve-zalo-personal:${EVE_IMAGE_TAG:-local}
     restart: unless-stopped
+    logging: *logging
     # eve-server first, so it creates the shared link volume with its own owner (eve, 10001).
     depends_on:
       eve-server:

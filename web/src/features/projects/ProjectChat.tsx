@@ -27,6 +27,7 @@ import { ComposerTools, type ComposerToolsProps, contextTokens, type Effort, isE
 import '../../chat/chat.css';
 import { Markdown } from '../../chat/Markdown';
 import { errorReason, errorText, MessageError, MessageFooter } from '../../chat/MessageFooter';
+import { type Asked, keepUnsent, takeUnsent, useAsked } from '../../chat/lost';
 import { ChatSocket, type ConnectionState, type ServerEvent } from '../../chat/socket';
 import {
   chatsOutsideProjects,
@@ -53,6 +54,8 @@ interface Pending {
   tools: ToolActivity[];
   sources: SourceRef[];
   memories: SavedMemory[];
+  /** The connection it came over is gone; the server is asked what became of it. */
+  lost?: boolean;
 }
 
 type ConfirmEvent = Extract<ServerEvent, { type: 'tool_confirm' }>;
@@ -98,6 +101,10 @@ export function ProjectChat({
   const [picked, setPicked] = useState<{ chat: string | null; provider: string; model: string } | null>(null);
   const [effortPick, setEffortPick] = useState<{ chat: string | null; level: Effort | null } | null>(null);
   const socket = useRef<ChatSocket | null>(null);
+  /** The question whose answer is awaited (RQA1-04). */
+  const asked = useAsked();
+  /** The project's chats have come at least once. */
+  const listed = useRef(false);
   const activeRef = useRef<string | null>(activeId);
   const onOpenRef = useRef(onOpen);
   const bottom = useRef<HTMLDivElement | null>(null);
@@ -137,7 +144,9 @@ export function ProjectChat({
     let active = true;
     projectChats(project.id)
       .then((rows) => {
-        if (active) setChats(rows);
+        if (!active) return;
+        setChats(rows);
+        listed.current = true;
       })
       .catch(() => undefined); // keep the old list
     return () => {
@@ -180,6 +189,7 @@ export function ProjectChat({
             setEffortPick((e) => (e && e.chat === null ? { ...e, chat: id } : e));
             onOpenRef.current(event.conversation_id);
           }
+          asked.started(event.conversation_id, event.user_message_id);
           setPending({ ...EMPTY_PENDING });
           break;
         case 'compacting':
@@ -223,6 +233,7 @@ export function ProjectChat({
           );
           break;
         case 'done':
+          asked.ended();
           setPending(null);
           setConfirming(null);
           showMessages(event.conversation_id);
@@ -230,6 +241,7 @@ export function ProjectChat({
           onChanged();
           break;
         case 'error':
+          asked.ended();
           setPending(null);
           setConfirming(null);
           setError(
@@ -244,21 +256,85 @@ export function ProjectChat({
           break;
       }
     },
-    [showMessages, onChanged, t, setError],
+    [asked, showMessages, onChanged, t, setError],
+  );
+
+  /** The connection dropped mid-answer: nothing more comes over it (RQA1-04). */
+  const lose = useCallback(() => {
+    if (!asked.drop()) return;
+    setConfirming(null);
+    setPending((p) => (p ? { ...p, lost: true } : p));
+  }, [asked]);
+
+  /** A question that never reached Eve, back in the box it was written in. */
+  const putBack = useCallback(
+    (sent: Asked) => {
+      setDraft((d) => (d ? `${sent.text}\n\n${d}` : sent.text));
+      setError(t('chat.lost.missing'));
+    },
+    [setDraft, setError, t],
+  );
+
+  useEffect(() => {
+    takeUnsent(`project:${project.id}`, activeId).forEach(putBack);
+  }, [activeId, project.id, putBack]);
+
+  /** Connected again after a drop mid-answer: show what the server has of it. */
+  const recover = useCallback(
+    () =>
+      asked.follow((sent) => {
+        const fresh = sent.conversationId === null;
+        const waiting = t('chat.lost.waiting');
+        const shown = () => activeRef.current === sent.conversationId;
+        return {
+          listChats: () => projectChats(project.id),
+          onRows: (id, rows) => {
+            if (fresh && activeRef.current === null) {
+              activeRef.current = id;
+              onOpenRef.current(id);
+            }
+            if (shown()) setLoaded({ id, rows });
+          },
+          onFree: (lost) => {
+            setPending(null);
+            setConfirming(null);
+            refreshChats();
+            onChanged();
+            if (lost.state === 'missing') {
+              if (shown()) {
+                setLoaded((l) => ({ ...l, rows: l.rows.filter((m) => m.id > 0) }));
+                putBack(sent);
+              } else {
+                keepUnsent(`project:${project.id}`, sent);
+                setError(t('chat.lost.elsewhere'));
+              }
+            } else if (!shown()) return;
+            else if (lost.state !== 'answered') setError(waiting);
+            else if (lost.answer.status === 'cancelled') setError(t('chat.lost.cut'));
+            else setError((e) => (e === waiting ? null : e));
+          },
+        };
+      }),
+    [asked, onChanged, project.id, putBack, setError, t],
   );
 
   useEffect(() => {
     let active = true;
-    const client = new ChatSocket(currentCsrfToken, handleEvent, (state) => {
-      if (active) setConnection(state);
+    const client = new ChatSocket(currentCsrfToken, handleEvent, (state, code) => {
+      if (!active) return;
+      setConnection(state);
+      if (state === 'closed') lose();
+      // 1008: this page is not let in again by itself, but it can still read the chat.
+      if (state === 'open' || code === 1008) recover();
     });
     socket.current = client;
     client.connect();
     return () => {
       active = false;
       client.close();
+      lose(); // the same page may connect anew (another language)
     };
-  }, [handleEvent]);
+  }, [handleEvent, lose, recover]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: 'end' });
@@ -311,7 +387,20 @@ export function ProjectChat({
         },
       ],
     });
+    asked.sent({
+      text,
+      conversationId: activeId,
+      before: new Map(messages.map((m) => [m.id, m.created_at])),
+      chats: listed.current ? new Set(chats.map((c) => c.id)) : null,
+      sentAt: new Date().getTime(),
+    });
     setPending({ ...EMPTY_PENDING });
+  }
+
+  /** "Dừng": an answer whose connection is gone has nobody to tell, the box is freed at once. */
+  function stopAnswer() {
+    if (pending?.lost) setPending(null);
+    else socket.current?.cancel();
   }
 
   /** What the next question goes to: a pick, else the open chat's card, else the project's. */
@@ -464,6 +553,7 @@ export function ProjectChat({
           ? t('chat.confirm.serviceTitle', { service: confirming.service })
           : t('chat.confirm.title', { name: confirming.tool })}
       </h3>
+      {confirming.untrusted && <p>{t('chat.confirm.untrusted')}</p>}
       <p>{confirming.service ? t('chat.confirm.serviceHelp') : confirming.description}</p>
       <p className="muted">
         {confirming.source} · {t(`tools.levels.${confirming.level}`)}
@@ -565,7 +655,7 @@ export function ProjectChat({
               onKeyDown={onKey}
             />
             {pending ? (
-              <button type="button" className="cx-send stop" aria-label={t('chat.stop')} onClick={() => socket.current?.cancel()}>
+              <button type="button" className="cx-send stop" aria-label={t('chat.stop')} onClick={stopAnswer}>
                 <Square aria-hidden="true" />
               </button>
             ) : (
@@ -682,7 +772,7 @@ export function ProjectChat({
           onKeyDown={onKey}
         />
         {pending ? (
-          <button type="button" onClick={() => socket.current?.cancel()}>
+          <button type="button" onClick={stopAnswer}>
             {t('chat.stop')}
           </button>
         ) : (

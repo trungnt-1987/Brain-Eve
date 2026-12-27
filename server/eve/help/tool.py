@@ -16,6 +16,7 @@ from eve.help.docs import (
     TOP_K,
     HelpDocs,
     Passage,
+    asks_abilities,
     customer_block,
     guide_block,
     passage_text,
@@ -61,7 +62,7 @@ def before_turn(
     """The guide block for a question about Eve, or None when nothing matches (the turn then
     goes on as before). A very short question is read with the one before it."""
     asked = question
-    if len(words(question)) < SHORT and recent:
+    if len(words(question)) < SHORT and recent and not asks_abilities(question):
         asked = f"{recent[0]} {question}"
     found = docs.search(
         asked, k=TOP_K, budget=BUDGET, strict=True, skip=CUSTOMER_SKIP if customer else frozenset()

@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event as sa_event
 from sqlalchemy import select
 
 from eve.chatbots.models import (
@@ -263,7 +264,7 @@ def test_bot_off_and_groups_stay_silent(brain: AppState) -> None:
     assert [c.chat_id for c in store.chats(bot_id, pending_only=True)] == ["-100"]
     # A mention in a group not allowed: Telegram tells how to get the id.
     receive(brain, incoming(bot_id, account_id, "@shop_bot ơi", chat_id="-100",
-                            chat_type="group", mentioned=True))  # fmt: skip
+                            chat_type="group", mentioned=True, msg_id="10b"))  # fmt: skip
     assert len(sender.sent) == 1
     assert "/id" in sender.sent[0][1]
     store.allow(bot_id, ["-100"], True, actor="trung")
@@ -279,6 +280,52 @@ def test_bot_off_and_groups_stay_silent(brain: AppState) -> None:
     store.set_enabled(bot_id, False, actor="trung")
     receive(brain, incoming(bot_id, account_id, "Còn hàng không?", msg_id="13"))
     assert len(sender.sent) == 2
+
+
+def test_a_message_handed_over_again_after_a_restart(brain: AppState) -> None:
+    """The stored message id decides, not the memory of the process (v0.1.34)."""
+    provider = Script(["Dạ 100k.", "Dạ còn ạ.", "Dạ mai ạ."])
+    brain.chat.registry.override("fake", lambda: provider)
+    bot_id, account_id, sender = make_bot(brain)
+    store, runtime = brain.chatbots.store, brain.chatbots.runtime
+    receive(brain, incoming(bot_id, account_id, "Giá bao nhiêu?", msg_id="77"))
+    receive(brain, incoming(bot_id, account_id, "Giá bao nhiêu?", msg_id="77"))
+    runtime._taken.clear()  # what a restart leaves
+    receive(brain, incoming(bot_id, account_id, "Giá bao nhiêu?", msg_id="77"))
+    assert [s[1] for s in sender.sent] == ["Dạ 100k."]
+    assert [m.text for m in store.history(bot_id, account_id, "555")] == [
+        "Giá bao nhiêu?",
+        "Dạ 100k.",
+    ]
+    # Stored, but Eve stopped before the answer: the customer still gets it, once.
+    store.add_message(bot_id, account_id, "555", "in", "Còn hàng không?", msg_id="78")
+    for _ in range(2):
+        receive(brain, incoming(bot_id, account_id, "Còn hàng không?", msg_id="78"))
+    assert [s[1] for s in sender.sent] == ["Dạ 100k.", "Dạ còn ạ."]
+    # The owner answered it by hand meanwhile: the bot has nothing to add.
+    store.add_message(bot_id, account_id, "555", "in", "Khi nào giao?", msg_id="79")
+    store.add_message(bot_id, account_id, "555", "owner", "Mai em nhé")
+    receive(brain, incoming(bot_id, account_id, "Khi nào giao?", msg_id="79"))
+    # Too old to answer now.
+    late = store.add_message(bot_id, account_id, "555", "in", "Alo?", msg_id="80")
+    with brain.db.session() as session:
+        row = session.get(ChatbotMessage, late)
+        assert row is not None
+        row.at = utcnow() - timedelta(hours=25)
+    receive(brain, incoming(bot_id, account_id, "Alo?", msg_id="80"))
+    assert len(sender.sent) == 2
+    assert len(provider.requests) == 2
+
+
+def test_a_message_only_kept_is_kept_once(brain: AppState) -> None:
+    """An account with no bot ("Chỉ ghi lại"): a page read again adds nothing."""
+    _, account_id, sender = make_bot(brain)
+    runtime = brain.chatbots.runtime
+    for _ in range(2):
+        receive(brain, incoming("", account_id, "Chào shop", msg_id="5", chat_id="900"))
+        runtime._taken.clear()
+    assert [m.text for m in brain.chatbots.store.history("", account_id, "900")] == ["Chào shop"]
+    assert sender.sent == []
 
 
 def test_owner_by_hand_makes_the_bot_yield(brain: AppState) -> None:
@@ -619,8 +666,10 @@ def test_profile_writer_keeps_owner_xung_ho(brain: AppState) -> None:
     profile = store.profile(account_id, "555")
     assert profile["xung_ho"] == "chị"
     assert profile["notes"] == "Khách hỏi giá áo."
-    # Nothing new: nothing written again.
-    assert asyncio.run(runtime.profile_sweep()) == 0
+    # Nothing new: nothing written again, and nothing read either (v0.1.34).
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(store, "history", lambda *a, **k: pytest.fail("an idle chat was read"))
+        assert asyncio.run(runtime.profile_sweep()) == 0
 
 
 # -- Telegram -------------------------------------------------------------------------------
@@ -780,7 +829,7 @@ class FakeZalo:
         self.listener = listener
 
     async def account_messages(
-        self, account_id: str, thread_id: str | None, since: int | None, limit: int
+        self, account_id: str, thread_id: str | None, since: int | None, limit: int, **_: Any
     ) -> dict[str, Any]:
         rows = [e for e in self.entries if e["seq"] > (since or 0)][:limit]
         return {"messages": rows, "cursor": rows[-1]["seq"] if rows else since or 0}
@@ -818,8 +867,9 @@ def test_zalo_bridge_filters(brain: AppState) -> None:
     bridge.owner_ref = lambda: "owner1"
     handed: list[Incoming] = []
 
-    async def capture(item: Incoming) -> None:
+    async def capture(item: Incoming, stored: Any = None) -> None:
         handed.append(item)
+        stored.set_result(None)
 
     brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
     acc = store.account(account.id)
@@ -861,6 +911,64 @@ def test_zalo_bridge_filters(brain: AppState) -> None:
     assert chat.last_owner_at is not None
 
 
+def test_zalo_backlog_is_read_page_by_page(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV5-08: more than 100 new entries. The sidecar says ``has_more``; the count of a page
+    says nothing, an entry Eve cannot read is not in it."""
+    store = brain.chatbots.store
+    account = store.add_account("zalo_personal", "Zalo shop", external_id="z1", actor="t")
+    store.create(
+        {"name": "Nhi", "agent_slug": make_agent(brain), "account_ids": [account.id]}, actor="t"
+    )
+    store.account_state(account.id, cursor=1)
+    monkeypatch.setattr("eve.chatbots.zalo.PAGE", 10)
+    monkeypatch.setattr("eve.chatbots.zalo.MAX_PAGES", 2)
+    handed: list[str] = []
+
+    async def capture(item: Incoming, stored: Any = None) -> None:
+        handed.append(item.text)
+        stored.set_result(None)
+
+    brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
+
+    class Sidecar(FakeZalo):
+        async def account_messages(
+            self, account_id: str, thread_id: str | None, since: int | None, limit: int, **kw: Any
+        ) -> dict[str, Any]:
+            assert kw == {"oldest_first": True}
+            rows = [e for e in self.entries if e["seq"] > (since or 0)]
+            page = rows[:limit]
+            return {
+                "messages": page[1:],
+                "cursor": page[-1]["seq"] if page else since or 0,
+                "has_more": len(rows) > limit,
+            }
+
+    fake: FakeZalo = Sidecar([_entry(n, f"tin {n}") for n in range(2, 27)])
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+
+    async def rounds() -> list[bool]:
+        full = []
+        for _ in range(3):
+            await bridge.read_once(store.account(account.id))
+            await asyncio.sleep(0)
+            event = bridge._wake.setdefault("z1", asyncio.Event())
+            full.append(event.is_set())
+            event.clear()
+        return full
+
+    # After MAX_PAGES the next round starts at once instead of a minute later.
+    assert asyncio.run(rounds()) == [True, False, False]
+    assert handed == [f"tin {n}" for n in range(2, 27) if n not in (2, 12, 22)]
+    # A sidecar from before v0.1.34 does not say it: a full page means there may be more.
+    fake = FakeZalo([_entry(n, f"cũ {n}") for n in range(30, 55)])
+    bridge = ZaloChatbots(store, brain.chatbots.runtime, fake)  # type: ignore[arg-type]
+    handed.clear()
+    assert asyncio.run(rounds()) == [True, False, False]
+    assert handed == [f"cũ {n}" for n in range(30, 55)]
+
+
 def test_zalo_group_title_comes_with_the_message_and_is_backfilled(brain: AppState) -> None:
     store = brain.chatbots.store
     agent = make_agent(brain)
@@ -881,8 +989,9 @@ def test_zalo_group_title_comes_with_the_message_and_is_backfilled(brain: AppSta
     bridge.owner_ref = lambda: "owner1"
     handed: list[Incoming] = []
 
-    async def capture(item: Incoming) -> None:
+    async def capture(item: Incoming, stored: Any = None) -> None:
         handed.append(item)
+        stored.set_result(None)
 
     brain.chatbots.runtime.receive = capture  # type: ignore[method-assign]
     assert asyncio.run(bridge.read_once(store.account(account.id))) == 0
@@ -944,7 +1053,14 @@ def test_zalo_avatars_are_fetched_kept_small_and_deleted_with_the_chat(brain: Ap
     bridge = ZaloChatbots(store, brain.chatbots.runtime, Pictures([]))  # type: ignore[arg-type]
     for chat_id, kind in (("u1", "private"), ("u2", "private"), ("g3", "group")):
         store.seen(bot.id, account.id, chat_id, kind, "")
+    asked: list[str] = []
+    listen = (brain.db.engine, "before_cursor_execute", lambda *a: asked.append(a[2]))
+    sa_event.listen(*listen)
     rows = {chat_id: row for row, chat_id, _ in store.avatar_candidates(account.id)}
+    store.member_avatar_candidates(account.id)
+    sa_event.remove(*listen)
+    assert len(asked) == 4
+    assert not any("data_enc" in sql for sql in asked)  # never the pictures themselves
     assert sorted(rows) == ["g3", "u1", "u2"]
     assert asyncio.run(bridge.avatar_round(store.account(account.id))) == 1
     # Kept: the one good image. A wrong type or no picture is not kept and waits before a retry.

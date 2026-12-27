@@ -446,7 +446,9 @@ async def test_tidy_fixes_punctuation_but_keeps_the_words_when_the_model_rambles
         def background(self, tier: str) -> list[object]:
             return [object()]
 
-        async def complete(self, request: Any, steps: Any) -> tuple[Completion, object]:
+        async def complete(
+            self, request: Any, steps: Any, _: Any = None
+        ) -> tuple[Completion, object]:
             self.prompts.append(request.messages[0].content)
             usage = Usage(input_tokens=1, output_tokens=1)
             return Completion(self.answer, (), "end_turn", usage, "m"), steps[0]

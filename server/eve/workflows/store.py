@@ -74,7 +74,7 @@ def _off(value: Any) -> bool:
 def _retries(value: Any) -> int:
     try:
         return max(0, min(RETRIES_MAX, int(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # OverflowError: ``.inf``
         return 1
 
 
@@ -172,7 +172,7 @@ class WorkflowStore:
         raise NotFoundError("workflow not found", slug=slug)
 
     def free_slug(self, name: str) -> str:
-        base = slugify(name, 50).strip("-") or "quy-trinh"
+        base = slugify(name, 50, empty="quy-trinh")
         slug, n = base, 2
         while self.brain.exists(f"{self.FOLDER}/{slug}.md"):
             slug, n = f"{base}-{n}", n + 1

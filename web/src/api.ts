@@ -2,7 +2,9 @@
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
 // Minimal client for the Eve API. Cookies are HttpOnly and same-origin; state-changing
 // requests carry the per-session CSRF token returned by /api/auth/login and /session.
-import { reportFailure, reportResponse } from './pwa/connection';
+import i18next from 'i18next';
+
+import { isGatewayDown, reportFailure, reportResponse } from './pwa/connection';
 import { follow } from './sending';
 
 export interface SessionInfo {
@@ -64,6 +66,14 @@ export function onAuthEvent(listener: AuthListener): () => void {
 
 export function notifyAuth(event: AuthEvent): void {
   for (const listener of authListeners) listener(event);
+}
+
+const goneListeners = new Set<() => void>();
+
+/** Hear when the Brain this page shows is gone: deleted in another tab or on another device. */
+export function onBrainGone(listener: () => void): () => void {
+  goneListeners.add(listener);
+  return () => goneListeners.delete(listener);
 }
 
 // Answers from these paths are about the form being filled in, not about the session.
@@ -147,12 +157,19 @@ export function setCsrfToken(token: string | null): void {
   csrfToken = token;
 }
 
+/** What to say of a refused answer that carries no words of Eve's. HTTP/2 has no status text, so an
+ * answer that is not Eve's own (a proxy or tunnel page) used to give an empty message and a banner
+ * that said only "Chưa làm được:" (v0.1.23). 502, 503 and 504 from a proxy mean that Eve behind it
+ * is stopped for a moment: an update, a restart. */
+export function plainMessage(response: Response): string {
+  if ([502, 503, 504].includes(response.status) && isGatewayDown(response)) return i18next.t('common.restarting');
+  return response.statusText || `HTTP ${response.status}`;
+}
+
 /** The ApiError for a refused answer; tells the shell when the session locked or ended. */
 async function toApiError(response: Response, path: string): Promise<ApiError> {
   let code = 'http_error';
-  // HTTP/2 has no status text, so an answer that is not Eve's own (a proxy or tunnel page) used to
-  // give an empty message and a banner that said only "Chưa làm được:" (v0.1.23).
-  let message = response.statusText || `HTTP ${response.status}`;
+  let message = plainMessage(response);
   let details: Record<string, unknown> = {};
   try {
     const data = (await response.json()) as {
@@ -166,6 +183,10 @@ async function toApiError(response: Response, path: string): Promise<ApiError> {
     // sender when it is a tunnel or proxy, so the owner can tell it from an answer of Eve's.
     const via = response.headers.get('server');
     if (via && /cloudflare/i.test(via)) message = `${message} (Cloudflare)`;
+  }
+  if (code === 'brain_not_found' && brainPath(path) !== path) {
+    message = i18next.t('brains.gone.text');
+    for (const listener of goneListeners) listener();
   }
   const retry = response.headers.get('Retry-After');
   const formPath = AUTH_FORM_PATHS.some((p) => path.startsWith(p));
@@ -597,12 +618,17 @@ export function listProviders(): Promise<ProviderList> {
 /** ``personaScope`` (an assistant's history filter, #15): null for every chat, 'none' for the
  * chats outside projects, else a project id; the server filters, so a project's chats are all
  * there even past the newest 100 (QA W4). */
+/** ``offset`` skips the chats before it: the server gives CHATS_PAGE at a time (QA2-04). */
+export const CHATS_PAGE = 100;
+
 export function listConversations(
   scope = 'none',
   archived = false,
   persona?: string,
   personaScope: string | null = null,
+  offset = 0,
 ): Promise<Conversation[]> {
+  const part = `?limit=${CHATS_PAGE}${offset ? `&offset=${offset}` : ''}`;
   if (persona) {
     const filter =
       personaScope === null
@@ -610,15 +636,15 @@ export function listConversations(
         : personaScope === 'none'
           ? '&outside_projects=true'
           : `&project_id=${encodeURIComponent(personaScope)}`;
-    const q = `?limit=100&persona=${encodeURIComponent(persona)}${archived ? '&archived=true' : ''}${filter}`;
+    const q = `${part}&persona=${encodeURIComponent(persona)}${archived ? '&archived=true' : ''}${filter}`;
     return request<Conversation[]>('GET', `/api/chat/conversations${q}`);
   }
   const query =
     scope === 'all'
-      ? '?limit=100'
+      ? part
       : scope === 'none'
-        ? '?limit=100&outside_projects=true'
-        : `?limit=100&project_id=${encodeURIComponent(scope)}`;
+        ? `${part}&outside_projects=true`
+        : `${part}&project_id=${encodeURIComponent(scope)}`;
   return request<Conversation[]>('GET', `/api/chat/conversations${query}${archived ? '&archived=true' : ''}`);
 }
 

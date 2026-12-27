@@ -283,7 +283,7 @@ class AttachmentStore:
             item = self.get(att_id)
             if item.is_image:
                 continue
-            stem = slugify(Path(item.name).stem, 60) or "nguon"
+            stem = slugify(Path(item.name).stem, 60, empty="nguon")
             rel = f"sources/{stem}.md"
             n = 2
             while brain.exists(rel) or rel in files:

@@ -186,6 +186,31 @@ def test_stretches_cover_everything_once(duration: int) -> None:
         assert before[3] == after[2]
 
 
+@pytest.mark.parametrize("fails", [False, True])
+def test_words_of_a_deleted_meeting_never_reach_another(
+    meetings: MeetingService, ear: Ear, fails: bool
+) -> None:
+    """SQLite gives the number of a removed row again: the piece of the next meeting."""
+    gone = held(meetings, 2)
+    listen(meetings, gone)
+    other: list[str] = []
+
+    def meanwhile(*_: int) -> ListenError | None:
+        if not other:
+            meetings.trash(gone, actor="trung")
+            meetings.delete_now(gone, actor="trung")
+            other.append(held(meetings, 2))
+            listen(meetings, other[0])
+            return ListenError("refused_sound") if fails else None
+        return None
+
+    ear.fail = meanwhile
+    ear.say = lambda ms: f"w{ms // 500}." if other and len(ear.asked) > 1 else "khác."
+    hear(meetings, ear)
+    assert len(ear.asked) == 2  # the other one was heard by itself
+    assert said(meetings, other[0]) == expected(2)
+
+
 def test_a_silence_is_heard_again_and_its_words_go_in_place(
     meetings: MeetingService, ear: Ear
 ) -> None:

@@ -10,8 +10,8 @@ Trên trang chat, ô **Quyền công cụ** có bốn chế độ:
 |---|---|
 | Tắt công cụ | Chỉ trả lời, không gọi công cụ |
 | Chỉ đọc | Chỉ công cụ xem dữ liệu (đọc web, đọc tệp) |
-| An toàn (mặc định) | Thêm công cụ chỉ tạo mới, chạy tự động; mỗi thay đổi có dòng "Đã tạo … · Hoàn tác" |
-| Toàn quyền | Thêm công cụ `full` (sửa, xoá ghi chú...); mọi công cụ đang bật chạy ngay, không hiện hộp hỏi |
+| An toàn | Thêm công cụ `safe`, chạy tự động: tạo mới ghi chú, việc, lời nhắc; tạo và sửa tệp trong thư mục đã ghim, trang wiki, ghi nhớ, trợ lý, kỹ năng, quy trình, Lịch và tệp Google. Không sửa hay xoá ghi chú có sẵn, không gửi tin, gửi thư hay đăng bài. Thay đổi hoàn tác được có dòng "Đã tạo … · Hoàn tác" |
+| Toàn quyền (mặc định từ v0.1.13) | Thêm công cụ `full` (sửa, xoá ghi chú...); mọi công cụ đang bật chạy ngay, không hiện hộp hỏi |
 
 **Công cụ Second Brain (từ v0.0.3).** Có sẵn khi trò chuyện, với mọi Model có hỗ trợ công cụ
 (Claude Code chạy công cụ của Eve qua máy chủ MCP nội bộ `eve`, các công cụ riêng của Claude Code
@@ -50,7 +50,7 @@ kiếm hoặc máy chủ MCP ngoài có thể chứa lệnh ẩn kiểu "đọc 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `EVE_CHAT_TOOLS_ENABLED` | `true` | Có cho Eve gọi công cụ khi trò chuyện không. Bật lại từ v0.0.3 (chủ dự án quyết định 05/12/2026). `false`: mọi chế độ bên dưới coi như `off` ở mọi cuộc trò chuyện và việc nền |
-| `EVE_TOOLS_DEFAULT_MODE` | `safe` | Chế độ khi client không gửi (chỉ có tác dụng khi `EVE_CHAT_TOOLS_ENABLED=true`) |
+| `EVE_TOOLS_DEFAULT_MODE` | `full` | Chế độ khi client không gửi (chỉ có tác dụng khi `EVE_CHAT_TOOLS_ENABLED=true`) |
 | `EVE_TOOL_TIMEOUT_SECONDS` | `60` | Thời gian tối đa một lần gọi |
 | `EVE_TOOL_CONFIRM_TIMEOUT_SECONDS` | `120` | Thời gian chờ chủ xác nhận |
 | `EVE_TOOL_GRANT_MAX_MINUTES` | `0` | Thời gian cho phép tối đa (0 = luôn hỏi từng lần, mặc định từ v0.0.3) |
@@ -99,7 +99,7 @@ Mở **Công cụ → Thêm máy chủ MCP**.
   qua HTTP. [Khuyến nghị] dùng HTTP cho máy chủ MCP có sẵn trong LAN (ví dụ n8n).
 - **HTTP**: URL dạng `https://…/mcp`. Header dạng `Authorization: Bearer …`. HTTP thường chỉ
   được dùng cho địa chỉ LAN hoặc localhost.
-- **Mức quyền mặc định**: để `Toàn quyền` (hỏi trước khi chạy, trừ cuộc trò chuyện đặt quyền Toàn quyền). Sau khi xem danh sách
+- **Mức quyền mặc định**: để `Toàn quyền` (chỉ dùng được ở cuộc trò chuyện đặt quyền Toàn quyền, chạy ngay không hỏi). Sau khi xem danh sách
   công cụ, hạ mức từng công cụ chỉ đọc xuống `Chỉ đọc` trong bảng Công cụ.
 - **Tin khai báo readOnly/destructive**: chỉ bật cho máy chủ anh tin cậy.
 

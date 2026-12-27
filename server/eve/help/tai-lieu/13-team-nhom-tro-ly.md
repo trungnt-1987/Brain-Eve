@@ -1,6 +1,6 @@
 # 13. Team: nhóm trợ lý cùng làm việc
 
-Team là nhóm chat giữa người dùng (Trưởng nhóm) và các Trợ lý, có Điều phối lập kế hoạch, chia việc, nghiệm thu và xin phê duyệt. Phiên bản áp dụng: v0.1.33 (một số mục nâng cao ghi rõ ở tệp 20). Từ khoá: Team, Trưởng nhóm, Điều phối, Giao việc, Việc, Chờ duyệt, Nghiệm thu, Tài liệu team, Lên tiếng, Mục tiêu phòng ban, Cài đặt Team, @all.
+Team là nhóm chat giữa người dùng (Trưởng nhóm) và các Trợ lý, có Điều phối lập kế hoạch, chia việc, nghiệm thu và xin phê duyệt. Phiên bản áp dụng: v0.1.34 (một số mục nâng cao ghi rõ ở tệp 20). Từ khoá: Team, Trưởng nhóm, Điều phối, Giao việc, Việc, Chờ duyệt, Nghiệm thu, Tài liệu team, Lên tiếng, Mục tiêu phòng ban, Cài đặt Team, @all.
 
 ## Khái niệm và cách làm
 
@@ -17,12 +17,12 @@ Từ khoá: Giao việc, tab Việc, Thử lại, Cho thêm lượt, Huỷ việ
 Bật Giao việc, mô tả việc và thế nào là xong, Gửi. Điều phối lập kế hoạch, giao từng phần; mỗi thành viên làm phần của mình với công cụ của Eve; xong thì Điều phối gửi Kết quả việc vào chat và chuông báo. Tab Việc cho xem trạng thái (Chờ lượt, Đang làm, Đang dừng, Xong, Đã huỷ), các bước và kết quả; điều khiển bằng Ưu tiên lên đầu, Sửa yêu cầu, Huỷ việc, Thử lại, Cho thêm lượt. Trợ lý cũng có thể tự mở việc khi được nhờ (mặc định tối đa 5 việc mỗi ngày, đổi ở Cài đặt Team). Việc tốn nhiều lượt gọi Model nên có chi phí.
 
 ### Duyệt kết quả và hành động của team thế nào?
-Từ khoá: Chờ duyệt, Phê duyệt, Duyệt, Yêu cầu sửa, Từ chối, hành động ra ngoài, Hỏi tôi trước, Đề xuất việc.
-Thẻ chờ quyết gồm kế hoạch, kết quả một bước, hành động ra ngoài (kèm đúng lời gọi sẽ chạy), câu hỏi của trợ lý. Xem ở tab Chờ duyệt của team hoặc nút Phê duyệt cạnh chuông, chọn Duyệt, Yêu cầu sửa (ghi rõ cần sửa gì) hoặc Từ chối. Mỗi thẻ chỉ quyết một lần, thẻ của Team không hết hạn. Duyệt hành động ra ngoài thì Eve chạy đúng lời gọi đó một lần. Ở mức Hỏi tôi trước, Điều phối không tự mở việc mà gửi thẻ Đề xuất việc để bấm Tạo việc hoặc Bỏ qua.
+Từ khoá: Chờ duyệt, Phê duyệt, Duyệt, Yêu cầu sửa, Từ chối, hành động ra ngoài, Hỏi tôi trước, Chỉ mở việc bạn nhờ, Đề xuất việc, tự mở việc.
+Thẻ chờ quyết gồm kế hoạch, kết quả một bước, hành động ra ngoài (kèm đúng lời gọi sẽ chạy), câu hỏi của trợ lý. Xem ở tab Chờ duyệt của team hoặc nút Phê duyệt cạnh chuông, chọn Duyệt, Yêu cầu sửa (ghi rõ cần sửa gì) hoặc Từ chối. Mỗi thẻ chỉ quyết một lần, thẻ của Team không hết hạn. Duyệt hành động ra ngoài thì Eve chạy đúng lời gọi đó một lần. Ở mức Chỉ mở việc bạn nhờ (mức của team mới, trước v0.1.34 tên là Hỏi tôi trước), nhờ làm việc trong chat thì trợ lý mở việc ngay dù không bật Giao việc, tối đa 5 việc mỗi ngày; hết số đó thì Điều phối gửi thẻ Đề xuất việc để bấm Tạo việc hoặc Bỏ qua. Muốn luôn được hỏi trước thì đặt Cài đặt Team > Giới hạn > Việc trợ lý tự mở mỗi ngày bằng 0.
 
 ### Nghiệm thu sản phẩm của team là gì?
 Từ khoá: Nghiệm thu, tiêu chí nghiệm thu, Có file, File JSON có khoá, Lệnh kiểm tra, Trưởng nhóm tự xác nhận, vòng sửa.
-Việc có thể có tiêu chí nghiệm thu: Có file, File có nội dung, File JSON có khoá, Lệnh kiểm tra chạy đạt (mã thoát 0, chạy trong hộp cát) hoặc Trưởng nhóm tự xác nhận (tối đa 12 tiêu chí, số vòng sửa 0 đến 5, mặc định 2). Khi team gửi kết quả, việc chuyển Đang kiểm sản phẩm; đạt hết thì Xong, chưa đạt và còn vòng sửa thì người đã nộp làm lại kèm các dòng chưa đạt. Cài đặt Team > Chất lượng và nghiệm thu (mặc định tắt) cho đặt nghiệm thu mặc định cho cả team.
+Việc có thể có tiêu chí nghiệm thu: Có file, File có nội dung, File JSON có khoá, Lệnh kiểm tra chạy đạt (mã thoát 0, chạy trong hộp cát) hoặc Trưởng nhóm tự xác nhận (tối đa 12 tiêu chí, số vòng sửa 0 đến 5, mặc định 2). Khi team gửi kết quả, việc chuyển Đang kiểm sản phẩm; đạt hết thì Xong, chưa đạt và còn vòng sửa thì người làm ra sản phẩm sửa lại (bước Làm, có công cụ) theo các dòng chưa đạt, rồi Điều phối tổng hợp lại và việc được kiểm lại. Cài đặt Team > Chất lượng và nghiệm thu (mặc định tắt) cho đặt nghiệm thu mặc định cho cả team.
 
 ### Cấp tài liệu, thư mục làm việc và kỹ năng cho team thế nào?
 Từ khoá: tab Tài liệu, thư mục làm việc, Gắn link, Tải tệp lên, Ghim quyết định, kỹ năng trong team, đính kèm tệp chat team.

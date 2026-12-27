@@ -139,6 +139,15 @@ describe('SkillsPage', () => {
     });
   });
 
+  it('finds a skill typed without accents (QA2-15)', async () => {
+    show();
+    const user = userEvent.setup();
+    await screen.findByRole('row', { name: /Báo cáo tuần/ });
+    await user.type(screen.getByRole('searchbox'), 'bao cao tuan');
+    expect(screen.getByRole('row', { name: /Báo cáo tuần/ })).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /query-wiki/ })).toBeNull();
+  });
+
   it('asks before deleting a skill, as in the sample (K3)', async () => {
     show();
     const user = userEvent.setup();
@@ -149,6 +158,11 @@ describe('SkillsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Xoá kỹ năng Báo cáo tuần' }));
     expect(await screen.findByText('Đã xoá kỹ năng «Báo cáo tuần»')).toBeInTheDocument();
     expect(calls('DELETE /api/skills/bao-cao-tuan')).toHaveLength(1);
+    // The notice takes the deletion back (QA2-14).
+    api.queue('POST /api/brain/revert', jsonResponse(200, { commit: 'def5678' }));
+    await user.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+    await waitFor(() => expect(calls('POST /api/brain/revert')).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST /api/brain/revert')[0]?.[1]?.body))).toEqual({ sha: 'abc1234' });
   });
 
   it('adds a skill and refuses a description over 1,024 characters', async () => {
@@ -179,6 +193,20 @@ describe('SkillsPage', () => {
       description: 'Viết báo cáo tuần.',
       group: 'Chung',
     });
+  });
+
+  it('says in the UI language why a file is not a skill (QA2-16)', async () => {
+    const refused = (details: object) => jsonResponse(400, { error: { code: 'invalid_skill', message: 'the archive has no SKILL.md', details } });
+    api.queue('POST /api/skills/import/preview', refused({ reason: 'no_skill' }));
+    api.queue('POST /api/skills/import/preview', refused({ reason: 'some_day' }));
+    show();
+    const user = userEvent.setup();
+    await screen.findByRole('row', { name: /Báo cáo tuần/ });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(['x'], 'anh.zip'));
+    expect(await screen.findByText('Gói này không có tệp SKILL.md nên không phải kỹ năng.')).toBeInTheDocument();
+    await user.upload(input, new File(['x'], 'anh.zip'));
+    expect(await screen.findByText('Không đọc được tệp: the archive has no SKILL.md')).toBeInTheDocument();
   });
 
   it('previews an import before adding it, and lists what was left out', async () => {

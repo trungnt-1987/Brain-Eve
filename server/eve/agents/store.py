@@ -33,7 +33,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from eve.agents.shareclean import clean_note, secret_in
-from eve.brain.notes import parse_note, render_note, split_frontmatter
+from eve.brain.notes import parse_note, render_note, split_frontmatter, unusable
 from eve.brain.store import BrainStore, InvalidPathError, normalize_path
 from eve.core import hostos
 from eve.core.errors import ConflictError, EveError, NotFoundError
@@ -153,12 +153,17 @@ def tag_key(value: str) -> str:
     return slugify(value, 80)
 
 
+def _items(raw: Any) -> list[Any] | tuple[Any, ...]:
+    """A list of a frontmatter; ``tags: 2026`` and other values that are none hold nothing."""
+    return raw if isinstance(raw, list | tuple) else []
+
+
 def clean_tags(values: Any) -> tuple[str, ...]:
     if isinstance(values, str):
         values = [values]
     out: list[str] = []
     seen: set[str] = set()
-    for raw in values or []:
+    for raw in _items(values):
         tag = clean_tag(raw)
         key = tag_key(tag) if tag else ""
         if tag and key not in seen:
@@ -169,7 +174,7 @@ def clean_tags(values: Any) -> tuple[str, ...]:
 
 def _files(raw: Any) -> tuple[AssetFile, ...]:
     out: list[AssetFile] = []
-    for item in raw or []:
+    for item in _items(raw):
         if isinstance(item, str):
             item = {"path": item}
         if not isinstance(item, dict):
@@ -188,7 +193,7 @@ def _files(raw: Any) -> tuple[AssetFile, ...]:
 
 def _links(raw: Any) -> tuple[AssetLink, ...]:
     out: list[AssetLink] = []
-    for item in raw or []:
+    for item in _items(raw):
         if isinstance(item, str):
             item = {"url": item}
         if not isinstance(item, dict):
@@ -204,7 +209,7 @@ def _links(raw: Any) -> tuple[AssetLink, ...]:
 
 def _repos(raw: Any) -> tuple[AssetRepo, ...]:
     out: list[AssetRepo] = []
-    for item in raw or []:
+    for item in _items(raw):
         if isinstance(item, str):
             item = {"repo": item}
         if not isinstance(item, dict):
@@ -252,7 +257,7 @@ def _assets_frontmatter(
 def _strings(raw: Any, limit: int) -> tuple[str, ...]:
     if isinstance(raw, str):
         raw = [raw]
-    return tuple(str(x).strip() for x in (raw or []) if str(x).strip())[:limit]
+    return tuple(str(x).strip() for x in _items(raw) if str(x).strip())[:limit]
 
 
 def parse_agent(slug: str, text: str, path: str = "", content_hash: str = "") -> Agent:
@@ -363,7 +368,7 @@ class AgentStore:
 
     @staticmethod
     def base_slug(name: str) -> str:
-        return slugify(name, 50).strip("-") or "tro-ly"
+        return slugify(name, 50, empty="tro-ly")
 
     def free_slug(self, name: str) -> str:
         base = self.base_slug(name)
@@ -894,10 +899,12 @@ def read_share(data: bytes) -> SharePackage:
             if name == "eve-share.json":
                 try:
                     meta = json.loads(archive.read(info))
+                    if unusable(meta):
+                        raise ValueError
                     kind = str(meta.get("kind") or "agent")
                     if isinstance(meta.get("team"), dict):
                         team = meta["team"]
-                except (ValueError, AttributeError):
+                except (ValueError, AttributeError, RecursionError):
                     kind = "agent"
                 continue
             if any(

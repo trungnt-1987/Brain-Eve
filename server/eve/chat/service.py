@@ -24,7 +24,13 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import Integer, case, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
-from eve.auth.about import about_block, address_block
+from eve.auth.about import (
+    about_block,
+    address_block,
+    addressed,
+    claim_address_ask,
+    release_address_ask,
+)
 from eve.brain.notes import Note
 from eve.brain.store import BrainStore
 from eve.chat.attachments import (
@@ -49,7 +55,7 @@ from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.learning.chat_memory import CLAIM_NOTE, claims_memory
 from eve.mcp.finder import unwrap
-from eve.mcp.hub import McpHub
+from eve.mcp.hub import STOP_GRACE, STOPPED_BEFORE, McpHub
 from eve.mcp.types import ConfirmDecision, Confirmer, ConfirmRequest, Level, Mode, ToolContext
 from eve.media.eyes import BorrowedEyes
 from eve.media.gc import PictureSweeper
@@ -1072,7 +1078,7 @@ class ChatService:
             history = [
                 (m.id, self._turn(m, user_message.id))
                 for m in session.scalars(stmt.order_by(ChatMessage.id))
-                if m.content
+                if m.content or stopped_tools(m.meta)
             ]
             result = conv, user_message.id, history
         still = {str(r.get("path")) for r in files or [] if r.get("kind") == "image"}
@@ -1256,6 +1262,12 @@ class ChatService:
         text = self._with_files(row, current_id)
         ids = ", ".join(str(i.get("id")) for i in self._images_of(row))
         if row.role != "user":
+            if stopped := stopped_tools(row.meta):
+                names = ", ".join(stopped)
+                text = (
+                    f"{text}\n\n[Chủ đã bấm Dừng khi công cụ {names} đang chạy: có thể nó đã "
+                    "chạy xong. Không chạy lại nếu chủ không yêu cầu.]"
+                ).lstrip()
             if ids:
                 text += f"\n\n[Ảnh Eve đã vẽ ở lượt này: {ids}]"
             return Message(Role(row.role), text)
@@ -1454,18 +1466,31 @@ class ChatService:
         project: Any,
         meta: dict[str, Any],
         ran: dict[str, list[dict[str, Any]]],
+        running: set[asyncio.Task[tuple[str, str]]],
     ) -> Callable[[ToolCall], Any]:
         """Eve's tool pipeline for a card that runs the tool loop itself (Claude Code, B2).
 
-        The client events of each call wait in ``ran`` until the card reports the call done.
+        The client events of each call wait in ``ran`` until the card reports the call done;
+        ``running`` holds the calls that have not ended.
         """
 
-        async def run(call: ToolCall) -> tuple[str, str]:
-            events, text, status = await self._run_tool(
-                call, ctx, mode, confirm, cancel, project, meta, announce=False
+        async def one(call: ToolCall) -> tuple[str, str]:
+            ran[call.id], text, status = await self._run_tool(
+                call, ctx, mode, confirm, cancel, project, meta
             )
-            ran[call.id] = events
             return text, status
+
+        async def run(call: ToolCall) -> tuple[str, str]:
+            task = asyncio.create_task(one(call))
+            running.add(task)
+            task.add_done_callback(running.discard)
+            try:
+                return await asyncio.shield(task)
+            except asyncio.CancelledError:
+                # "Dừng" closes the card and ends the call by itself, which says how far it got.
+                if not cancel.cancelled:
+                    task.cancel()
+                raise
 
         return run
 
@@ -1478,13 +1503,12 @@ class ChatService:
         cancel: CancelToken,
         project: Any,
         meta: dict[str, Any],
-        *,
-        announce: bool = True,
     ) -> tuple[list[dict[str, Any]], str, str]:
         """Run one tool call for the chat: (events for the client, text for the model, status).
 
         Shared by the chat's own tool loop and by cards that run the loop themselves (Claude
-        Code, v0.0.3 B2), so both go through the same Hub, confirmations and receipts.
+        Code, v0.0.3 B2), so both go through the same Hub, confirmations and receipts. The
+        caller has already told the client that the call starts (``_call_event``).
         """
         events: list[dict[str, Any]] = []
         call = unwrap(call)  # events, receipts and history name the tool inside
@@ -1505,13 +1529,11 @@ class ChatService:
             return events, text, status
         if self.hub is None:
             return events, f"Tool {call.name!r} does not exist.", "denied"
-        if announce:
-            events.append(await self._call_event(call))
         receipt = None
         if cancel.cancelled:
-            outcome_text, status = "Cancelled by the owner.", "cancelled"
+            outcome_text, status = STOPPED_BEFORE, "cancelled"
         else:
-            outcome = await self.hub.call(call, ctx, mode, confirm)
+            outcome = await self.hub.call(call, ctx, mode, confirm, cancel)
             outcome_text, status, receipt = outcome.text, outcome.status, outcome.receipt
         events.append(
             {
@@ -2056,6 +2078,7 @@ class ChatService:
         provider_obj = None
         step: Step | None = None
         index = -1
+        asking = False  # this answer asks how to address the owner (once per install)
         try:
             if route_error is not None:
                 raise route_error
@@ -2080,7 +2103,9 @@ class ChatService:
             if self.about_of is not None and (project is None or project.include_brain_memory):
                 # H16: the user profile comes before the Brain's memory, which wins on conflict
                 profile = await asyncio.to_thread(self.about_of, user_id)
-                system += about_block(profile) + address_block(profile)
+                if not addressed(profile) and len(history) == 1:
+                    asking = await asyncio.to_thread(claim_address_ask, self._settings.data_dir)
+                system += about_block(profile) + address_block(profile, ask=asking)
             if self.memory_note is not None:
                 system += await asyncio.to_thread(self.memory_note)
             # Skills (v0.0.3 A8): a card with Eve's tools loads a skill itself (eve_use_skill);
@@ -2201,10 +2226,16 @@ class ChatService:
                     ToolSpec(MEMORY_TOOL, MEMORY_TOOL_DESCRIPTION, MEMORY_TOOL_PARAMETERS),
                 )
             # The folder tools exist only in a chat that has a working folder (v0.1.0).
-            work_info = self.work.info(conv.id) if self.work is not None else None
+            work_info = (
+                await asyncio.to_thread(self.work.info, conv.id) if self.work is not None else None
+            )
             if turn is not None and turn.repos and self.github is not None:
                 await asyncio.to_thread(self.github.seed, conv.id, turn.repos, actor=actor or "")
-            repos = self.github.attached(conv.id) if self.github is not None else []
+            repos = (
+                await asyncio.to_thread(self.github.attached, conv.id)
+                if self.github is not None
+                else []
+            )
             if not repos:
                 all_tools = tuple(s for s in all_tools if s.name != "eve_repo_read")
             elif all_tools:
@@ -2249,10 +2280,18 @@ class ChatService:
                     tools = all_tools if can_call else ()
                     memory_tool = memory_allowed and can_call
                     ran: dict[str, list[dict[str, Any]]] = {}
+                    running: set[asyncio.Task[tuple[str, str]]] = set()
                     runner = None
                     if active.runs_tools and tools:
                         runner = self._tool_runner(
-                            ctx, mode, confirm, cancel, project if memory_tool else None, meta, ran
+                            ctx,
+                            mode,
+                            confirm,
+                            cancel,
+                            project if memory_tool else None,
+                            meta,
+                            ran,
+                            running,
                         )
                     if (
                         not active.supports_images
@@ -2323,6 +2362,13 @@ class ChatService:
                                 usage_in += event.usage.input_tokens
                                 usage_out += event.usage.output_tokens
                                 estimated = estimated or event.usage.estimated
+                        if cancel.cancelled:
+                            # "Dừng" closed the card at once; a call it had started ends with it
+                            # and is kept with the answer.
+                            if running:
+                                await asyncio.wait(running, timeout=STOP_GRACE)
+                            for ui_event in [e for events in ran.values() for e in events]:
+                                yield ui_event
                         break
                     except EveError as exc:
                         if tools and not parts and not calls and _refuses_tools(exc):
@@ -2373,8 +2419,17 @@ class ChatService:
                     )
                 )
                 for call in calls:
+                    remembers = memory_tool and unwrap(call).name == MEMORY_TOOL
+                    if self.hub is not None and not remembers:
+                        yield await self._call_event(call)  # before it runs, not after
                     events, outcome_text, _ = await self._run_tool(
-                        call, ctx, mode, confirm, cancel, project if memory_tool else None, meta
+                        call,
+                        ctx,
+                        mode,
+                        confirm,
+                        cancel,
+                        project if memory_tool else None,
+                        meta,
                     )
                     for ui_event in events:
                         yield ui_event
@@ -2433,6 +2488,7 @@ class ChatService:
             )
             message_id = await asyncio.to_thread(self._finish_turn, conv.id, message)
             if status == "complete":
+                asking = False  # it had its turn
                 await self._answered(
                     conversation_id=conv.id,
                     persona=conv.persona,
@@ -2520,6 +2576,15 @@ class ChatService:
                 if left:
                     yield {"type": "steer_left", "texts": left}
             yield error
+        finally:
+            if asking:  # no answer reached the owner: the next one asks
+                release_address_ask(self._settings.data_dir)
+
+
+def stopped_tools(meta: dict[str, Any] | None) -> list[str]:
+    """Tools of an answer that "Dừng" ended while they ran: they may have done their work."""
+    tools = (meta or {}).get("tools") or []
+    return list(dict.fromkeys(str(t.get("name")) for t in tools if t.get("status") == "stopped"))
 
 
 def _note_block(note: Note) -> str:

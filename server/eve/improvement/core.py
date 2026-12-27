@@ -27,7 +27,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from eve.brain.notes import _NoAliasLoader
+from eve.brain.notes import load_yaml
 from eve.core import hostos
 from eve.core.db import Database, utcnow
 from eve.core.errors import ConflictError, EveError, NotFoundError, PermissionDeniedError
@@ -119,7 +119,7 @@ def frontmatter(text: str) -> tuple[dict[str, Any], str, int]:
     if len(head.encode()) > 16384:
         raise ImprovementError("frontmatter too large")
     try:
-        meta = yaml.load(head, Loader=_NoAliasLoader) or {}  # noqa: S506  # nosec B506
+        meta = load_yaml(head) or {}
     except yaml.YAMLError as exc:
         raise ImprovementError("invalid frontmatter") from exc
     if not isinstance(meta, dict):

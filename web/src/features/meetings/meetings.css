@@ -20,7 +20,8 @@
 .mt-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
 .mt-list > li + li { border-top: 1px solid var(--line); }
 .mt-row { display: grid; grid-template-columns: minmax(0, 1fr) 210px 150px 20px; align-items: center; gap: var(--sp-3h); padding: 11px var(--sp-3h); color: var(--ink); text-decoration: none; }
-.mt-row.trash { grid-template-columns: minmax(0, 1fr) 210px 190px auto; }
+.mt-row.trash { grid-template-columns: minmax(0, 1fr) 140px 170px auto; }
+.mt-row-do { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 a.mt-row:hover { background: var(--surface-2); }
 a.mt-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .mt-row-name { display: grid; min-width: 0; }
@@ -348,7 +349,7 @@ button.mt-time:hover { background: none; text-decoration: underline; }
   .mt-ph .mt-row > .mt-place { grid-column: 1; font-size: 0.78125rem; }
   .mt-ph .mt-row > .mt-go { display: none; }
   .mt-ph .mt-row.trash > .mt-row-purge { grid-column: 1; }
-  .mt-ph .mt-row.trash > button { grid-area: 2 / 2 / span 3; align-self: center; }
+  .mt-ph .mt-row.trash > .mt-row-do { grid-column: 1 / -1; }
 
   .mt-ph .mt-rec { gap: var(--sp-3); padding: var(--sp-2) 0; }
   .mt-ph .mt-wave { height: 48px; }

@@ -15,7 +15,7 @@ from eve.usage.models import UsageEvent
 logger = logging.getLogger(__name__)
 
 #: What the ledger accepts; the Usage page names each.
-SOURCES = ("chatbot", "background", "image")
+SOURCES = ("chatbot", "background", "workflow", "image")
 KEEP = timedelta(days=366)
 #: Prune about once per this many writes (cheap and enough).
 PRUNE_EVERY = 500
@@ -50,7 +50,7 @@ class UsageLedger:
                     )
                 )
             self._writes += 1
-            if self._writes % PRUNE_EVERY == 0:
+            if self._writes % PRUNE_EVERY == 1:  # the first of a run too: many end before 500
                 self.prune()
         except Exception:
             logger.warning("could not count a Model call", exc_info=True)

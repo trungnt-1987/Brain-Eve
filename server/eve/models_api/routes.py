@@ -243,7 +243,8 @@ def _models(state: StateDep) -> ModelsService:
 def _page(state: StateDep) -> PageOut:
     service = _models(state)
     doc = service.doc()
-    connected = service.connected(doc)
+    names = service.names()
+    connected = service.connected(doc, names)
     order = effective_order(doc.order, connected)
     cards: list[CardOut] = []
     for spec in catalog.CARDS:
@@ -269,7 +270,7 @@ def _page(state: StateDep) -> PageOut:
                 effort=mine.effort if mine else None,
                 endpoint=service.endpoint(spec.id, doc) if spec.endpoint else None,
                 custom_models=list(doc.custom_models.get(spec.id, [])),
-                accounts=[AccountOut.of(a) for a in service.account_views(spec.id)],
+                accounts=[AccountOut.of(a) for a in service.account_views(spec.id, doc, names)],
             )
         )
     steps = state.chat.registry.background()

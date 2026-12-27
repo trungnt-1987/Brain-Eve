@@ -68,7 +68,6 @@
   :is(button, a).pb-ib[aria-pressed='true'], :is(button, a).pb-ib[aria-expanded='true'] { color: var(--brand-strong); }
   :is(button, a).pb-ib:active { background: var(--surface-2); }
   :is(button, a).pb-ib:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; box-shadow: none; }
-  .pb-n { position: absolute; top: 5px; right: 4px; min-width: 15px; height: 15px; padding: 0 3px; display: grid; place-items: center; border-radius: var(--r-md); background: var(--notice); color: var(--notice-ink); font-size: 0.625rem; font-weight: 700; line-height: 1; }
   /* "Phê duyệt" and the bell in the bar are two of those icons: no tile, no halo, the number on their corner. */
   .pb .nt-bell { display: grid; }
   .pb-bell { display: contents; }

@@ -44,7 +44,7 @@ const vi = {
   unknown: 'Không rõ',
   core: 'Eve',
   other: 'Khác',
-  sourceNames: { chat: 'Trò chuyện', team: 'Team', learning: 'Học', chatbot: 'Chatbot khách hàng', background: 'Việc nền', image: 'Ảnh đã vẽ (đếm số ảnh)' },
+  sourceNames: { chat: 'Trò chuyện', team: 'Team', learning: 'Học', chatbot: 'Chatbot khách hàng', background: 'Việc nền', workflow: 'Quy trình', image: 'Ảnh đã vẽ (đếm số ảnh)' },
   learning: 'Eve học: {{tokens}} token ({{runs}} lần)',
   missing:
     'Chưa tính: các lượt gọi Model trước khi Eve bắt đầu đếm (bản cũ) và Model không báo số token. Ảnh vẽ chỉ được đếm theo số ảnh.',
@@ -96,7 +96,7 @@ const en: typeof vi = {
   unknown: 'Unknown',
   core: 'Eve',
   other: 'Other',
-  sourceNames: { chat: 'Chat', team: 'Team', learning: 'Learning', chatbot: 'Customer chatbots', background: 'Background jobs', image: 'Pictures drawn (counted by number)' },
+  sourceNames: { chat: 'Chat', team: 'Team', learning: 'Learning', chatbot: 'Customer chatbots', background: 'Background jobs', workflow: 'Workflows', image: 'Pictures drawn (counted by number)' },
   learning: 'Eve learning: {{tokens}} tokens ({{runs}} passes)',
   missing:
     'Not counted: Model calls made before Eve started counting them (older versions) and Models that report no tokens. Pictures are counted by number only.',

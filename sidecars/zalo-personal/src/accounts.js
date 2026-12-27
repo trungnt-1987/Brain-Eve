@@ -31,7 +31,7 @@ const FEED_BACKOFF_MS = 10 * 60_000;
 const FEED_BUSY_MS = 60_000;
 const ID = /^[a-f0-9]{12}$/;
 
-export function cleanNickname(value) {
+function cleanNickname(value) {
   // Letters, digits, spaces and common punctuation; no control or markup characters.
   return String(value ?? '')
     .replace(/[\u0000-\u001f\u007f<>]/g, '')

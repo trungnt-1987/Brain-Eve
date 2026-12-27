@@ -12,8 +12,9 @@
   otherwise). Only when the owner sets ``trust_annotations`` are the server's own hints used
   (readOnlyHint -> readonly, destructiveHint=false -> safe), because a server can lie (MCP-09).
 * Each server has one long-lived connection owned by a background task (the SDK's anyio
-  contexts must be entered and left in the same task). A failed or timed-out connection is
-  dropped and opened again on the next call.
+  contexts must be entered and left in the same task); up to ``CALLS_AT_ONCE`` calls share it.
+  A connection that failed or fell silent takes no new call and the next one opens another. A
+  server that is not up yet when Eve starts is tried again with growing pauses.
 * stdio servers start with the SDK's minimal environment plus the configured variables; their
   stderr goes to ``<data_dir>/logs/mcp-<id>.log`` (mode 600), never to Eve's own log.
 """
@@ -27,7 +28,7 @@ import json
 import logging
 import os
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -46,6 +47,7 @@ from eve.mcp.types import Level, Tool, ToolContext, ToolError, safe_name
 from eve.security.audit import AuditLog
 from eve.security.secrets import SecretStore
 from eve.security.vault import Vault
+from eve.tools.web import Resolver, ip_allowed, system_resolver
 
 logger = logging.getLogger("eve.mcp.external")
 
@@ -58,6 +60,19 @@ OAUTH_WAIT_SECONDS = 600.0
 #: answer made "Kết nối" wait 67 seconds (QA4-006, v0.1.28).
 CONNECT_TIMEOUT = 20.0
 LIST_TIMEOUT = 20.0
+#: Calls one server works on at the same time; the next ones wait for a free place.
+CALLS_AT_ONCE = 4
+#: Servers opened at the same time when Eve starts.
+OPEN_AT_ONCE = 4
+#: Pauses in seconds before a server that could not be reached is tried again (DEV5-04); the
+#: last one repeats. ``RETRY_TICK``: how often Eve looks whose turn it is.
+RETRY_PAUSES = (30.0, 120.0, 600.0, 1800.0)
+RETRY_TICK = 10.0
+#: Reasons that do not pass by themselves (``problem_of``).
+NO_RETRY = {"command_not_found", "command_not_allowed", "address_refused"}
+#: What a stdio server writes to its error output is kept up to this size; the end stays.
+LOG_MAX_BYTES = 5 * 1024 * 1024
+LOG_KEEP_BYTES = 1024 * 1024
 
 
 class McpServerError(EveError):
@@ -168,6 +183,61 @@ def check_url(url: str) -> None:
             raise McpServerError("plain http is only allowed for LAN or localhost servers")
 
 
+class AddressRefusedError(McpServerError):
+    """The server named a sign-in address Eve does not contact."""
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parts = urlsplit(url)
+    port = parts.port or {"https": 443, "http": 80}.get(parts.scheme)
+    return parts.scheme, (parts.hostname or "").lower(), port
+
+
+def _link_local(address: str) -> bool:
+    ip = ipaddress.ip_address(address)
+    return (getattr(ip, "ipv4_mapped", None) or ip).is_link_local
+
+
+def sign_in_guard(
+    server_url: str, resolver: Resolver = system_resolver
+) -> Callable[[Any], Coroutine[Any, Any, None]]:
+    """Checks each request of the MCP client before it goes out (SEC3-03). The addresses for the
+    OAuth sign-in come from the server itself: one on the internet must not point Eve, and the
+    codes and tokens it sends there, at the owner's own network. The owner's own server at home
+    may use another one there, never a link-local address (cloud metadata)."""
+    home = _origin(server_url)
+
+    async def addresses(host: str, port: int | None) -> list[str]:
+        try:
+            return [str(ipaddress.ip_address(host))]
+        except ValueError:
+            pass
+        try:
+            return await resolver(host, port or 443)
+        except OSError:
+            return []  # nothing answers there, or only the proxy knows the name
+
+    async def check(request: Any) -> None:
+        url = str(request.url)
+        target = _origin(url)
+        if target == home:
+            return
+        try:
+            check_url(url)
+        except McpServerError as exc:
+            raise AddressRefusedError(exc.message) from exc
+        found = await addresses(target[1], target[2])
+        if all(ip_allowed(a) for a in found):
+            return
+        near = await addresses(home[1], home[2])
+        on_lan = bool(near) and not any(ip_allowed(a) for a in near)
+        if not on_lan or any(_link_local(a) for a in found):
+            logger.warning("MCP sign-in address refused: %s", target[1])
+            raise AddressRefusedError("the server named a sign-in address on a private network")
+
+    return check
+
+
 def level_for(remote: RemoteTool, default: Level, trust: bool) -> Level:
     """Hub level of a remote tool (MCP-09)."""
     if not trust:
@@ -236,13 +306,23 @@ Connector = Callable[[str, str, ServerConfig, Any], AbstractAsyncContextManager[
 
 
 class _Connection:
-    """One live MCP client owned by a background task; requests are queued to it."""
+    """One live MCP client. A background task opens it and closes it; calls run side by side on
+    it, each in a task of its own, so that one that waits, fails or is stopped leaves the
+    others alone (DEV5-03)."""
 
-    def __init__(self, opener: Callable[[], AbstractAsyncContextManager[Any]]) -> None:
+    def __init__(
+        self, opener: Callable[[], AbstractAsyncContextManager[Any]], *, http: bool = False
+    ) -> None:
         self._opener = opener
-        self._queue: asyncio.Queue[
-            tuple[Callable[[Any], Awaitable[Any]], asyncio.Future[Any]] | None
-        ] = asyncio.Queue()
+        self.http = http
+        self._client: Any = None
+        self._stop = asyncio.Event()
+        self._places = asyncio.Semaphore(CALLS_AT_ONCE)
+        self._running = 0
+        self._retired = False
+        self._cause: Exception | None = None
+        #: When the server last answered a call, with a result or an error (monotonic).
+        self.answered_at = 0.0
         self._ready: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         # A caller that gave up waiting never reads the failure: read it here, so asyncio
         # does not log "Future exception was never retrieved".
@@ -253,37 +333,25 @@ class _Connection:
     def alive(self) -> bool:
         return not self._task.done()
 
+    @property
+    def opened(self) -> bool:
+        return self._client is not None
+
+    def on_closed(self, func: Callable[[], None]) -> None:
+        self._task.add_done_callback(lambda _: func())
+
     async def _run(self) -> None:
         try:
             async with self._opener() as client:
+                self._client = client
                 self._ready.set_result(None)
-                while True:
-                    item = await self._queue.get()
-                    if item is None:
-                        break
-                    func, future = item
-                    if future.cancelled():
-                        continue
-                    try:
-                        result = await func(client)
-                    except Exception as exc:
-                        if not future.done():
-                            future.set_exception(exc)
-                    else:
-                        if not future.done():
-                            future.set_result(result)
+                await self._stop.wait()
         except BaseException as exc:
+            self._cause = exc if isinstance(exc, Exception) else None
             if not self._ready.done():
-                self._ready.set_exception(
-                    exc if isinstance(exc, Exception) else McpServerError("connection closed")
-                )
-            if not isinstance(exc, Exception):
+                self._ready.set_exception(self._cause or McpServerError("connection closed"))
+            if self._cause is None:
                 raise
-        finally:
-            while not self._queue.empty():
-                pending = self._queue.get_nowait()
-                if pending is not None and not pending[1].done():
-                    pending[1].set_exception(McpServerError("connection closed"))
 
     async def request(
         self,
@@ -291,16 +359,51 @@ class _Connection:
         timeout: float,
         connect_timeout: float | None = None,
     ) -> Any:
-        await asyncio.wait_for(asyncio.shield(self._ready), connect_timeout or CONNECT_TIMEOUT)
-        future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
-        await self._queue.put((func, future))
-        return await asyncio.wait_for(future, timeout)
+        """The answer to one call. ``timeout`` starts when the call does, not while it waits
+        for the connection or for a free place."""
+        self._running += 1
+        try:
+            await asyncio.wait_for(asyncio.shield(self._ready), connect_timeout or CONNECT_TIMEOUT)
+            async with self._places:
+                return await self._call(func, timeout)
+        finally:
+            self._running -= 1
+            if self._retired and not self._running:
+                self._stop.set()
+
+    async def _call(self, func: Callable[[Any], Awaitable[Any]], timeout: float) -> Any:
+        if self._stop.is_set() or not self.alive:
+            raise McpServerError("connection closed")
+        call = asyncio.ensure_future(func(self._client))
+        try:
+            await asyncio.wait(
+                {call, self._task}, timeout=timeout, return_when=asyncio.FIRST_COMPLETED
+            )
+            if call.done():
+                self.answered_at = time.monotonic()
+                return call.result()
+            if not self.alive:
+                raise self._cause or McpServerError("connection closed")
+            raise TimeoutError("the server did not answer in time")
+        finally:
+            if not call.done():
+                # The SDK tells the server that nobody waits for this one any more.
+                call.cancel()
+                call.add_done_callback(lambda c: None if c.cancelled() else c.exception())
+                await asyncio.wait({call}, timeout=1)
+
+    async def retire(self) -> None:
+        """Take no new call; close once the calls still running on it have ended."""
+        self._retired = True
+        if not self._running:
+            await self.close()
 
     async def close(self) -> None:
+        """Close now; a call still running fails with "connection closed"."""
         if self.alive:
-            await self._queue.put(None)
+            self._stop.set()
             try:
-                # A connection still opening (a server that never answers) reads no queue:
+                # A connection still opening (a server that never answers) does not look:
                 # it is cut at once instead of after the 5 seconds a live one gets to finish.
                 grace = 5 if self._ready.done() else 0.05
                 await asyncio.wait_for(asyncio.shield(self._task), grace)
@@ -345,8 +448,11 @@ class ExternalServers:
         self._redirect = oauth_redirect_url
         #: Since v0.1.0 the address may come from Remote access, known only at run time.
         self.redirect_source: Callable[[], str | None] | None = None
-        self._connector = connector or default_connector(log_dir)
+        self._connector = connector or default_connector(log_dir, timeout)
         self._connections: dict[str, _Connection] = {}
+        #: Connections that take no new call but still finish one.
+        self._leaving: set[_Connection] = set()
+        self._retiring: set[asyncio.Task[None]] = set()
         self._tools: dict[str, list[RemoteTool]] = {}
         self._errors: dict[str, str] = {}
         self._pending: dict[str, _PendingAuth] = {}
@@ -581,6 +687,7 @@ class ExternalServers:
         async def redirect(url: str) -> None:
             if not interactive:
                 raise McpAuthRequiredError(f"MCP server {server_id!r} needs authorization")
+            check_url(url)  # the owner's browser opens it
             state = parse_qs(urlsplit(url).query).get("state", [""])[0]
             holder["state"] = state
             pending = self._pending.get(f"start:{server_id}")
@@ -622,7 +729,10 @@ class ExternalServers:
     def _open(self, server_id: str, *, interactive: bool = False) -> _Connection:
         row, cfg = self._config(server_id)
         auth = self._oauth_provider(server_id, cfg, interactive=interactive) if cfg.oauth else None
-        return _Connection(lambda: self._connector(server_id, row.transport, cfg, auth))
+        return _Connection(
+            lambda: self._connector(server_id, row.transport, cfg, auth),
+            http=row.transport == "http",
+        )
 
     async def _drop(self, server_id: str) -> None:
         conn = self._connections.pop(server_id, None)
@@ -639,10 +749,27 @@ class ExternalServers:
                 raise ServerDisabledError("the server is disconnected")
             conn = self._open(server_id)
             self._connections[server_id] = conn
+        started = time.monotonic()
         try:
             result = await conn.request(func, timeout)
+        except asyncio.CancelledError:
+            # Stop in the chat, or the Hub's own limit, which ends a moment before ours.
+            if self._silent(conn, started, timeout):
+                self._errors[server_id] = "timeout"
+                task = asyncio.create_task(self._let_go(server_id, conn))
+                self._retiring.add(task)
+                task.add_done_callback(self._retiring.discard)
+            raise
         except Exception as exc:
-            await self._drop(server_id)
+            if answered(exc):
+                self._errors.pop(server_id, None)
+                if conn.http and getattr(exc, "code", None) not in CALL_ERRORS:
+                    # Over HTTP a server also says this way that it no longer knows the
+                    # session (after its own restart): only errors about the call keep it.
+                    await self._let_go(server_id, conn)
+                raise
+            if not isinstance(exc, TimeoutError) or self._silent(conn, started, timeout):
+                await self._let_go(server_id, conn)
             self._errors[server_id] = problem_of(exc)
             logger.warning(
                 "MCP server %s: %s (%s)", server_id, self._errors[server_id], type(exc).__name__
@@ -651,8 +778,26 @@ class ExternalServers:
         self._errors.pop(server_id, None)
         return result
 
-    async def refresh(self, server_id: str, *, actor: str | None = None) -> ServerView:
-        """Connect and read the tool list. A disconnected server stays closed (review F2)."""
+    @staticmethod
+    def _silent(conn: _Connection, started: float, timeout: float) -> bool:
+        """Whether a call given up on waited its time and the server answered nothing at all
+        meanwhile: it hangs, so the next call opens a new connection."""
+        limit = min(timeout, CONNECT_TIMEOUT) if not conn.opened else timeout
+        return conn.answered_at < started and time.monotonic() - started >= limit * 0.9
+
+    async def _let_go(self, server_id: str, conn: _Connection) -> None:
+        """Use ``conn`` for no new call; the ones other chats still run on it may end."""
+        if self._connections.get(server_id) is conn:
+            del self._connections[server_id]
+        self._leaving.add(conn)
+        conn.on_closed(lambda: self._leaving.discard(conn))
+        await conn.retire()
+
+    async def refresh(
+        self, server_id: str, *, actor: str | None = None, quiet: bool = False
+    ) -> ServerView:
+        """Connect and read the tool list. A disconnected server stays closed (review F2).
+        ``quiet``: Eve's own next try, whose failure is not one more line in the audit log."""
         row, _ = self._config(server_id)
         if not row.enabled:
             raise ServerDisabledError("the server is disconnected; connect it again first")
@@ -661,7 +806,8 @@ class ExternalServers:
         except McpAuthRequiredError:
             raise
         except Exception as exc:
-            self._audit.record("mcp.server_refresh", "failure", actor=actor, target=server_id)
+            if not quiet:
+                self._audit.record("mcp.server_refresh", "failure", actor=actor, target=server_id)
             raise McpServerError("cannot reach the MCP server", reason=problem_of(exc)) from exc
         self._tools[server_id] = listing
         self._audit.record(
@@ -674,16 +820,63 @@ class ExternalServers:
         return self.view(server_id)
 
     async def refresh_all(self) -> None:
-        """Best effort at startup: list tools of every enabled server."""
-        for server_id, (_, enabled, _, _) in list(self._rows.items()):
-            if enabled:
+        """Best effort at startup: list tools of every enabled server, a few at a time."""
+        await self._refresh_these([sid for sid, row in self._rows.items() if row[1]])
+
+    async def _refresh_these(self, server_ids: list[str], *, quiet: bool = False) -> None:
+        places = asyncio.Semaphore(OPEN_AT_ONCE)
+
+        async def one(server_id: str) -> None:
+            async with places:
                 with contextlib.suppress(Exception):
-                    await self.refresh(server_id)
+                    await self.refresh(server_id, quiet=quiet)
+
+        await asyncio.gather(*(one(sid) for sid in server_ids))
+
+    async def loop(self) -> None:
+        """Read every server's tools when Eve starts, then try the ones that were not up yet
+        again (a computer that restarts: n8n often comes up after Eve), with growing pauses."""
+        await self.refresh_all()
+        tries: dict[str, tuple[int, float]] = {}
+        while True:
+            now = time.monotonic()
+            missing = [sid for sid in list(self._rows) if self._unread(sid)]
+            tries = {
+                sid: tries.get(sid) or (0, now + RETRY_PAUSES[0]) for sid in missing
+            }  # a server that is there again starts from the first pause next time
+            due = [sid for sid, (_, at) in tries.items() if now >= at]
+            for sid in due:
+                count = tries[sid][0] + 1
+                tries[sid] = (count, now + RETRY_PAUSES[min(count, len(RETRY_PAUSES) - 1)])
+            with contextlib.suppress(Exception):
+                await self._refresh_these(await asyncio.to_thread(self._signed_in, due), quiet=True)
+                await asyncio.to_thread(trim_logs, self.log_dir)
+            await asyncio.sleep(RETRY_TICK)
+
+    def _unread(self, server_id: str) -> bool:
+        """An enabled server whose tools could not be read, for a reason that may pass."""
+        row = self._rows.get(server_id)
+        problem = self._errors.get(server_id)
+        return bool(
+            row and row[1] and server_id not in self._tools and problem and problem not in NO_RETRY
+        )
+
+    def _signed_in(self, server_ids: list[str]) -> list[str]:
+        """Without the servers that wait for the owner's sign-in."""
+        out: list[str] = []
+        for server_id in server_ids:
+            with contextlib.suppress(NotFoundError):
+                cfg = self.stored_config(server_id)
+                if not cfg.oauth or SecretTokenStorage(self._secrets, server_id).connected():
+                    out.append(server_id)
+        return out
 
     async def close(self) -> None:
         """Close every connection (app shutdown)."""
-        for server_id in list(self._connections):
-            await self._drop(server_id)
+        live, self._connections = list(self._connections.values()), {}
+        await asyncio.gather(
+            *(conn.close() for conn in [*live, *self._leaving]), return_exceptions=True
+        )
 
     # -- OAuth -------------------------------------------------------------------------------
 
@@ -796,18 +989,62 @@ def _short(exc: BaseException) -> str:
     return text[:300]
 
 
+#: JSON-RPC errors about one call: unknown method, wrong arguments.
+CALL_ERRORS = {-32601, -32602}
+#: The SDK's stand-in for an HTTP 4xx or 5xx without an answer inside.
+HTTP_ERROR = "Server returned an error response"
+
+
+def answered(exc: BaseException) -> bool:
+    """Whether ``exc`` is an error the server gave as its answer: it is there and well, only
+    this call was refused. A lost connection or session and a timeout are not."""
+    from mcp.shared.exceptions import (
+        ConnectionClosedError,
+        MCPError,
+        RequestTimeoutError,
+        SessionNotFoundError,
+    )
+
+    return (
+        isinstance(exc, MCPError)
+        and not isinstance(exc, ConnectionClosedError | RequestTimeoutError | SessionNotFoundError)
+        and exc.message != HTTP_ERROR
+    )
+
+
+def trim_logs(log_dir: Path) -> None:
+    """Keep the end of each server's error log once it passes ``LOG_MAX_BYTES``. The server
+    holds the file open in append mode, so it is cut in place."""
+    for path in log_dir.glob("mcp-*.log"):
+        with contextlib.suppress(OSError):
+            if path.stat().st_size <= LOG_MAX_BYTES:
+                continue
+            fd = hostos.open_fd(path, os.O_RDWR | hostos.O_NOFOLLOW)
+            with os.fdopen(fd, "r+b") as log:
+                log.seek(-LOG_KEEP_BYTES, os.SEEK_END)
+                kept = log.read(LOG_KEEP_BYTES).partition(b"\n")[2]
+                log.seek(0)
+                log.truncate()
+                log.write(kept)
+
+
 def problem_of(exc: BaseException) -> str:
     """Why a server could not be reached, as a code the page has a sentence for (QA4-006).
 
     The exception text itself is internal and English ("unhandled errors in a TaskGroup",
     "[Errno 2] ...") and is never shown: ``timeout``, ``command_not_found``,
-    ``command_not_allowed``, ``unreachable``, ``http_status``, ``closed`` or ``failed``."""
+    ``command_not_allowed``, ``unreachable``, ``address_refused``, ``http_status``, ``closed`` or
+    ``failed``."""
     leaf = exc
     for _ in range(8):  # the MCP client wraps the cause in task groups
         if isinstance(leaf, BaseExceptionGroup) and leaf.exceptions:
             leaf = leaf.exceptions[0]
+        elif type(leaf).__name__ == "ConnectionClosedError" and leaf.__cause__ is not None:
+            leaf = leaf.__cause__  # the network error of the one call that failed
         else:
             break
+    if isinstance(leaf, AddressRefusedError):
+        return "address_refused"
     names = {cls.__name__ for cls in type(leaf).__mro__}
     if isinstance(leaf, TimeoutError) or "TimeoutException" in names:
         return "timeout"
@@ -819,7 +1056,9 @@ def problem_of(exc: BaseException) -> str:
         return "http_status"
     if isinstance(leaf, OSError) or "TransportError" in names:
         return "unreachable"
-    if "closed" in str(leaf).lower():
+    if str(leaf) == HTTP_ERROR:
+        return "http_status"
+    if "closed" in str(leaf).lower() or "SessionNotFoundError" in names:
         return "closed"
     return "failed"
 
@@ -865,8 +1104,9 @@ def render_result(result: Any) -> str:
     return "\n".join(parts)
 
 
-def default_connector(log_dir: Path) -> Connector:
-    """Real transports: stdio subprocess or Streamable HTTP via the ``mcp`` SDK."""
+def default_connector(log_dir: Path, timeout: float) -> Connector:
+    """Real transports: stdio subprocess or Streamable HTTP via the ``mcp`` SDK. ``timeout``:
+    the limit of one tool call, which always ends before the one of the HTTP client."""
 
     @asynccontextmanager
     async def connect(
@@ -892,9 +1132,17 @@ def default_connector(log_dir: Path) -> Connector:
             return
         if not cfg.url:
             raise McpServerError(f"MCP server {server_id!r} has no URL")
+        hooks = {"request": [sign_in_guard(cfg.url)]} if auth is not None else None
+        limits = httpx2.Timeout(30.0, read=max(300.0, timeout + 30.0))
         async with (
-            httpx2.AsyncClient(headers=cfg.headers, auth=auth, timeout=60.0) as http,
-            Client(streamable_http_client(cfg.url, http_client=http)) as client,
+            httpx2.AsyncClient(
+                headers=cfg.headers, auth=auth, timeout=limits, event_hooks=hooks
+            ) as http,
+            # A network error on one call fails that call only: the calls of other chats on
+            # this connection go on (RQA2-02).
+            Client(
+                streamable_http_client(cfg.url, http_client=http, keep_open_on_network_error=True)
+            ) as client,
         ):
             yield client
 

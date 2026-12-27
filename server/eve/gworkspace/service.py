@@ -40,6 +40,7 @@ import httpx
 
 from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
+from eve.core.tls import shared_tls
 from eve.gworkspace.client import Approval, GoogleAuthError, GoogleMcp, RemoteTool, render
 from eve.gworkspace.services import (
     REACHES_OTHERS,
@@ -356,7 +357,10 @@ class GoogleWorkspace:
         """Google's token endpoint. Errors carry Google's error code, never what was sent."""
         try:
             async with httpx.AsyncClient(
-                transport=self._transport, timeout=HTTP_TIMEOUT, follow_redirects=False
+                transport=self._transport,
+                timeout=HTTP_TIMEOUT,
+                follow_redirects=False,
+                verify=shared_tls(),
             ) as client:
                 response = await client.post(TOKEN_URL, data=form)
             payload = response.json()
@@ -461,7 +465,10 @@ class GoogleWorkspace:
         revoked = False
         try:
             async with httpx.AsyncClient(
-                transport=self._transport, timeout=HTTP_TIMEOUT, follow_redirects=False
+                transport=self._transport,
+                timeout=HTTP_TIMEOUT,
+                follow_redirects=False,
+                verify=shared_tls(),
             ) as client:
                 answer = await client.post(REVOKE_URL, data={"token": account.refresh_token})
             revoked = answer.status_code == 200
@@ -542,7 +549,10 @@ class GoogleWorkspace:
         for last in (False, True):
             try:
                 async with httpx.AsyncClient(
-                    transport=self._transport, timeout=MAIL_TIMEOUT, follow_redirects=False
+                    transport=self._transport,
+                    timeout=MAIL_TIMEOUT,
+                    follow_redirects=False,
+                    verify=shared_tls(),
                 ) as client:
                     response = await client.post(
                         SEND_URL, json={"raw": raw}, headers={"Authorization": f"Bearer {token}"}

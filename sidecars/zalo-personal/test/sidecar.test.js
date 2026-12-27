@@ -216,6 +216,81 @@ test('bridge start with rejected saved login reports logged_out', async () => {
   assert.deepEqual(eve.events[0], { type: 'status', state: 'logged_out', reason: 'session_expired' });
 });
 
+test('bridge: no network at the start or a closed socket: the saved login is tried again (v0.1.34)', async () => {
+  const store = await tempStore();
+  await store.save({ imei: 'i', cookie: [], userAgent: 'ua' });
+  const eve = fakeEve();
+  const apis = [];
+  const offline = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+  const answers = [offline(), Object.assign(new Error('Failed to fetch login info: Bad Gateway'), { name: 'ZcaApiError' })];
+  const gone = () => Object.assign(new Error('Đăng nhập thất bại'), { name: 'ZcaApiError' });
+  let calls = 0;
+  const bridge = new Bridge({
+    createZalo: () => ({
+      login: async () => {
+        calls += 1;
+        const answer = answers.shift();
+        if (answer) throw answer;
+        apis.push(fakeApi());
+        return apis.at(-1);
+      },
+    }),
+    store,
+    eve,
+    limiter: instantLimiter(),
+    reconnectMs: [5, 5, 5],
+  });
+  const until = async (ok) => {
+    for (let i = 0; i < 200 && !ok(); i += 1) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(ok());
+  };
+  const told = () => eve.events.splice(0).map((e) => [e.state, e.reason]);
+  await bridge.start();
+  assert.deepEqual(told(), [['logged_out', 'reconnecting']]);
+  await until(() => bridge.state === 'logged_in');
+  assert.deepEqual([calls, told()], [3, [['logged_out', 'reconnecting'], ['logged_in', undefined]]]);
+  // The socket closed and the library gave up; then Zalo says the login is over: no more tries.
+  answers.push(offline(), gone());
+  apis[0].listener.emit('closed', 1006, '');
+  assert.equal(bridge.api, null);
+  await until(() => bridge.reason === 'session_expired');
+  assert.deepEqual(told(), [['logged_out', 'reconnecting'], ['logged_out', 'reconnecting'], ['logged_out', 'session_expired']]);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(calls, 5);
+  // Another connection of the same login took over: trying again would only take turns with it.
+  await bridge.start();
+  apis[1].listener.emit('closed', 3000, '');
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual([calls, bridge.reason], [6, 'closed_3000']);
+  // The owner logs out, or scans a new code, while a try is waiting.
+  await bridge.start();
+  apis[2].listener.emit('closed', 1006, '');
+  await bridge.logout();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual([calls, bridge.reason], [7, 'logout']);
+  // A closed event of an earlier connection does not touch the present one.
+  await store.save({ imei: 'i', cookie: [], userAgent: 'ua' });
+  await bridge.start();
+  apis[2].listener.emit('closed', 1006, '');
+  assert.equal(bridge.api, apis[3]);
+  assert.equal(calls, 8);
+});
+
+test('bridge: the waits between tries grow, and start over after a connection that held (v0.1.34)', async () => {
+  let now = 0;
+  const bridge = new Bridge({ createZalo: () => ({}), store: await tempStore(), eve: fakeEve(), limiter: instantLimiter(), now: () => now, reconnectMs: [100_000, 200_000] });
+  const tries = [];
+  for (const up of [0, 1000, 1000, 300_000, 1000]) {
+    const api = fakeApi();
+    bridge.attach(api);
+    now += up;
+    api.listener.emit('closed', 1006, '');
+    clearTimeout(bridge.reconnectTimer);
+    tries.push(bridge.reconnects);
+  }
+  assert.deepEqual(tries, [1, 2, 3, 1, 2]);
+});
+
 async function withServer(bridge, fn) {
   const server = buildServer({ bridge, secret: SECRET });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

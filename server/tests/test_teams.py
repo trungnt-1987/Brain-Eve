@@ -11,13 +11,15 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
 from eve.core.errors import ConflictError, NotFoundError
+from eve.mcp.background import NO_ANSWER
 from eve.mcp.types import Level, Tool, ToolContext
 from eve.providers.base import ProviderEvent, ProviderRequest, ToolCall
 from eve.state import AppState
 from eve.teams.models import TeamApproval, TeamJob, TeamStep, TeamTurn
-from eve.teams.runner import directives
+from eve.teams.runner import IDLE_SECONDS, TICK_SECONDS, directives
 from eve.teams.service import InvalidTeamError, TeamConfirmError
 from tests.conftest import login
 from tests.fakes import FakeProvider
@@ -230,6 +232,47 @@ def test_job_plans_works_and_synthesizes(brain: AppState) -> None:
     assert "Đã vẽ ảnh" in provider.requests[2].messages[0].content
     assert any(m.kind == "result" for m in brain.teams.messages(tid))
     assert any("xong việc" in i.title for i in brain.jobs.inbox.items())
+    # "Mức dùng" by Model reads these (QA3-12), with tools and without.
+    with brain.db.session() as session:
+        turns = session.query(TeamTurn).filter(TeamTurn.job_id == job.id).all()
+        assert [(t.provider, t.model) for t in turns] == [("fake", "fake-1")] * 3
+
+
+def test_a_step_without_a_word_is_asked_once_more_then_fails(brain: AppState) -> None:
+    """RQA3-02: such a step was "Xong" with "(không có nội dung)" in the group."""
+    call = ToolCall(id="t1", name="brain_search", arguments={"query": "kho"})
+    provider = Play(["kế hoạch", call, "", "Kho còn 12 máy.", "tổng kết"])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    job_id = brain.teams.post(tid, "Kho?", client_msg_id="c-0000201", as_job=True, actor="t").job.id  # type: ignore[union-attr]
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert job.status == "done"
+    assert job.step_list[1].output == "Kho còn 12 máy."
+    asked = provider.requests[3]
+    assert not asked.tools
+    assert "## brain_search" in asked.messages[-1].content
+
+    silent: list[list[Any]] = [["kế hoạch", call, "", ""], [""], ["kế hoạch", "ok", ""]]
+    for number, answers in enumerate(silent):
+        provider.answers = list(answers)
+        job_id = brain.teams.post(
+            tid, "Kho?", client_msg_id=f"c-000021{number}", as_job=True, actor="t"
+        ).job.id  # type: ignore[union-attr]
+        drain(brain)
+        job = brain.teams.job(tid, job_id)
+        assert (job.status, job.blocked) == ("blocked", "error")
+        assert NO_ANSWER in job.blocked_note
+        assert job.step_list[-1].status == "error"
+    assert not [m for m in brain.teams.messages(tid) if "không có nội dung" in m.text]
+
+
+def test_a_reply_without_a_word_says_so(brain: AppState) -> None:
+    tid, _ = team_with(brain, Play([""]), "Bán hàng")
+    brain.teams.post(tid, "Chào", client_msg_id="c-0000220", actor="t")
+    drain(brain)
+    assert brain.teams.messages(tid)[-1].text.endswith(f"chưa trả lời được: {NO_ANSWER}")
+    with brain.db.session() as session:
+        assert session.query(TeamTurn).one().status == "error"
 
 
 def test_outside_action_is_held_and_runs_once_after_approval(brain: AppState) -> None:
@@ -313,6 +356,53 @@ def test_plan_approval_changes_and_approve(brain: AppState) -> None:
     assert [s.status for s in job.step_list if s.kind == "work"] == ["cancelled", "done"]
 
 
+@pytest.mark.parametrize("action", ["changes", "reject", "approve"])
+def test_question_while_planning_voids_the_old_parts(brain: AppState, action: str) -> None:
+    """QA3-09: the plan is made again after the decision; only the new parts run."""
+    ask = block("ask_approval", title="Thuê thợ chụp ảnh 5 triệu")
+    old = block("assign", agent="Bán hàng", brief="CŨ thuê thợ chụp ảnh")
+    new = block("assign", agent="Bán hàng", brief="MỚI chỉ viết bài")
+    provider = Play([f"Kế hoạch A {old} {ask}", f"Kế hoạch B {new}", "làm xong", "tổng kết"])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    job_id = brain.teams.post(
+        tid, "Giới thiệu bình", client_msg_id="c-0000071", as_job=True, actor="t"
+    ).job.id  # type: ignore[union-attr]
+    drain(brain)
+    [card] = brain.teams.approvals(tid)
+    assert card.kind == "question"
+    decide(brain, tid, card.id, action, actor="t", key="k-00000071", note="bỏ chụp ảnh")
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert job.status == "done"
+    assert [(s.brief, s.status) for s in job.step_list if s.kind == "work"] == [
+        ("CŨ thuê thợ chụp ảnh", "cancelled"),
+        ("MỚI chỉ viết bài", "done"),
+    ]
+
+
+def test_questions_while_planning_do_not_pile_up_whole_job_parts(brain: AppState) -> None:
+    ask = block("ask_approval", title="Chọn hướng nào")
+    provider = Play([f"hỏi 1 {ask}", f"hỏi 2 {ask}", f"hỏi 3 {ask}", "kế hoạch", "làm", "tổng"])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    job_id = brain.teams.post(tid, "Việc", client_msg_id="c-0000072", as_job=True, actor="t").job.id  # type: ignore[union-attr]
+    for i in range(3):
+        drain(brain)
+        [card] = brain.teams.approvals(tid)
+        decide(brain, tid, card.id, "changes", actor="t", key=f"k-0000008{i}", note="hỏi lại")
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert job.status == "done"
+    work = [s.status for s in job.step_list if s.kind == "work"]
+    assert work == ["cancelled", "cancelled", "cancelled", "done"]
+
+
+def test_a_pinned_decision_needs_visible_text(brain: AppState) -> None:
+    tid, _ = team_with(brain, FakeProvider(), "Bán hàng")
+    with pytest.raises(InvalidTeamError, match="empty decision"):
+        brain.teams.pin(tid, actor="t", text="\x00\x01")
+    assert brain.teams.pin(tid, actor="t", text="\x00Dòng 1\nDòng 2")["text"] == "Dòng 1\nDòng 2"
+
+
 def test_limits_block_and_extend(brain: AppState) -> None:
     provider = Play(["kế hoạch", "làm", "tổng kết"])
     tid, _ = team_with(brain, provider, "Bán hàng")
@@ -335,6 +425,71 @@ def test_model_without_tools_stops_the_job(brain: AppState) -> None:
     job = brain.teams.job(tid, job_id)
     assert (job.status, job.blocked) == ("blocked", "no_tools")
     assert "Đổi Model" in job.blocked_note
+
+
+@pytest.mark.parametrize("where", ["_next_step", "_begin_step_checked", "_job_state"])
+def test_a_database_error_between_steps_stops_the_job(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    """DEV5-10: the job is not left "running" for ever; "Thử lại" finishes it."""
+    provider = Play(["kế hoạch", "làm", "tổng kết"])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    job_id = brain.teams.post(tid, "Việc", client_msg_id="c-0000091", as_job=True, actor="t").job.id  # type: ignore[union-attr]
+    runner = brain.team_runner
+    broken = {where: 1, "_block": 1}
+
+    def once(name: str) -> None:
+        real = getattr(runner, name)
+
+        def call(*args: Any) -> Any:
+            if broken[name]:
+                broken[name] -= 1
+                raise OperationalError("x", None, Exception("database is locked"))
+            return real(*args)
+
+        monkeypatch.setattr(runner, name, call)
+
+    once(where)
+    once("_block")  # the first try at stopping it fails too
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert (job.status, job.blocked) == ("blocked", "error")
+    assert "Thử lại" in job.blocked_note
+    brain.teams.command(tid, job_id, "retry", actor="t")
+    drain(brain)
+    assert brain.teams.job(tid, job_id).status == "done"
+
+
+def test_an_error_while_a_step_is_stored_runs_the_step_again(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = Play(["kế hoạch", "làm lần 1", "làm lần 2", "tổng kết"])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    job_id = brain.teams.post(tid, "Việc", client_msg_id="c-0000092", as_job=True, actor="t").job.id  # type: ignore[union-attr]
+    runner = brain.team_runner
+    real = runner._after_step
+    failed: list[int] = []
+
+    def after(step: TeamStep, *args: Any) -> str:
+        if step.kind == "work" and not failed:
+            failed.append(1)
+            raise OperationalError("x", None, Exception("disk I/O error"))
+        return real(step, *args)
+
+    def lost(*_: Any) -> None:
+        raise OperationalError("x", None, Exception("disk I/O error"))
+
+    monkeypatch.setattr(runner, "_after_step", after)
+    monkeypatch.setattr(runner, "_step_failed", lost)
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert (job.status, job.blocked) == ("blocked", "error")
+    assert [s.status for s in job.step_list] == ["done", "error"]
+    brain.teams.command(tid, job_id, "retry", actor="t")
+    drain(brain)
+    job = brain.teams.job(tid, job_id)
+    assert job.status == "done"
+    assert [s.output for s in job.step_list if s.kind == "work"] == ["làm lần 2"]
 
 
 def test_restart_gives_back_or_resumes(brain: AppState) -> None:
@@ -369,6 +524,60 @@ def test_restart_gives_back_or_resumes(brain: AppState) -> None:
         step = session.query(TeamStep).one()
         assert (step.status, step.resumes) == ("pending", 1)
         assert session.get(TeamJob, job_id).status == "queued"  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize("lost_step", ["_keep_lessons", "_finish_turn"])
+def test_a_database_error_after_a_reply_closes_the_turn(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch, lost_step: str
+) -> None:
+    """RQA3-01: the answer was in the group, the turn stayed "running" for ever."""
+    tid, _ = team_with(brain, Play(["Chào."]), "Bán hàng")
+    runner = brain.team_runner
+    real = getattr(runner, lost_step)
+    failed: list[int] = []
+
+    def flaky(*args: Any) -> Any:
+        if not failed:
+            failed.append(1)
+            raise OperationalError("x", None, Exception("database is locked"))
+        return real(*args)
+
+    monkeypatch.setattr(runner, lost_step, flaky)
+    brain.teams.post(tid, "Chào", client_msg_id="c-0000230", actor="t")
+    drain(brain)
+    with brain.db.session() as session:
+        assert [t.status for t in session.query(TeamTurn)] == ["done"]
+    assert failed
+
+
+def test_a_restart_never_answers_a_message_twice(brain: AppState) -> None:
+    """RQA3-01: the answer was posted but the end of its turn was not stored."""
+    provider = Play(["Chào."])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    brain.teams.post(tid, "Chào", client_msg_id="c-0000231", actor="t")
+    drain(brain)
+    with brain.db.session() as session:
+        session.query(TeamTurn).update({"status": "running", "finished_at": None})
+    assert brain.team_runner.recover() == {"requeued": 0, "resumed": 0, "stopped": 0}
+    drain(brain)
+    assert len(provider.requests) == 1
+    assert [m.text for m in brain.teams.messages(tid)][1:] == ["Chào", "Chào."]
+    with brain.db.session() as session:
+        assert session.query(TeamTurn).one().status == "done"
+
+
+def test_stop_closes_a_reply_nobody_writes(brain: AppState) -> None:
+    tid, _ = team_with(brain, FakeProvider(), "Bán hàng")
+    for number in range(2):
+        brain.teams.post(tid, f"Chào {number}", client_msg_id=f"c-000024{number}", actor="t")
+    with brain.db.session() as session:
+        session.query(TeamTurn).update({"status": "running"})
+        first, second = (t.id for t in session.query(TeamTurn).order_by(TeamTurn.id))
+    brain.team_runner._answering.add(second)  # this one is being written
+    assert brain.teams.stop_replies(tid, actor="t") == 1
+    with brain.db.session() as session:
+        assert session.get(TeamTurn, first).status == "cancelled"  # type: ignore[union-attr]
+        assert session.get(TeamTurn, second).status == "running"  # type: ignore[union-attr]
 
 
 def test_edit_voids_older_steps_and_cancel(brain: AppState) -> None:
@@ -603,6 +812,69 @@ def test_cancelled_job_runs_no_more_tools_and_secrets_are_not_held(brain: AppSta
     assert brain.team_runner._still_running(10**6, 10**6) is False
 
 
+@pytest.mark.parametrize("approved", [False, True])
+def test_cancel_ends_a_running_tool_and_the_next_job_starts(
+    brain: AppState, approved: bool
+) -> None:
+    """R3B-01: the job said "Đã huỷ" while its tool ran on and the next one waited for it."""
+    ended: list[str] = []
+    began: list[str] = []
+
+    async def slow(args: dict[str, Any], ctx: ToolContext) -> str:
+        began.append(args["to"])
+        try:
+            await asyncio.sleep(60)
+        finally:
+            ended.append(args["to"])
+        return "sent"
+
+    brain.tooling.hub.register(
+        Tool(
+            name="send_mail",
+            description="Send an email.",
+            parameters={"type": "object", "properties": {"to": {"type": "string"}}},
+            level=Level.FULL if approved else Level.READONLY,
+            source="builtin",
+            handler=slow,
+        )
+    )
+    calls = [
+        ToolCall(id=f"t{n}", name="send_mail", arguments={"to": f"{n}@example.com"}) for n in (1, 2)
+    ]
+    first: list[str | ToolCall] = ["ok", *calls, "chờ duyệt"] if approved else ["ok", calls[0]]
+    provider = Play([*first, "ok", "phần hai", "Xong việc hai."])
+    tid, _ = team_with(brain, provider, "Bán hàng")
+    brain.teams.post(tid, "Việc một", client_msg_id="c-0000031", as_job=True, actor="t")
+    if approved:
+        drain(brain)
+        for card in brain.teams.approvals(tid):
+            decide(brain, tid, card.id, "approve", actor="t", key=f"k-000000{card.id}")
+
+    async def scenario() -> None:
+        loop = asyncio.create_task(brain.team_runner.loop_forever())
+        try:
+            while not began:
+                await asyncio.sleep(0.01)
+            [one] = brain.teams.jobs(tid)
+            await asyncio.to_thread(brain.teams.command, tid, one.id, "cancel", actor="t")
+            await asyncio.to_thread(
+                brain.teams.post, tid, "Việc hai", client_msg_id="c-0000032", as_job=True, actor="t"
+            )
+            while "done" not in {j.status for j in brain.teams.jobs(tid)}:
+                await asyncio.sleep(0.01)
+        finally:
+            loop.cancel()
+            await asyncio.gather(loop, return_exceptions=True)
+
+    asyncio.run(real_timeout(scenario()))
+    assert (began, ended) == (["1@example.com"], ["1@example.com"])  # the second call never ran
+    assert sorted(j.status for j in brain.teams.jobs(tid)) == ["cancelled", "done"]
+    assert brain.team_runner._live == {}
+    with brain.db.session() as session:  # nothing of the cancelled job waits for ever (R4-05)
+        left = session.query(TeamStep).filter(TeamStep.status.in_(("pending", "running"))).all()
+        assert [(s.kind, s.status) for s in left] == []
+
+
 def test_click_key_of_another_team_is_not_found(brain: AppState) -> None:
     calls: list[dict[str, Any]] = []
     sent_tool(brain, calls)
@@ -616,3 +888,37 @@ def test_click_key_of_another_team_is_not_found(brain: AppState) -> None:
     decide(brain, tid, card.id, "reject", actor="t", key="k-00000009", note="không")
     with pytest.raises(NotFoundError):
         decide(brain, other.id, card.id, "reject", actor="t", key="k-00000009")
+
+
+def test_the_loop_looks_less_often_while_no_team_works(
+    brain: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV1-01, DEV3-06: 30 looks a minute per Brain for nothing; new work still starts at once."""
+    runner = brain.team_runner
+    waits: list[float] = []
+    real = asyncio.wait_for
+
+    async def wait_for(waiter: Any, timeout: float) -> Any:
+        waits.append(timeout)
+        return await real(waiter, timeout)
+
+    async def scenario() -> None:
+        monkeypatch.setattr("eve.teams.runner.asyncio.wait_for", wait_for)
+        loop = asyncio.create_task(runner.loop_forever())
+        while not waits:
+            await asyncio.sleep(0.01)
+        assert waits == [IDLE_SECONDS]
+        runner._tasks["job:x"] = asyncio.create_task(asyncio.sleep(60))  # something runs
+        runner.kick()  # does not wait for the 10 seconds
+        while len(waits) < 2:
+            await asyncio.sleep(0.01)
+        assert waits[1] == TICK_SECONDS
+        loop.cancel()
+        await asyncio.gather(loop, return_exceptions=True)
+
+    asyncio.run(real_timeout(scenario()))
+
+
+async def real_timeout(work: Any) -> None:
+    async with asyncio.timeout(20):
+        await work

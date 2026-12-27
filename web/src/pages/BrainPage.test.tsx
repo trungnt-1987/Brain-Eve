@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../i18n';
 import { setCsrfToken } from '../api';
 import { BrainsValueProvider } from '../brains/BrainsContext';
+import type { HistoryEntry } from '../brainApi';
 import i18n from '../i18n';
+import { deletionOf } from '../notes/DeletedNote';
 import { asPhone, PhoneScreen } from '../test-phone';
 import { answerConfirm, BRAIN, jsonResponse, routedFetch } from '../test-utils';
 import { loadDisplay, resetDisplay } from '../ui/display';
@@ -232,6 +234,34 @@ describe('BrainPage', () => {
     expect(await screen.findByText('Đã lưu')).toBeInTheDocument();
   });
 
+  it('saves the last words when another screen is opened at once', async () => {
+    api.queue(`PUT /api/brain/notes/${A.path}`, jsonResponse(200, { note: { ...A, body: `${A.body}x` }, commit: null, merged: true }));
+    const page = renderPage(`/brain?note=${encodeURIComponent(A.path)}`);
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Ngưỡng cảnh báo' });
+    await user.click(screen.getByRole('button', { name: 'Soạn' }));
+    await user.type(screen.getByLabelText('Nội dung Markdown'), 'x');
+    expect(calls('PUT', '/api/brain/notes/')).toHaveLength(0);
+    page.unmount();
+    expect(calls('PUT', '/api/brain/notes/')).toHaveLength(1);
+    expect(bodyOf(calls('PUT', '/api/brain/notes/')[0])).toMatchObject({ body: `${A.body}x`, base_hash: HASH });
+    await waitFor(() => expect(localStorage.getItem(`eve.brain.draft.${BRAIN.id}:${A.path}`)).toBeNull());
+  });
+
+  it('sends a draft kept in this browser to the server without another key', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const text = `${A.body} Nháp.`;
+    localStorage.setItem(`eve.brain.draft.${BRAIN.id}:${A.path}`, JSON.stringify({ base: HASH, body: text, at: Date.now() }));
+    api.queue(`PUT /api/brain/notes/${A.path}`, jsonResponse(200, { note: { ...A, body: text }, commit: null, merged: true }));
+    renderPage(`/brain?note=${encodeURIComponent(A.path)}`);
+    expect(await screen.findByText(/Đã khôi phục bản nháp/)).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(2100);
+    });
+    await waitFor(() => expect(calls('PUT', '/api/brain/notes/')).toHaveLength(1));
+    expect(bodyOf(calls('PUT', '/api/brain/notes/')[0])).toMatchObject({ body: text });
+  });
+
   it('adds a tag and saves it at once', async () => {
     api.queue(`PUT /api/brain/notes/${B.path}`, jsonResponse(200, { note: { ...B, tags: ['mang'] }, commit: 'c' }));
     renderPage(`/brain?note=${encodeURIComponent(B.path)}`);
@@ -388,6 +418,44 @@ describe('BrainPage', () => {
     expect(JSON.parse(String(calls('POST', '/api/brain/revert')[0]?.[1]?.body))).toEqual({ sha: 'abc1234' });
     expect(await screen.findByText('Đã khôi phục ghi chú.')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Ngưỡng cảnh báo' })).toBeInTheDocument();
+  });
+
+  it('shows the history of a note that is gone and brings it back (QA2-14)', async () => {
+    const path = 'skills/viet-email/SKILL.md';
+    const gone = () => jsonResponse(404, { error: { code: 'not_found', message: 'note not found' } });
+    const rows = [
+      { sha: 'del1234', date: '2026-12-26T08:00:00+07:00', message: 'eve: delete skills/viet-email/ (trung)' },
+      { sha: 'old1234', date: '2026-12-20T08:00:00+07:00', message: 'eve: save skills/viet-email/SKILL.md (trung)' },
+    ];
+    const old = { ...A, path, title: 'Viết email', body: 'Bản cũ của kỹ năng.' };
+    api.queue(`GET /api/brain/notes/${path}`, gone());
+    api.queue('GET /api/brain/history', jsonResponse(200, rows));
+    api.queue('GET /api/brain/history/version', jsonResponse(200, old));
+    api.queue('POST /api/brain/revert', jsonResponse(200, { commit: 'def5678' }));
+    api.queue(`GET /api/brain/notes/${path}`, jsonResponse(200, old));
+    renderPage(`/brain?note=${encodeURIComponent(path)}`);
+    const user = userEvent.setup();
+    expect(await screen.findByText(/Ghi chú này không còn/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xem lịch sử' }));
+    const box = within(screen.getByRole('dialog', { name: 'Lịch sử của ghi chú đã xoá' }));
+    // The deletion itself is no version to read; the one before it is.
+    await user.click(await box.findByRole('button', { name: /Tạo ghi chú/ }));
+    expect(await box.findByText('Bản cũ của kỹ năng.')).toBeInTheDocument();
+    await user.click(box.getByRole('button', { name: 'Quay lại danh sách' }));
+    expect(box.queryByRole('button', { name: /^Xoá/ })).not.toBeInTheDocument();
+    await user.click(box.getByRole('button', { name: 'Khôi phục bản trước khi xoá' }));
+    await waitFor(() => expect(calls('POST', '/api/brain/revert')).toHaveLength(1));
+    expect(JSON.parse(String(calls('POST', '/api/brain/revert')[0]?.[1]?.body))).toEqual({ sha: 'del1234' });
+    expect(await screen.findByText('Đã khôi phục ghi chú.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('undoes a deletion as a whole only when it took this note or its skill', () => {
+    const entry = (target: string) => ({ sha: 'abc1234', date: '', message: `eve: delete ${target} (trung)` }) as HistoryEntry;
+    expect(deletionOf('notes/a (1).md', entry('notes/a (1).md'))).toBe('abc1234');
+    expect(deletionOf('skills/x/SKILL.md', entry('skills/x/'))).toBe('abc1234');
+    expect(deletionOf('notes/du-an/a.md', entry('notes/du-an/'))).toBeNull();
+    expect(deletionOf('notes/a.md', undefined)).toBeNull();
   });
 
   it('closes and opens the note panel and remembers it', async () => {
@@ -615,5 +683,23 @@ describe('Second Brain on a phone (v0.1.29)', () => {
     await user.keyboard('nguong');
     await user.click(await screen.findByRole('button', { name: '1 ghi chú khớp. Xem trong danh sách' }));
     expect(await screen.findByRole('button', { name: /^Ngưỡng cảnh báo/ })).toBeInTheDocument();
+  });
+
+  it('keeps the note that was opened last when an older one answers later (DEV4-05)', async () => {
+    let late: (r: Response) => void = () => undefined;
+    api.queue(`GET /api/brain/notes/${A.path}`, new Promise<Response>((done) => (late = done)));
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Danh sách' }));
+    const table = await screen.findByRole('table');
+    await user.click(within(table).getByRole('button', { name: /Ngưỡng/ }));
+    await user.click(within(table).getByRole('button', { name: /Kiểm tra/ }));
+    expect(await screen.findByRole('heading', { name: 'Kiểm tra hằng tuần' })).toBeInTheDocument();
+    await act(async () => {
+      late(jsonResponse(200, A));
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(screen.getByRole('heading', { name: 'Kiểm tra hằng tuần' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Ngưỡng cảnh báo' })).toBeNull();
   });
 });

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import logging
 import re
 from collections.abc import Callable
@@ -26,9 +27,11 @@ import httpx
 from eve.channels.base import USER_AGENT
 from eve.chatbots.look import MediaFetchError
 from eve.chatbots.media import FILE_MAX_BYTES, Attachment
-from eve.chatbots.runtime import ChatbotRuntime, Incoming
-from eve.chatbots.store import AccountView, ChatbotStore
+from eve.chatbots.runtime import ChatbotRuntime, HandOver, Incoming
+from eve.chatbots.store import AccountView, ChatbotStore, file_title, map_link, moment
+from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
+from eve.core.tls import never_sent, shared_tls
 from eve.security.secrets import SecretStore
 
 logger = logging.getLogger("eve.chatbots.telegram")
@@ -89,7 +92,8 @@ class TelegramApi:
             )
         except TimeoutError:
             raise TelegramError(
-                "Telegram: no answer from api.telegram.org (the server may not reach Telegram)"
+                "Telegram: no answer from api.telegram.org (the server may not reach Telegram)",
+                unknown=True,
             ) from None
 
     async def _call(self, method: str, body: dict[str, Any] | None, *, read_timeout: float) -> Any:
@@ -99,11 +103,15 @@ class TelegramApi:
                 headers={"User-Agent": USER_AGENT},
                 transport=self._transport,
                 follow_redirects=False,
+                verify=shared_tls(),
             ) as client:
                 response = await client.post(f"{API}/bot{self._token}/{method}", json=body or {})
         except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:
+            unsent = never_sent(exc)
             raise TelegramError(
-                f"Telegram: cannot reach the platform ({type(exc).__name__})"
+                f"Telegram: cannot reach the platform ({type(exc).__name__})",
+                unsent=unsent,
+                unknown=not unsent,
             ) from None
         try:
             payload = response.json()
@@ -117,7 +125,10 @@ class TelegramApi:
                 raise TelegramError(
                     "Telegram: another program reads this bot's messages (webhook or poller)"
                 )
-            raise TelegramError(f"Telegram: {method} was refused (HTTP {status})")
+            raise TelegramError(
+                f"Telegram: {method} was refused (HTTP {status})",
+                unknown=status >= 500 and not isinstance(payload, dict),
+            )
         return payload.get("result")
 
     async def file(self, file_id: str) -> bytes:
@@ -135,6 +146,7 @@ class TelegramApi:
                     headers={"User-Agent": USER_AGENT},
                     transport=self._transport,
                     follow_redirects=False,
+                    verify=shared_tls(),
                 ) as client,
                 client.stream("GET", f"{API}/file/bot{self._token}/{path}") as response,
             ):
@@ -241,6 +253,14 @@ def parse_update(
     files = _attachments(message)
     if files and kind == "file":
         kind = files[0].shape  # a picture sent as a file, a moving picture (GIF)
+    sent = message.get({"file": "document", "location": "location"}.get(kind, ""))
+    if not text and isinstance(sent, dict):
+        # In words: the name of the file, a link to the map.
+        text = (
+            file_title(sent.get("file_name"))
+            if kind == "file"
+            else map_link(sent.get("latitude"), sent.get("longitude"))
+        )
     first = str(sender.get("first_name") or "")
     last = str(sender.get("last_name") or "")
     name = (f"{first} {last}".strip() or str(sender.get("username") or ""))[:100]
@@ -260,6 +280,7 @@ def parse_update(
         kind=kind,
         files=files,
         album=str(message.get("media_group_id") or "")[:64],
+        at=moment(message.get("date")) or utcnow(),
     )
     return item, None
 
@@ -432,20 +453,30 @@ class TelegramChatbots:
             ),
             default=None,
         )
-        if top is not None:
-            # Saved before answering: a message is never answered twice after a restart.
-            await asyncio.to_thread(self.store.account_state, account.id, offset=top + 1)
+        given: list[HandOver] = []
+        asked: list[str] = []
         for update in updates:
-            item, asked_id = parse_update(
-                update, account, account.bot_id or "", account.external_id
-            )
+            try:
+                item, asked_id = parse_update(
+                    update, account, account.bot_id or "", account.external_id
+                )
+            except Exception:  # one odd message must not come back for ever and stop the others
+                logger.warning("a Telegram update could not be read", exc_info=True)
+                continue
             if asked_id is not None:
-                try:
-                    await self.send(account, asked_id, "", f"Mã cuộc chat này: {asked_id}")
-                except EveError as exc:
-                    logger.info("chatbot /id not answered: %s", exc.message)
+                asked.append(asked_id)
             elif item is not None:
-                self.runtime.spawn(self.runtime.receive(item))
+                given.append(functools.partial(self.runtime.receive, item))
+        # Stored first, then the offset: Telegram forgets what lies before it (RQA4-01). A message
+        # read twice after a restart is known by its id and not answered twice.
+        await self.runtime.take_all(given)
+        if top is not None:
+            await asyncio.to_thread(self.store.account_state, account.id, offset=top + 1)
+        for chat_id in asked:
+            try:
+                await self.send(account, chat_id, "", f"Mã cuộc chat này: {chat_id}")
+            except EveError as exc:
+                logger.info("chatbot /id not answered: %s", exc.message)
 
 
 def _is_int(value: object) -> bool:

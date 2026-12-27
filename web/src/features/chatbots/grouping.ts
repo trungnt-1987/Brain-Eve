@@ -4,7 +4,7 @@
 // - a grey date pill in the middle where a new day starts ("Hôm nay", "Hôm qua", "T2 14/12/2026");
 // - messages in a row from the same sender within a few minutes form one run: the name and the
 //   avatar show on its first bubble only, the time (hour and minute, no date) on its last bubble.
-import { currentOptions, formatDate, sameDay } from '../../ui/datetime';
+import { currentOptions, formatDate, formatter, sameDay } from '../../ui/datetime';
 import type { InboxMessage } from './api';
 
 /** A new run starts after this long without a message, like Zalo's time breaks. */
@@ -52,7 +52,7 @@ const WEEKDAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** The weekday (0 = Sunday) of ``when`` in the chosen time zone. */
 function weekdayOf(when: string, timeZone: string | undefined): number {
-  const name = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short' }).format(new Date(when));
+  const name = formatter('en-US', { timeZone, weekday: 'short' }).format(new Date(when));
   const index = WEEKDAY_EN.indexOf(name);
   return index >= 0 ? index : new Date(when).getDay();
 }

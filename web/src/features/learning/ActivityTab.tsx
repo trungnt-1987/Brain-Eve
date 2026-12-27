@@ -4,6 +4,7 @@
 // default), the learning log, and the technical details. M12 (owner, 02/12): the on/off switch
 // moved to the summary line of the page; the tab is two cards (settings, "Nhật ký học gần
 // đây") and the log is a table: time, chat, result.
+import type { TFunction } from 'i18next';
 import { CircleAlert, CircleCheck, CircleMinus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -109,6 +110,11 @@ function NumberField({
   );
 }
 
+/** Why a run failed, in words; a code without words yet shows as it is. */
+function runError(t: TFunction, code: string): string {
+  return t(`learn.activity.runErrors.${code}`, { defaultValue: code });
+}
+
 function RunRow({ run }: { run: Run }) {
   const { t } = useTranslation();
   const title =
@@ -126,7 +132,7 @@ function RunRow({ run }: { run: Run }) {
             {title}
           </Link>
         )}
-        {run.error && <small className="lrn-log-error">{run.error}</small>}
+        {run.error && <small className="lrn-log-error">{runError(t, run.error)}</small>}
       </td>
       <td className="lrn-log-result">
         <span className={`lrn-badge lrn-run-${run.status}`}>
@@ -149,7 +155,7 @@ function PhoneRun({ run }: { run: Run }) {
     <PhoneItem
       mark={<Icon className={run.status === 'error' ? 'err' : run.status === 'ok' ? 'ok' : 'quiet'} aria-hidden="true" />}
       title={gone ? t('learn.activity.runGone') : run.conversation_title || t('learn.activity.runUntitled')}
-      sub={run.error ? `${facts.join(' · ')}: ${run.error}` : facts.join(' · ')}
+      sub={run.error ? `${facts.join(' · ')}: ${runError(t, run.error)}` : facts.join(' · ')}
       wrap={Boolean(run.error)}
       to={gone ? undefined : `/chat?c=${encodeURIComponent(run.conversation_id)}`}
       go={!gone}

@@ -17,6 +17,7 @@ import { useKept, useKeptAnswer, useKeptNote } from '../../ui/useKept';
 import { type ModelsAccount, type ModelsCard, sendSigninCallback, signinState, startBrowserSignin, startSignin, stopSignin } from './api';
 import type { CardActions } from './CardPanel';
 import { modelsError } from './common';
+import { useCopy } from '../../ui/copy';
 
 /** How often the box asks the server (the server asks OpenAI at most once per its interval). */
 const LOOK_MS = 5_000;
@@ -47,7 +48,7 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
   const [code, setCode] = useKept(`${kept}.code`, '');
   const [label, setLabel] = useKept(`${kept}.label`, '');
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, copy, resetCopied] = useCopy(0);
   const [error, setError] = useKeptNote(`${kept}.error`, '');
   const [way, setWay] = useKept<Way>(`${kept}.way`, 'device');
   /** The browser way: OpenAI's sign-in page, and the address pasted back. */
@@ -74,14 +75,14 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
         const now = await startSignin(card.id, body);
         setSession(now.run);
         setCode(now.user_code ?? '');
-        setCopied(false);
+        resetCopied();
       }
     } catch (err) {
       setError(modelsError(err, t));
     } finally {
       setBusy(false);
     }
-  }, [account, card.id, label, setCode, setLink, setPasted, setSession, t, way, setError]);
+  }, [account, card.id, label, setCode, setLink, setPasted, setSession, t, way, setError, resetCopied]);
 
   function clear() {
     setSession('');
@@ -154,15 +155,6 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
     clear();
     setError('');
     onCancel?.();
-  }
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
   }
 
   return (
@@ -262,7 +254,7 @@ export function ChatGPTSignIn({ card, run, account, askLabel = false, autoStart 
                 <code className="md-user-code" aria-label={t('models.chatgpt.step2')}>
                   {code}
                 </code>
-                <button type="button" className="secondary" onClick={() => void copy()}>
+                <button type="button" className="secondary" onClick={() => copy(code)}>
                   {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
                   {copied ? t('models.chatgpt.copied') : t('models.chatgpt.copy')}
                 </button>

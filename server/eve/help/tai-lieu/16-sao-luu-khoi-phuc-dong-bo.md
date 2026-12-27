@@ -1,6 +1,6 @@
 # 16. Sao lưu, khôi phục và đồng bộ GitHub
 
-Cách bảo vệ dữ liệu Eve: sao lưu trên máy, sao lưu lên Google Drive, Tệp khoá khôi phục, mã hoá, lịch tự động, khôi phục khi Eve đang chạy hoặc trên máy mới, đồng bộ ghi chú với GitHub. Phiên bản áp dụng: v0.1.33. Từ khoá: sao lưu, backup, Sao lưu ngay, Kiểm tra khôi phục, Tệp khoá khôi phục, Google Drive, OneDrive, mã hoá, khôi phục, máy mới, Đồng bộ với GitHub, Client ID.
+Cách bảo vệ dữ liệu Eve: sao lưu trên máy, sao lưu lên Google Drive, Tệp khoá khôi phục, mã hoá, lịch tự động, khôi phục khi Eve đang chạy hoặc trên máy mới, đồng bộ ghi chú với GitHub. Phiên bản áp dụng: v0.1.34. Từ khoá: sao lưu, backup, Sao lưu ngay, Kiểm tra khôi phục, Tệp khoá khôi phục, Google Drive, OneDrive, mã hoá, khôi phục, máy mới, Đồng bộ với GitHub, Client ID.
 
 ## Khái niệm
 
@@ -20,7 +20,7 @@ Eve cần một ứng dụng Google (OAuth client) để xin quyền. Eve không
 
 ### Các bước sao lưu lên Google Drive lần đầu?
 Từ khoá: sao lưu đám mây lần đầu, Tải Tệp khoá khôi phục, Nhập lại mã khôi phục, Kết nối Google Drive, Mã ngắn, Lịch sao lưu tự động.
-Làm lần lượt: (1) Tải Tệp khoá khôi phục (nhập mật khẩu hoặc PIN và mã 6 số, tải eve-tep-khoa-khoi-phuc-<ngày>.json) và cất ngoại tuyến (USB, trình quản lý mật khẩu), không gửi qua chat hay email. (2) Nhập lại mã khôi phục trong tệp (dạng XXXXX-XXXXX-…, 6 nhóm) rồi Xác nhận. (3) Google Drive: sửa Tên thư mục (mặc định Eve Brain Backup), bấm Kết nối, nhập mã 6 số; Eve hiện link, mã QR và Mã ngắn: mở trên điện thoại hoặc máy tính, đăng nhập Google, nhập mã ngắn, cho phép. (4) Bật Lịch sao lưu tự động và chọn giờ; máy tắt đúng giờ thì chạy bù khi bật lại. Eve chỉ thấy các tệp do chính Eve tạo.
+Làm lần lượt: (1) Tải Tệp khoá khôi phục (nhập mật khẩu hoặc PIN, thêm mã 6 số khi đã bật xác thực 2 lớp, tải eve-tep-khoa-khoi-phuc-<ngày>.json) và cất ngoại tuyến (USB, trình quản lý mật khẩu), không gửi qua chat hay email. (2) Nhập lại mã khôi phục trong tệp (dạng XXXXX-XXXXX-…, 6 nhóm) rồi Xác nhận. (3) Google Drive: sửa Tên thư mục (mặc định Eve Brain Backup), bấm Kết nối, nhập mã 6 số; Eve hiện link, mã QR và Mã ngắn: mở trên điện thoại hoặc máy tính, đăng nhập Google, nhập mã ngắn, cho phép. (4) Bật Lịch sao lưu tự động và chọn giờ; máy tắt đúng giờ thì chạy bù khi bật lại. Eve chỉ thấy các tệp do chính Eve tạo.
 
 ### OneDrive và Synology có dùng được không?
 Từ khoá: OneDrive, Synology, đích dự phòng, chưa kiểm thử, ẩn OneDrive, Microsoft client ID.
@@ -28,7 +28,7 @@ Hiện chưa nên dựa vào hai đích này. OneDrive: code có sẵn nhưng d�
 
 ### Mã hoá bản sao lưu là gì, tắt được không?
 Từ khoá: mã hoá sao lưu, Tệp khoá khôi phục, mất tệp khoá, tắt mã hoá, Tôi hiểu rủi ro, Google không đọc được.
-Mặc định bật: bản sao lưu được mã hoá bằng mã trong Tệp khoá khôi phục trước khi rời máy chủ, nên Google chỉ lưu tệp đã mã hoá, tên tệp cũng được xáo. Mất Tệp khoá khôi phục (và mã) thì không khôi phục được bản mã hoá; đây là rủi ro lớn nhất, nên cất ở nhiều nơi an toàn. Có thể xem lại mã hoặc tải lại tệp ở Cài đặt hệ thống > Tài khoản và bảo mật > Khoá khôi phục sao lưu (cần mật khẩu hoặc PIN và mã 6 số). Tắt mã hoá cần mã 6 số và tích "Tôi hiểu rủi ro" (không khuyến khích), việc tắt được ghi vào Nhật ký bảo mật.
+Mặc định bật: bản sao lưu được mã hoá bằng mã trong Tệp khoá khôi phục trước khi rời máy chủ, nên Google chỉ lưu tệp đã mã hoá, tên tệp cũng được xáo. Mất Tệp khoá khôi phục (và mã) thì không khôi phục được bản mã hoá; đây là rủi ro lớn nhất, nên cất ở nhiều nơi an toàn. Có thể xem lại mã hoặc tải lại tệp ở Cài đặt hệ thống > Tài khoản và bảo mật > Khoá khôi phục sao lưu (cần mật khẩu hoặc PIN, thêm mã 6 số khi đã bật xác thực 2 lớp). Tắt mã hoá cần mã 6 số và tích "Tôi hiểu rủi ro" (không khuyến khích), việc tắt được ghi vào Nhật ký bảo mật.
 
 ## Khôi phục
 

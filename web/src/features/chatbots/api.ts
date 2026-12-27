@@ -194,8 +194,6 @@ export const addZalo = (zaloAccount: string, label: string) =>
     zalo_account: zaloAccount,
     label,
   });
-export const renameAccount = (id: string, label: string) =>
-  request<Account>("PATCH", `${accounts}/${id}`, { label });
 export const checkAccount = (id: string) =>
   request<Account>("POST", `${accounts}/${id}/check`);
 export const removeAccount = (id: string) =>
@@ -403,7 +401,10 @@ export interface InboxMessage {
   media?: InboxMedia | null;
   /** The other files of a message that carries several (an album on Messenger). */
   more?: InboxMedia[];
+  /** Why it did not go out; "sending" while it waits its turn at the channel. */
   error: string;
+  /** Whether "Gửi lại" is of use (false: the customer has a newer answer already). */
+  can_resend?: boolean;
   skip_reason: string;
   skip_label: string;
   pinned: boolean;
@@ -511,8 +512,6 @@ export function listConversations(f: InboxFilter = {}, background = false) {
     bg(background),
   );
 }
-export const needsYou = () =>
-  request<{ count: number }>("GET", `${inbox}/needs-you`);
 export const getConversation = (id: number, background = false) =>
   request<ConversationDetail>(
     "GET",
@@ -594,6 +593,10 @@ export const setChatTag = (id: number, tagId: number, on: boolean) =>
   request<null>("POST", `${inbox}/${id}/tags`, { tag_id: tagId, on });
 export const pinMessage = (id: number, messageId: number, on: boolean) =>
   request<null>("POST", `${inbox}/${id}/pins`, { message_id: messageId, on });
+/** "Gửi lại" on an answer of the bot that did not go out: 409 with a reason when it fails again,
+ *  404 when it went out in the meantime. */
+export const resendMessage = (id: number, messageId: number) =>
+  request<null>("POST", `${inbox}/${id}/messages/${messageId}/resend`);
 export const blockChat = (id: number, on: boolean) =>
   request<{ remote: boolean }>("POST", `${inbox}/${id}/block`, { on });
 export const leaveGroup = (id: number) =>

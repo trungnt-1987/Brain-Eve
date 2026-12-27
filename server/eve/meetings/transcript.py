@@ -376,7 +376,9 @@ class Transcripts:
         self.count(heard.model, heard.tokens_in, heard.tokens_out)
         with self._lock, self._db.session() as session:
             chunk = session.get(MeetingChunk, task.chunk_id)
-            if chunk is None:  # the meeting was removed, or it is heard anew
+            # The meeting was removed, or it is heard anew. SQLite gives the number of a removed
+            # row again: it may be a piece of another meeting by now.
+            if chunk is None or chunk.meeting_id != task.meeting_id:
                 return
             chunk.state, chunk.error = "done", None
             chunk.turns = json.dumps(speech.dump(turns), ensure_ascii=False)
@@ -419,7 +421,7 @@ class Transcripts:
         with self._lock, self._db.session() as session:
             chunk = session.get(MeetingChunk, task.chunk_id)
             row = session.get(Meeting, task.meeting_id)
-            if chunk is None or row is None:
+            if chunk is None or chunk.meeting_id != task.meeting_id or row is None:
                 return
             if problem.code == "quota" and problem.again_at is not None:
                 row.wait_until = datetime.fromtimestamp(problem.again_at, UTC)

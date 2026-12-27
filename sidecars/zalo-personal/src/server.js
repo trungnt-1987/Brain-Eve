@@ -15,6 +15,8 @@ const MAX_BODY = 64 * 1024;
 const MAX_FILE_BODY = 36 * 1024 * 1024;
 const BIG_BODY = new Set(['/accounts/send_file']);
 const BIG_AT_ONCE = 2;
+const REF = /^[0-9a-f]{16,64}$/;
+const MAX_WAIT_MS = 15_000;
 const SIGNATURE = /^v1=[0-9a-f]{64}$/;
 
 /** Cheap checks before a body is read: a fresh timestamp and a well-formed signature header, so
@@ -58,11 +60,13 @@ const STATUS = {
   invalid_text: 400,
   busy: 409,
   logged_in: 409,
+  account_changed: 409,
   hourly_limit: 429,
   too_large: 413,
   not_found: 404,
   bad_media: 400,
   media_unavailable: 502,
+  refused: 502,
 };
 
 /** A time boundary from Eve: epoch ms, or null. */
@@ -93,15 +97,36 @@ function accountRoutes(accounts) {
     '/accounts/remove': (input) => accounts.remove(input.id),
     '/accounts/threads': (input) =>
       accounts.entry(input.id).bridge.threads(input.query, ['user', 'group'].includes(input.type) ? input.type : 'all'),
-    '/accounts/messages': (input) =>
-      accounts.entry(input.id).bridge.messages({ threadId: input.thread_id, since: ms(input.since), limit: int(input.limit, 50, 1, 100) }),
-    '/accounts/send': (input) =>
-      accounts.entry(input.id).bridge.sendTo(input.thread_id, input.text, input.thread_type, {
-        replyTo: input.reply_to ?? null,
-        styles: input.styles ?? null,
-        purpose: purposeOf(input),
-        mention: input.mention ?? null,
-      }),
+    '/accounts/messages': (input) => {
+      // Only a chatbot reads oldest first: Eve wants the wake-ups again, whatever she said before.
+      if (input.oldest_first === true) accounts.feedOffUntil = 0;
+      return accounts.entry(input.id).bridge.messages({
+        threadId: input.thread_id,
+        since: ms(input.since),
+        limit: int(input.limit, 50, 1, 100),
+        oldestFirst: input.oldest_first === true,
+      });
+    },
+    '/accounts/send': (input) => {
+      const { bridge } = accounts.entry(input.id);
+      const send = () =>
+        bridge.sendTo(input.thread_id, input.text, input.thread_type, {
+          replyTo: input.reply_to ?? null,
+          styles: input.styles ?? null,
+          purpose: purposeOf(input),
+          mention: input.mention ?? null,
+        });
+      // An Eve before v0.1.34 gives no name and waits until the message is out.
+      return refOf(input) ? bridge.sendNamed(refOf(input), waitOf(input), send) : send();
+    },
+    '/accounts/sent': async (input) => {
+      const { bridge } = accounts.entry(input.id);
+      try {
+        return await bridge.sentState(refOf(input), waitOf(input));
+      } catch (error) {
+        return { status: 'failed', error: codeOf(error) }; // the send failed, not this question
+      }
+    },
     // v0.0.3 3D: Zalo cá nhân đầy đủ (the sample's 15 tools).
     '/accounts/mark_read': (input) => accounts.entry(input.id).bridge.markRead(input.cursor),
     '/accounts/history': (input) =>
@@ -145,6 +170,21 @@ function accountRoutes(accounts) {
     '/accounts/aliases': (input) => accounts.entry(input.id).bridge.aliasList(input.user_id ?? null, input.refresh === true),
     '/accounts/alias': (input) => accounts.entry(input.id).bridge.setAlias(input.user_id, typeof input.alias === 'string' ? input.alias : ''),
   };
+}
+
+function refOf(input) {
+  return typeof input.ref === 'string' && REF.test(input.ref) ? input.ref : null;
+}
+
+function waitOf(input) {
+  return int(input.wait_ms, 0, 0, MAX_WAIT_MS);
+}
+
+/** "refused": Zalo answered no. "internal" says nothing about what Zalo did: a message may have
+ * gone out (R3S-01). */
+function codeOf(error) {
+  if (error?.name === 'ZcaApiError' && Number.isInteger(error.code)) return 'refused';
+  return error?.code && STATUS[error.code] ? error.code : 'internal';
 }
 
 /** "bot": a chatbot answering a chat that wrote (v0.0.3 Đợt 3, 3A); "owner": the owner's own
@@ -224,7 +264,7 @@ export function buildServer({ bridge = null, accounts = null, secret, now = () =
         reply(res, 404, { error: 'not_found' });
       }
     } catch (error) {
-      const code = error?.code && STATUS[error.code] ? error.code : 'internal';
+      const code = codeOf(error);
       if (code === 'internal') log('error', 'request failed', { error: error?.name });
       reply(res, STATUS[code] ?? 500, { error: code });
     } finally {

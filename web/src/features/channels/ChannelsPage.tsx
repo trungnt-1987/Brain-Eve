@@ -23,7 +23,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { ApiError } from "../../api";
-import { copyText } from "../../chat/copy";
+import { copyOrSay, useCopy } from "../../ui/copy";
 import { TotpPrompt } from "../../components/TotpPrompt";
 import { type AgentSummary, listAgents } from "../partners/api";
 import {
@@ -36,6 +36,7 @@ import {
   type ChannelInfo,
   checkChannel,
   listChannels,
+  namedChannels,
   OAUTH_CHANNELS,
   type PairingCode,
   registerWebhook,
@@ -179,13 +180,8 @@ export function ChannelsPage() {
   const { t } = useTranslation();
   const phone = usePhone();
   const [loaded, setChannels] = useState<ChannelInfo[] | null>(null);
-  // The name of a channel in the page's language (the server sends the Vietnamese one).
   const channels = useMemo(
-    () =>
-      loaded?.map((c) => ({
-        ...c,
-        label: t(`channels.name.${c.id}`, { defaultValue: c.label }),
-      })) ?? null,
+    () => (loaded ? namedChannels(loaded, t) : null),
     [loaded, t],
   );
   const [secrets, setSecretsState] = useState<Record<string, SecretInfo>>({});
@@ -386,7 +382,7 @@ function ChannelPanel({
   // Counts "Zalo switched on just now": the accounts list then goes to the QR code.
   const [scan, setScan] = useState(0);
   const [pairing, setPairing] = useKept<PairingCode | null>(`channel.${ch.id}.pairing`, null);
-  const [copied, setCopied] = useState(false);
+  const [copied, copy] = useCopy();
   const status = statusOf(ch);
   const steps = t(`channels.guides.${ch.id}`, {
     returnObjects: true,
@@ -609,17 +605,6 @@ function ChannelPanel({
       fields
     );
 
-  async function copyUrl() {
-    if (!where) return;
-    try {
-      await navigator.clipboard.writeText(where);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
-
   let line: ReactNode = t(`channels.line.${status}`);
   if (status === "ok") {
     line = (
@@ -781,7 +766,7 @@ function ChannelPanel({
             <button
               type="button"
               className="btn-icon"
-              onClick={() => void copyUrl()}
+              onClick={() => copy(where)}
               aria-label={
                 copied ? t("channels.copied") : t("channels.copy")
               }
@@ -1280,7 +1265,7 @@ function CopyCode({ text }: { text: string }) {
       type="button"
       className="secondary btn-sm"
       onClick={() => {
-        void copyText(text).then(setDone);
+        void copyOrSay(text).then(setDone);
       }}
     >
       {done ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}

@@ -9,13 +9,15 @@ hidden files (``.git``, ``.obsidian``) and symlinks are refused.
 
 from __future__ import annotations
 
+import copy
 import os
 import re
 import tempfile
 import threading
 import time
+import unicodedata
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -30,6 +32,10 @@ FOLDERS = ("memory", "skills", "agents", "workflows", "notes", "sources", "wiki"
 MAX_NOTE_BYTES = 1_000_000
 #: Autosaves of one note within this many seconds of the first become one commit (round 9 N1).
 EDIT_SESSION_SECONDS = 600
+#: A note file must be this old before what was read from it is kept (time stamps of some disks
+#: are two seconds coarse), and this many bytes of notes at most are kept for one Brain.
+_SETTLED_NS = 3_000_000_000
+_PARSED_CHARS = 16_000_000
 _SEGMENT = re.compile(r"^[^\x00-\x1f<>:\"\\|?*]{1,120}$")
 
 _README = """# Eve vault
@@ -104,10 +110,25 @@ def normalize_path(path: str, *, notes_only: bool = True) -> str:
             or part.startswith(".")
             or not _SEGMENT.match(part)
             or not hostos.plain_name(part)
+            or not hostos.name_fits(part)
         ):
             raise InvalidPathError("path has a forbidden segment")
     if notes_only and not raw.lower().endswith(".md"):
         raise InvalidPathError("only .md notes are allowed")
+    return "/".join(parts)
+
+
+def settled(root: Path, rel: str) -> str:
+    """``rel`` with composed (NFC) names for what is new; a file or folder that is there under a
+    decomposed name (from a Mac: "e" and its accent as two characters) keeps it. Without this
+    the same Vietnamese name typed on two computers gives two notes that look alike (QA2-19)."""
+    if unicodedata.is_normalized("NFC", rel):
+        return rel
+    at, parts = root, []
+    for part in rel.split("/"):
+        name = part if (at / part).exists() else unicodedata.normalize("NFC", part)
+        parts.append(name)
+        at = at / name
     return "/".join(parts)
 
 
@@ -124,6 +145,8 @@ class BrainStore:
         # Note path -> the login session whose editing commit is HEAD (see ``write``).
         self._editing: dict[str, str | None] = {}
         self._repo: GitRepo | None = None
+        # Note path -> (what the file looked like on disk, the note read from it): see ``notes``.
+        self._parsed: dict[str, tuple[tuple[int, ...], Note]] = {}
 
     @property
     def lock(self) -> threading.Lock:
@@ -197,7 +220,7 @@ class BrainStore:
 
     # ----------------------------------------------------------------- reads
     def _file(self, path: str, *, notes_only: bool = True) -> tuple[str, Path]:
-        rel = normalize_path(path, notes_only=notes_only)
+        rel = settled(self.root, normalize_path(path, notes_only=notes_only))
         full = self.root / rel
         root = self.root.resolve()
         for parent in [full, *full.parents]:
@@ -248,11 +271,44 @@ class BrainStore:
         yield from sorted(found)
 
     def notes(self, folder: str | None = None) -> list[Note]:
-        """Every note (optionally under one folder)."""
+        """Every note (optionally under one folder).
+
+        A note whose file did not change since the last look is not read again (DEV3-03). An
+        edit made outside Eve (Obsidian, git) changes the file's time or size and is seen at
+        once; a file changed in the last moments is always read, as two saves can share one
+        time stamp."""
+        before = self._parsed
+        settled = time.time_ns() - _SETTLED_NS
+        kept: dict[str, tuple[tuple[int, ...], Note]] = {}
+        room = _PARSED_CHARS
         result = []
         for rel in self.iter_paths(folder):
-            text = (self.root / rel).read_text(encoding="utf-8", errors="replace")
-            result.append(parse_note(rel, text))
+            full = self.root / rel
+            stat = full.stat()
+            mark = (stat.st_mtime_ns, stat.st_size, stat.st_ctime_ns, stat.st_ino)
+            known = before.get(rel)
+            if known is not None and known[0] == mark:
+                note = known[1]
+            else:
+                note = parse_note(rel, full.read_text(encoding="utf-8", errors="replace"))
+            if max(stat.st_mtime_ns, stat.st_ctime_ns) < settled and stat.st_size <= room:
+                room -= stat.st_size
+                kept[rel] = (mark, note)
+            # Its own dict and lists: a caller may change them.
+            result.append(
+                replace(
+                    note,
+                    frontmatter=copy.deepcopy(note.frontmatter),
+                    links=list(note.links),
+                    tags=list(note.tags),
+                )
+            )
+        if folder:  # the other folders were not looked at
+            under = folder.strip("/") + "/"
+            others = {rel: had for rel, had in before.items() if not rel.startswith(under)}
+            if sum(mark[1] for mark, _ in others.values()) <= room:
+                kept = others | kept
+        self._parsed = kept
         return result
 
     def modified_at(self, rel: str) -> datetime | None:

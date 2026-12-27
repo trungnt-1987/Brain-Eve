@@ -39,6 +39,7 @@ import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { NameSheet, PhoneChips, PhoneItem } from '../../ui/phoneKit';
 import { ActionSheet, Said, type SheetEntry } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
+import { useTurn } from '../../ui/useTurn';
 import {
   type Change,
   countText,
@@ -202,14 +203,18 @@ export function FilesPage() {
     [params, setParams],
   );
 
+  const listTurn = useTurn();
   const load = useCallback(async () => {
+    const mine = listTurn();
     try {
-      setListing(await listFolder(folder));
+      const next = await listFolder(folder);
+      if (!mine()) return; // another folder was opened meanwhile
+      setListing(next);
       setFailed(null);
     } catch (err) {
-      setFailed(t('files.loadFailed', { message: message(err) }));
+      if (mine()) setFailed(t('files.loadFailed', { message: message(err) }));
     }
-  }, [folder, t]);
+  }, [folder, listTurn, t]);
 
   useEffect(() => {
     void load();
@@ -606,7 +611,9 @@ export function FilesPage() {
           onChange={(text) => setOpen({ ...open, text, state: open.state === 'conflict' ? 'conflict' : 'unsaved' })}
           onSave={() => void save()}
           onReload={() =>
-            void readText(open.file.path).then((file) => setOpen({ file, text: file.text, state: 'saved' }))
+            void readText(open.file.path).then((file) =>
+              setOpen((now) => (now?.file.path === file.path ? { file, text: file.text, state: 'saved' } : now)),
+            )
           }
         />
       )}

@@ -16,9 +16,10 @@ import { answerConfirm, jsonResponse, routedFetch, withoutBrainPrefix } from '..
 import { setConfirmHandler } from '../../ui/confirm';
 import { noteStep } from '../../ui/layers';
 import './i18n';
+import * as dates from './dates';
 import { RelatedTasks } from './RelatedTasks';
 import { TasksPage } from './TasksPage';
-import { UNDO_MS, useUndo } from './UndoToasts';
+import { inNote, UNDO_MS, useUndo } from './UndoToasts';
 
 const CARD = {
   id: 'k1',
@@ -169,6 +170,35 @@ afterEach(() => {
 
 const setup = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
+describe('Nhiệm vụ, "Eve làm" left open', () => {
+  it('shows the next and last time of a job once it has fired, without a word from the user (RQA3-04)', async () => {
+    // Two minutes from now, then a day later; the first look finds the server still at work.
+    const due = { ...JOB, next_run_at: '2026-11-27T03:02:00Z', last_run_at: null };
+    let rows: object[] = [due];
+    const rest = api.fn.getMockImplementation() as typeof fetch;
+    const isList = (url: unknown) => /\/jobs(\?|$)/.test(String(url));
+    api.fn.mockImplementation((input, init) =>
+      isList(input) ? Promise.resolve(jsonResponse(200, rows)) : rest(input, init),
+    );
+    const reads = () => api.fn.mock.calls.filter(([url]) => isList(url));
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    renderAt('/tasks?tab=eve');
+    expect(await screen.findByText(/10:02/)).toBeInTheDocument();
+    await wait(100_000);
+    expect(reads()).toHaveLength(1);
+    await wait(23_000);
+    expect(reads()).toHaveLength(2);
+    rows = [{ ...JOB, next_run_at: '2026-11-28T03:02:00Z', last_run_at: '2026-11-27T03:02:00Z' }];
+    await wait(10_500);
+    expect(reads()).toHaveLength(3);
+    expect(screen.getByText(/28\/11\/2026 10:02/)).toBeInTheDocument();
+    // These reads do not keep the session awake.
+    expect((reads().at(-1)?.[1]?.headers as Record<string, string>)['X-Eve-Background']).toBe('1');
+    await wait(60_000);
+    expect(reads()).toHaveLength(3);
+  });
+});
+
 describe('Nhiệm vụ, "Của tôi"', () => {
   it('counts the chips and moves every late task to today, with "Hoàn tác"', async () => {
     const user = setup();
@@ -214,6 +244,19 @@ describe('Nhiệm vụ, "Của tôi"', () => {
     expect(field).toHaveAttribute('aria-invalid', 'true');
     await user.type(field, 'V');
     expect(screen.queryByText('Chưa nhập tên việc.')).not.toBeInTheDocument();
+  });
+
+  it('draws the cards of the board once, not with every key of a new task', async () => {
+    const user = setup();
+    renderAt('/tasks');
+    const card = await screen.findByRole('button', { name: 'Mở thẻ Cấu hình VLAN' });
+    const drawn = vi.spyOn(dates, 'isOverdue');
+    await user.type(screen.getByRole('textbox', { name: 'Thêm việc…' }), 'Gọi nhà cung cấp');
+    expect(drawn).not.toHaveBeenCalled();
+    // What a card does is still what the page does now.
+    await user.click(card);
+    expect(await screen.findByRole('complementary', { name: 'Chi tiết việc' })).toBeInTheDocument();
+    drawn.mockRestore();
   });
 
   it('deletes only after 8 seconds, and "Hoàn tác" keeps the card', async () => {
@@ -294,6 +337,50 @@ describe('Nhiệm vụ, "Của tôi"', () => {
     } finally {
       setConfirmHandler(null);
     }
+  });
+
+  it('marks several ticked rows done with one note, one "Hoàn tác" for all, a long title cut (QA3-005)', async () => {
+    const cards = [1, 2, 3].map((n) => ({ ...CARD, id: `b${n}`, title: `Việc ${n}`, position: n }));
+    const moves: { id: string; column: string }[] = [];
+    const routes: Record<string, (init?: RequestInit) => Response> = {
+      'GET /api/kanban': () => jsonResponse(200, { backlog: cards, todo: [], doing: [], done: [] }),
+      'GET /api/kanban/done': () => jsonResponse(200, []),
+      'GET /api/projects': () => jsonResponse(200, []),
+    };
+    for (const c of cards) {
+      routes[`POST /api/kanban/cards/${c.id}/move`] = (init) => {
+        const { column } = JSON.parse(String(init?.body)) as { column: string };
+        moves.push({ id: c.id, column });
+        return jsonResponse(200, { ...c, column, version: c.version + 1 });
+      };
+    }
+    api = routedFetch(routes);
+    vi.stubGlobal('fetch', api.fn);
+    const user = setup();
+    renderAt('/tasks');
+    await screen.findByRole('button', { name: 'Mở thẻ Việc 1' });
+    await user.click(screen.getByRole('button', { name: 'Danh sách' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Chọn tất cả dòng trên trang này' }));
+    await user.click(within(screen.getByRole('region', { name: 'Thao tác với các dòng đã chọn' })).getByRole('button', { name: 'Đánh dấu xong' }));
+    expect(await screen.findByText('Đã xong 3 nhiệm vụ.')).toBeInTheDocument();
+    const undoButtons = screen.getAllByRole('button', { name: 'Hoàn tác' });
+    expect(undoButtons).toHaveLength(1);
+    await user.click(undoButtons[0] as HTMLElement);
+    await waitFor(() => expect(moves.filter((m) => m.column === 'backlog').map((m) => m.id)).toEqual(['b1', 'b2', 'b3']));
+    expect(inNote('x'.repeat(300))).toHaveLength(61);
+  });
+
+  it('says "Đang tải…" on "Eve làm" until the list was read, not "none" (QA3-006)', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    api.queue('GET /api/jobs', new Promise<Response>((done) => (answer = done)));
+    renderAt('/tasks?tab=eve');
+    expect((await screen.findAllByText('Đang tải…')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Chưa có lời nhắc nào.')).toBeNull();
+    await act(async () => {
+      answer(jsonResponse(200, []));
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('Chưa có lời nhắc nào.')).toBeInTheDocument();
   });
 
   it('keeps the "Hoàn tác" of every waiting delete in reach, however many (QA3-002)', async () => {

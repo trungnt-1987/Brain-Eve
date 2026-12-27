@@ -29,6 +29,7 @@ import re
 import threading
 import time
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -184,6 +185,23 @@ def _extra_files(folder: Path) -> tuple[str, ...]:
             continue
         found.append(rel.as_posix())
     return tuple(found[:IMPORT_MAX_FILES])
+
+
+def switch_off_with_code(folder: Path) -> bool:
+    """A skill in the file of a whole Brain that carries more than Markdown (a script, or code
+    in a .txt, RSEC-N02) starts OFF, like an imported skill. True when it was on."""
+    if not any(p.is_file() and p.suffix.lower() != ".md" for p in folder.rglob("*")):
+        return False
+    was_on = False
+    for smd in folder.iterdir():
+        if smd.name.casefold() != "skill.md" or not smd.is_file():
+            continue
+        frontmatter, body = split_frontmatter(smd.read_text(encoding="utf-8", errors="replace"))
+        if frontmatter.get("enabled", True) is not False:
+            text = render_note(frontmatter | {"enabled": False}, body)
+            smd.write_text(text, encoding="utf-8", newline="\n")
+            was_on = True
+    return was_on
 
 
 class SkillStore:
@@ -375,7 +393,7 @@ class SkillStore:
     @staticmethod
     def base_slug(name: str) -> str:
         """The slug a name gives before any "-2" (what an import would replace)."""
-        stem = slugify(name, 50).strip("-") or "ky-nang"
+        stem = slugify(name, 50, empty="ky-nang").strip("-")
         return re.sub(r"[^a-z0-9-]", "-", stem).strip("-") or "ky-nang"
 
     def age_days(self, skill: Skill) -> float:
@@ -493,7 +511,7 @@ class SkillStore:
             note = parse_note(
                 f"skills/{old.name}", old.read_text(encoding="utf-8", errors="replace")
             )
-            slug = re.sub(r"[^a-z0-9-]", "-", slugify(old.stem, 60)).strip("-") or "ky-nang"
+            slug = re.sub(r"[^a-z0-9-]", "-", slugify(old.stem, 60, empty="ky-nang")).strip("-")
             stem, n = slug, 2
             while slug in taken:
                 slug, n = f"{stem}-{n}", n + 1
@@ -580,7 +598,8 @@ def read_import(data: bytes, filename: str) -> dict[str, Any]:
     """Unpack a ``.zip``/``.skill`` archive or a single ``SKILL.md`` for the preview.
 
     Only text files are taken (:data:`IMPORT_SUFFIXES`: references and the scripts the sandbox
-    runs); anything else is listed as skipped, never written.
+    runs); anything else is listed as skipped, never written. A refusal names its reason in the
+    details, for a line in the language of the page (QA2-16).
     """
     files: dict[str, str] = {}
     skipped: list[str] = []
@@ -590,7 +609,9 @@ def read_import(data: bytes, filename: str) -> dict[str, Any]:
         try:
             archive = zipfile.ZipFile(io.BytesIO(data))
         except zipfile.BadZipFile as exc:
-            raise InvalidSkillError("not a skill archive (.zip, .skill or SKILL.md)") from exc
+            raise InvalidSkillError(
+                "not a skill archive (.zip, .skill or SKILL.md)", reason="not_archive"
+            ) from exc
         total = 0
         infos = [i for i in archive.infolist() if not i.is_dir()]
         roots = {PurePosixPath(i.filename).parts[0] for i in infos if "/" in i.filename}
@@ -614,10 +635,15 @@ def read_import(data: bytes, filename: str) -> dict[str, Any]:
                 continue
             total += info.file_size
             if total > IMPORT_MAX_BYTES:
-                raise InvalidSkillError("the archive is too large")
-            files[name] = archive.read(info).decode("utf-8", errors="replace")
+                raise InvalidSkillError("the archive is too large", reason="too_large")
+            try:
+                text = archive.read(info)
+            except (RuntimeError, zipfile.BadZipFile, zlib.error) as exc:
+                # RuntimeError: a password, or a way of packing Python does not know.
+                raise InvalidSkillError("the archive cannot be read", reason="locked") from exc
+            files[name] = text.decode("utf-8", errors="replace")
     if "SKILL.md" not in files:
-        raise InvalidSkillError("the archive has no SKILL.md")
+        raise InvalidSkillError("the archive has no SKILL.md", reason="no_skill")
     frontmatter, body = split_frontmatter(files["SKILL.md"])
     name = str(frontmatter.get("name") or "").strip()
     return {

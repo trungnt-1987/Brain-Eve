@@ -9,6 +9,8 @@ import base64
 import io
 import json
 import re
+import subprocess
+import sys
 import uuid
 import zipfile
 from collections.abc import Sequence
@@ -472,7 +474,7 @@ def test_a_paper_that_cannot_be_written_was_not_sent(
     lan = person(meetings, "Lan", zalo=True)
     mid = meeting(meetings, lan)
     by_zalo(meetings, mid, lan)
-    monkeypatch.setattr("eve.meetings.post.to_docx", Mock(side_effect=ValueError("bad")))
+    monkeypatch.setattr("eve.meetings.paper_files.to_docx", Mock(side_effect=ValueError("bad")))
     work(meetings)
     assert states(meetings) == [("Lan", "zalo", "failed", "error")]
 
@@ -899,6 +901,30 @@ def test_a_server_that_stopped_while_sending(meetings: MeetingService, state: Ap
     meetings.post = after
     assert work(meetings) == 1
     assert [s[2:] for s in states(meetings)] == [("unknown", "interrupted"), ("sent", None)]
+    assert len(unsent(state)) == 1
+
+
+def unsent(state: AppState) -> list[str]:
+    return [i.body for i in state.jobs.inbox.items() if i.title == "Biên bản họp chưa gửi hết"]
+
+
+def test_letters_that_waited_too_long_ring_the_bell_once(
+    meetings: MeetingService, state: AppState
+) -> None:
+    zalo = Zalo()
+    meetings.post.zalo = zalo
+    minh, hung = (person(meetings, n, zalo=True) for n in ("Minh", "Hùng"))
+    mid = meeting(meetings, minh, hung)
+    by_zalo(meetings, mid, minh, hung)
+    with meetings._db.session() as session:
+        for row in session.scalars(select(MeetingDelivery)):
+            row.at -= timedelta(hours=2)
+    assert work(meetings) == 0
+    assert [s[2:] for s in states(meetings)] == [("failed", "late")] * 2
+    [body] = unsent(state)
+    assert body.startswith("2 tin")
+    assert work(meetings) == 0
+    assert len(unsent(state)) == 1
 
 
 def test_what_waited_too_long_or_lost_its_meeting_is_not_sent(meetings: MeetingService) -> None:
@@ -1183,3 +1209,12 @@ def test_without_a_brain_there_is_no_note(meetings: MeetingService) -> None:
     with pytest.raises(EveError):
         meetings.minutes.save_note(mid, actor="trung")
     assert meetings.minutes.view(mid).note is None
+
+
+def test_the_server_starts_without_the_libraries_of_the_files() -> None:
+    """DEV1-04: 14 MB and 0.1 s for files most starts never write."""
+    code = "import sys, eve.app; print([m for m in ('docx', 'reportlab') if m in sys.modules])"
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert done.stdout.strip().splitlines()[-1] == "[]"

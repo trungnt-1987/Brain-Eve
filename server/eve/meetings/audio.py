@@ -40,6 +40,8 @@ MAX_IN_MEMORY = 600 * 1024 * 1024
 #: Memory that must stay free next to such a file.
 _SPARE_MEMORY = 200 * 1024 * 1024
 WALL_SECONDS = 3600
+#: The same file fails the same way again.
+FOR_GOOD = frozenset({"unreadable", "no_audio", "too_long"})
 #: First bytes needed by :func:`recognise`.
 HEAD_BYTES = 16
 
@@ -176,7 +178,13 @@ class Converter:
             raise RuntimeError("the program has no pipes")
         feeder = _Feeder(stdin, pieces)
         said = _Tail(stderr)
-        late = threading.Timer(WALL_SECONDS, process.kill)
+        out_of_time = threading.Event()
+
+        def end() -> None:
+            out_of_time.set()
+            process.kill()
+
+        late = threading.Timer(WALL_SECONDS, end)
         late.daemon = True
         for thread in (feeder, said, late):
             thread.start()
@@ -206,6 +214,11 @@ class Converter:
             raise feeder.error
         if b"matches no streams" in said.text:
             raise SoundError("no_audio")
+        # Killed (no memory, an hour is over): says nothing of the file. On Windows a program
+        # that Eve ends leaves with code 1, like one that could not read the file.
+        killed = hostos.ended_by_limit(code) or (out_of_time.is_set() and code != 0)
+        if killed and not lenient:
+            raise SoundError("interrupted")
         if written < MIN_BYTES or (code != 0 and not lenient):
             raise SoundError("unreadable")
         return written

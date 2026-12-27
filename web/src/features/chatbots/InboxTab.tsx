@@ -33,11 +33,13 @@ import { ApiError } from "../../api";
 import i18n from "../../i18n";
 
 import { PhoneHead } from "../../shell/phone/PhoneBar";
+import { confirm } from "../../ui/confirm";
 import { formatDateTime, formatTime } from "../../ui/datetime";
 import { ActionSheet, Sheet, type SheetEntry } from "../../ui/Sheet";
 import { useKept, useKeptNote } from "../../ui/useKept";
 import { useLongPress } from "../../ui/useLongPress";
 import { usePhone } from "../../ui/usePhone";
+import { usePoll } from "../../ui/usePoll";
 import {
   type Account,
   aiReply,
@@ -55,6 +57,7 @@ import {
   type Mode,
   ownerReply,
   pinMessage,
+  resendMessage,
   sendAttachment,
   setAi,
   setChatTag,
@@ -69,6 +72,7 @@ import { shortPreview } from "./preview";
 import { InfoPanel } from "./InfoPanel";
 import { forgetNote, isOvertaken, noteTime, useFailedNotes, useSettledNote } from "./noteDrafts";
 import { MessageMedia } from "./MessageMedia";
+import { MessageText, messageLine } from "./MessageText";
 import { InboxChips, MessageSheet, ModeChip, PhoneRow, useChatInAddress } from "./phone";
 import {
   MoreMenu,
@@ -77,7 +81,7 @@ import {
   TagManager,
   TagPicker,
 } from "./TagMenus";
-import { plainError, plainMessage } from "./errors";
+import { outcomeUnknown, plainError, plainMessage, SENDING } from "./errors";
 
 // "Chỉ ghi lại" and "Bạn xử lý" have no filter button: those chats stay in "Tất cả".
 const WHO: Who[] = ["you", "ai"];
@@ -378,7 +382,7 @@ function ChatPane({
   const load = useCallback(
     (background = false) => {
       const time = noteTime();
-      Promise.all([
+      return Promise.all([
         getConversation(id, background),
         listMessages(id, 0, background),
       ])
@@ -398,11 +402,7 @@ function ChatPane({
     [id, onListChanged, setDraft, setMsg],
   );
 
-  useEffect(() => {
-    load();
-    const timer = window.setInterval(() => load(true), REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [load, refreshKey]);
+  usePoll(load, REFRESH_MS, { again: refreshKey });
 
   // The reply box grows with its text from one line up to about six, then scrolls.
   const ready = detail !== null;
@@ -435,12 +435,27 @@ function ChatPane({
 
   // The newest message is shown: the thread opens at its end and follows a new message.
   const listEnd = useRef<HTMLOListElement>(null);
+  const atEnd = useRef(true);
   const newest = messages.at(-1)?.id ?? 0;
   const opened = detail !== null;
-  useEffect(() => {
+  const toEnd = () => {
     const el = listEnd.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [newest, opened]);
+    atEnd.current = true;
+  };
+  useEffect(toEnd, [newest, opened]);
+  // A picture or a video gets its height when it arrives, and what stands around the list changes
+  // too: the list stays at its end, unless the person scrolled up to read.
+  useEffect(() => {
+    const el = listEnd.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => {
+      if (atEnd.current) toEnd();
+    });
+    watch.observe(el);
+    for (const row of el.children) watch.observe(row);
+    return () => watch.disconnect();
+  }, [messages, older, opened]);
 
   useSettledNote(id, detail?.note, asked);
   // The note was not saved and its box is closed: said here.
@@ -471,6 +486,22 @@ function ChatPane({
     } finally {
       setBusy(false);
     }
+  }
+
+  /** An answer of the bot that did not go out is sent again (QA4-06). */
+  async function resend({ id: messageId, error }: InboxMessage) {
+    if (
+      outcomeUnknown(error) &&
+      !(await confirm({
+        body: t("chatbots.inbox.resendUnknown"),
+        confirmLabel: t("chatbots.inbox.resend"),
+      }))
+    )
+      return;
+    const sent = await act(() => resendMessage(id, messageId), t("chatbots.inbox.resent"));
+    // The older pages are not read again by themselves.
+    if (sent)
+      setOlder((prev) => prev.map((m) => (m.id === messageId ? { ...m, error: "" } : m)));
   }
 
   /** Pictures and files the owner picked or pasted: at most 10 at a time, 25 MB each. */
@@ -556,7 +587,13 @@ function ChatPane({
           />
         </div>
       )}
-      <ol className={`ib-messages${named ? "" : " ib-alone"}`} ref={listEnd}>
+      <ol
+        className={`ib-messages${named ? "" : " ib-alone"}`}
+        ref={listEnd}
+        onScroll={({ currentTarget: el }) => {
+          atEnd.current = el.scrollHeight - el.clientHeight - el.scrollTop < 24;
+        }}
+      >
         {messages.length >= 50 && (
           <li className="ib-older">
             <button
@@ -615,11 +652,29 @@ function ChatPane({
                 <MessageMedia key={one.src || index} media={one} />
               ))
             ) : (
-              <span className="ib-text">{m.text || `[${m.kind}]`}</span>
+              <MessageText message={m} channel={detail.channel} />
             )}
-            {m.error && (
-              <span className="cb-error">
-                {t("chatbots.inbox.failed", { error: plainMessage(m.error) })}
+            {m.error === SENDING ? (
+              <span className="muted">{t("chatbots.inbox.waitsTurn")}</span>
+            ) : (
+              m.error && (
+                <span className="cb-error">
+                  {outcomeUnknown(m.error)
+                    ? plainMessage(m.error)
+                    : t("chatbots.inbox.failed", { error: plainMessage(m.error) })}
+                </span>
+              )
+            )}
+            {m.error && m.error !== SENDING && m.direction === "out" && m.can_resend !== false && (
+              <span className="ib-msg-ask">
+                <button
+                  type="button"
+                  className="link"
+                  disabled={busy}
+                  onClick={() => void resend(m)}
+                >
+                  {t("chatbots.inbox.resend")}
+                </button>
               </span>
             )}
             {(runEnd || m.pinned) && (
@@ -645,7 +700,7 @@ function ChatPane({
                 className="ib-msg-more"
                 aria-haspopup="dialog"
                 aria-label={t("chatbots.phone.messageMenu", {
-                  text: shortPreview(m.text || m.kind).slice(0, 60),
+                  text: shortPreview(messageLine(m, t)).slice(0, 60),
                 })}
                 onClick={() => setPicked(m)}
               />
@@ -1118,7 +1173,7 @@ export function InboxTab({
   const [managing, setManaging] = useState(false);
   const phone = usePhone();
   const press = useLongPress();
-  // On a phone the open chat is a screen of its own: it is in the address, so Back returns here.
+  // The open chat is in the address: a reload keeps it, and on a phone Back returns to the list.
   const [open, setOpen] = useChatInAddress(phone);
   const [held, setHeld] = useState<Conversation | null>(null);
   // Counts changes made from the list's "⋯" menu: the open chat reads itself again.
@@ -1142,13 +1197,14 @@ export function InboxTab({
         : 0;
       el.style.setProperty(
         "--ib-h",
-        `${Math.max(440, Math.floor(window.innerHeight - top - below - 2))}px`,
+        `${Math.max(window.innerHeight <= 480 ? 200 : 440, Math.floor(window.innerHeight - top - below - 2))}px`,
       );
     };
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
-  }, []);
+    // A phone turned on its side shows this page anew; an open chat hides what stands above it.
+  }, [open, phone]);
 
   // The chat keeps at least 360px beside the list.
   const room = () => {
@@ -1196,7 +1252,7 @@ export function InboxTab({
   const load = useCallback(
     (background = false) => {
       const seq = ++loadSeq.current;
-      readConversations(filter, want, background)
+      return readConversations(filter, want, background)
         .then((p) => {
           if (seq !== loadSeq.current) return;
           setPage(p);
@@ -1212,7 +1268,7 @@ export function InboxTab({
     },
     [filter, want, onNeedsYou],
   );
-  const reload = useCallback(() => load(), [load]);
+  const reload = useCallback(() => void load(), [load]);
 
   const loadTags = useCallback(() => {
     listTags()
@@ -1220,11 +1276,7 @@ export function InboxTab({
       .catch(() => setTags([]));
   }, []);
 
-  useEffect(() => {
-    load();
-    const timer = window.setInterval(() => load(true), REFRESH_MS);
-    return () => window.clearInterval(timer);
-  }, [load]);
+  usePoll(load, REFRESH_MS);
   useEffect(loadTags, [loadTags]);
 
   const counts = page?.who_counts;

@@ -7,11 +7,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from eve.auth import totp
 from eve.auth.models import AuthSession, User
 from eve.security.models import AuditEvent
 from eve.state import AppState
-from tests.conftest import PASSWORD
+from tests.conftest import PASSWORD, current_code
 
 NEW = "mây trắng bay qua đồi chè 7"
 URL = "/api/auth/password/recover"
@@ -46,7 +45,7 @@ def test_a_recovery_code_sets_a_new_password_and_ends_every_session(
     client: TestClient, state: AppState, owner: tuple[str, list[str]]
 ) -> None:
     secret, codes = owner
-    assert signin(client, PASSWORD, totp.current_code(secret)) == 200  # a session to end
+    assert signin(client, PASSWORD, current_code(secret)) == 200  # a session to end
     other = TestClient(client.app, base_url="http://localhost", headers=dict(client.headers))
     assert recover(other, codes[0]) == 204
     with state.core.db.session() as session:

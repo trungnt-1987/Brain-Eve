@@ -249,6 +249,7 @@ class Settings(BaseSettings):
         default=300.0,
         ge=10,
         le=3600,
+        description="Longest silence of a Model, before its first word or between two.",
     )
     anthropic_model: str = "claude-opus-5-5"
     anthropic_fallbacks: bool = Field(
@@ -290,7 +291,7 @@ class Settings(BaseSettings):
     media_max_mb: int = Field(default=300, ge=0, le=1_000_000)
     openai_model: str = "gpt-5"
     openrouter_model: str = "openrouter/auto"
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     ollama_base_url: str | None = Field(
         default=None, description="e.g. http://192.168.1.20:11434. Unset disables Ollama."
     )
@@ -309,7 +310,7 @@ class Settings(BaseSettings):
     )
     openrouter_models: Annotated[list[str], NoDecode] = Field(default_factory=list)
     gemini_models: Annotated[list[str], NoDecode] = Field(
-        default_factory=lambda: ["gemini-2.5-flash", "gemini-2.5-pro"]
+        default_factory=lambda: ["gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-pro"]
     )
     ollama_models: Annotated[list[str], NoDecode] = Field(default_factory=list)
 

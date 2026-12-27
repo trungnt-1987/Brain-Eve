@@ -29,6 +29,7 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from packaging.requirements import Requirement
+from sqlalchemy import select
 
 from eve import __version__
 from eve.auth.models import AuthSession, User
@@ -253,7 +254,9 @@ def test_closing_and_opening_does_not_unlock(window: TestClient, state: AppState
     assert codes[-1] == 401
     assert enter(window)["locked"] is True
     # A sign-in elsewhere cleans up ended sessions, but not what this one remembers.
-    state.auth.purge_expired()
+    with state.core.db.session() as session:
+        for user_id in session.scalars(select(User.id)).all():
+            state.auth._purge_user_sessions(session, user_id, utcnow())
     assert enter(window)["locked"] is True
     assert window.post("/api/auth/unlock", json={"password": PASSWORD}).status_code == 200
     window.headers["X-CSRF-Token"] = window.get("/api/auth/session").json()["csrf_token"]

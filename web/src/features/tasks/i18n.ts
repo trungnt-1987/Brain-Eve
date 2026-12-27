@@ -6,26 +6,10 @@ import i18n from '../../i18n';
 
 const vi = {
   tasks: {
-    tabs: { chat: 'Trò chuyện', jobs: 'Nhắc hẹn', kanban: 'Kanban', inbox: 'Thông báo' },
-    inbox: {
-      title: 'Thông báo',
-      empty: 'Chưa có gì mới.',
-      unreadOnly: 'Chỉ chưa đọc',
-      readAll: 'Đánh dấu đã đọc hết',
-      markRead: 'Đã đọc',
-      markUnread: 'Chưa đọc',
-      archive: 'Lưu trữ',
-      delete: 'Xoá',
-      untrusted: 'Dữ liệu bên ngoài, chưa kiểm chứng',
-      live: 'Đang nhận trực tiếp',
-      offline: 'Tạm ngắt, sẽ nối lại khi mở tab',
-      kind: { reminder: 'Nhắc hẹn', job: 'Tác vụ', webhook: 'Webhook', kanban: 'Kanban', system: 'Hệ thống' },
-    },
     push: {
       enable: 'Bật thông báo trình duyệt',
       disable: 'Tắt thông báo trên trình duyệt này',
       test: 'Gửi thử',
-      enabled: 'Thông báo đã bật trên trình duyệt này.',
       unsupported: 'Trình duyệt hoặc kết nối này không hỗ trợ thông báo đẩy (cần HTTPS hoặc localhost).',
       denied: 'Trình duyệt đang chặn thông báo. Mở cài đặt trang để cho phép.',
       sent: 'Đã gửi tới {{count}} trình duyệt.',
@@ -62,7 +46,6 @@ const vi = {
       },
     },
     webhooks: {
-      title: 'Webhook nhận vào',
       intro: 'Cho hệ thống khác (Grafana, Synology, GitHub…) gửi sự kiện vào Eve.',
       name: 'Tên',
       namePlaceholder: 'Ví dụ: Cảnh báo Grafana',
@@ -91,7 +74,6 @@ const vi = {
       copied: 'Đã chép',
       copySecret: 'Chép khoá bí mật',
       copyUrl: 'Chép đường dẫn',
-      received: 'Đã nhận {{count}} lần',
       rotate: 'Đổi khoá',
       enable: 'Bật',
       disable: 'Tắt',
@@ -242,7 +224,6 @@ const vi = {
     links: {
       add: 'Thêm liên kết',
       search: 'Tìm ghi chú hoặc cuộc trò chuyện…',
-      notes: 'Ghi chú',
       chats: 'Trò chuyện',
       none: 'Chưa có liên kết.',
       noMatch: 'Không tìm thấy.',
@@ -256,8 +237,6 @@ const vi = {
       delegateNow: 'Giao cho Eve, làm ngay',
       delegateDue: 'Giao cho Eve, làm đúng hạn',
       takeBack: 'Chuyển cho tôi',
-      noProvider: 'Chưa có Model nào. Kết nối một Model ở trang Models AI (Cài đặt) trước khi giao việc cho Eve.',
-      noDue: 'Việc cần có hạn ở tương lai để Eve làm đúng hạn.',
       state: {
         queued: 'Eve sẽ làm lúc {{when}}.',
         running: 'Eve đang làm việc này…',
@@ -266,17 +245,15 @@ const vi = {
       },
       result: 'Kết quả của Eve',
       runs: 'Các lần Eve làm',
-      noRuns: 'Eve chưa làm việc này lần nào.',
       fenced: 'Eve chỉ đọc nội dung thẻ như dữ liệu và không dùng công cụ.',
     },
     undo: {
-      action: 'Hoàn tác',
       deleted: 'Đã xoá "{{title}}".',
       deletedMany: 'Đã xoá {{count}} nhiệm vụ.',
       moved: 'Đã chuyển "{{title}}" sang {{column}}.',
       done: 'Đã xong "{{title}}".',
+      doneMany: 'Đã xong {{count}} nhiệm vụ.',
       jobDeleted: 'Đã xoá "{{name}}".',
-      failed: 'Không hoàn tác được: {{message}}',
     },
     eveTab: {
       new: 'Việc mới cho Eve',
@@ -341,7 +318,6 @@ const vi = {
       },
       calendarDay: '{{count}} lần chạy',
       cardsDue: '{{count}} việc tới hạn',
-      dayDetail: 'Ngày {{date}}',
       nothingThatDay: 'Không có gì vào ngày này.',
     },
     jobForm: {
@@ -380,8 +356,6 @@ const vi = {
       short: { 0: 'CN', 1: 'T2', 2: 'T3', 3: 'T4', 4: 'T5', 5: 'T6', 6: 'T7' },
       range: '{{from}} đến {{to}}',
       advanced: 'Nâng cao: cron',
-      useCron: 'Dùng biểu thức cron',
-      cronOnly: 'Lịch này chỉ sửa được bằng cron.',
       readbackLabel: 'Đọc lại',
       read: {
         minutes: 'Mỗi {{count}} phút',
@@ -408,26 +382,10 @@ const vi = {
 
 const en: typeof vi = {
   tasks: {
-    tabs: { chat: 'Chat', jobs: 'Reminders', kanban: 'Kanban', inbox: 'Notifications' },
-    inbox: {
-      title: 'Notifications',
-      empty: 'Nothing new.',
-      unreadOnly: 'Unread only',
-      readAll: 'Mark all read',
-      markRead: 'Read',
-      markUnread: 'Unread',
-      archive: 'Archive',
-      delete: 'Delete',
-      untrusted: 'External data, not verified',
-      live: 'Live',
-      offline: 'Paused, reconnects when the tab is visible',
-      kind: { reminder: 'Reminder', job: 'Job', webhook: 'Webhook', kanban: 'Kanban', system: 'System' },
-    },
     push: {
       enable: 'Enable browser notifications',
       disable: 'Disable notifications in this browser',
       test: 'Send test',
-      enabled: 'Notifications are on in this browser.',
       unsupported: 'This browser or connection cannot receive push (needs HTTPS or localhost).',
       denied: 'The browser blocks notifications. Allow them in the site settings.',
       sent: 'Sent to {{count}} browser(s).',
@@ -464,7 +422,6 @@ const en: typeof vi = {
       },
     },
     webhooks: {
-      title: 'Incoming webhooks',
       intro: 'Let other systems (Grafana, Synology, GitHub…) send events to Eve.',
       name: 'Name',
       namePlaceholder: 'For example: Grafana alerts',
@@ -493,7 +450,6 @@ const en: typeof vi = {
       copied: 'Copied',
       copySecret: 'Copy the secret',
       copyUrl: 'Copy the address',
-      received: 'Received {{count}} time(s)',
       rotate: 'Rotate key',
       enable: 'Enable',
       disable: 'Disable',
@@ -644,7 +600,6 @@ const en: typeof vi = {
     links: {
       add: 'Add link',
       search: 'Search notes or chats…',
-      notes: 'Notes',
       chats: 'Chats',
       none: 'No links yet.',
       noMatch: 'Nothing found.',
@@ -658,8 +613,6 @@ const en: typeof vi = {
       delegateNow: 'Hand to Eve, now',
       delegateDue: 'Hand to Eve, at the due time',
       takeBack: 'Give it back to me',
-      noProvider: 'No model yet. Connect one on the AI Models page (Settings) before handing tasks to Eve.',
-      noDue: 'The task needs a due date in the future for Eve to do it on time.',
       state: {
         queued: 'Eve will do it at {{when}}.',
         running: 'Eve is working on this…',
@@ -668,17 +621,15 @@ const en: typeof vi = {
       },
       result: "Eve's result",
       runs: "Eve's runs",
-      noRuns: 'Eve has not worked on this yet.',
       fenced: 'Eve reads the card only as data and uses no tools.',
     },
     undo: {
-      action: 'Undo',
       deleted: 'Deleted "{{title}}".',
       deletedMany: 'Deleted {{count}} tasks.',
       moved: 'Moved "{{title}}" to {{column}}.',
       done: 'Done: "{{title}}".',
+      doneMany: 'Done: {{count}} tasks.',
       jobDeleted: 'Deleted "{{name}}".',
-      failed: 'Could not undo: {{message}}',
     },
     eveTab: {
       new: 'New job for Eve',
@@ -743,7 +694,6 @@ const en: typeof vi = {
       },
       calendarDay: '{{count}} run(s)',
       cardsDue: '{{count}} task(s) due',
-      dayDetail: '{{date}}',
       nothingThatDay: 'Nothing on this day.',
     },
     jobForm: {
@@ -782,8 +732,6 @@ const en: typeof vi = {
       short: { 0: 'Su', 1: 'Mo', 2: 'Tu', 3: 'We', 4: 'Th', 5: 'Fr', 6: 'Sa' },
       range: '{{from}} to {{to}}',
       advanced: 'Advanced: cron',
-      useCron: 'Use a cron expression',
-      cronOnly: 'This schedule can only be edited as cron.',
       readbackLabel: 'Reads as',
       read: {
         minutes: 'Every {{count}} minutes',

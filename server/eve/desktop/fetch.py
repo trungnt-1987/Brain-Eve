@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from eve.core import hostos
+from eve.core.tls import shared_tls
 
 PIECE = 1 << 20
 
@@ -44,7 +45,9 @@ async def ask(
     if start:
         headers["Range"] = f"bytes={start}-"
     timeout = httpx.Timeout(60, connect=15)
-    async with httpx.AsyncClient(transport=transport, timeout=timeout) as client:
+    async with httpx.AsyncClient(
+        transport=transport, timeout=timeout, verify=shared_tls()
+    ) as client:
         for _ in range(5):
             async with client.stream("GET", url, headers=headers) as answer:
                 if not answer.is_redirect:

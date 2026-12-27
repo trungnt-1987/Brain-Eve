@@ -542,6 +542,15 @@ class JudgeStore:
                 )
             )  # fmt: skip
 
+    def set_profile_hash(self, bot_id: str, agent_hash: str) -> None:
+        """Only what the profile was made from: the owner may have changed its text meanwhile."""
+        with self._db.session() as session:
+            session.execute(
+                update(JudgeProfile)
+                .where(JudgeProfile.bot_id == bot_id)
+                .values(agent_hash=agent_hash[:16])
+            )
+
     # ------------------------------------------------------------------ offsets
     def offset(self, bot_id: str, account_id: str, chat_id: str) -> float:
         with self._db.session() as session:

@@ -273,6 +273,12 @@ SHIPPED_QUESTIONS = [
     ("Kết nối Threads với Eve?", "24-ket-noi-meta-facebook-instagram-threads"),
     ("Ghi âm cuộc họp thế nào?", "25-cuoc-hop-ghi-am-bien-ban"),
     ("Gửi biên bản họp qua Zalo?", "25-cuoc-hop-ghi-am-bien-ban"),
+    # The words that start a request are not what it asks about (QA2-01).
+    ("Hướng dẫn tạo quy trình", "12-cong-su-quy-trinh-auto"),
+    ("Tôi muốn Eve nhắc việc mỗi sáng thì làm sao?", "09-nhiem-vu-nhac-hen-thong-bao-webhook"),
+    ("Muốn xoá cuộc trò chuyện thì làm thế nào", "07-tro-chuyen-cung-eve"),
+    ("Dùng Eve trên điện thoại thế nào?", "05-truy-cap-tu-xa-https-dien-thoai"),
+    ("quên mật khẩu thì sao", "17-bao-mat-va-quyen-rieng-tu"),
 ]
 
 
@@ -301,10 +307,83 @@ def test_a_greeting_brings_no_guide_block(hello: str) -> None:
 
 @pytest.mark.parametrize(
     "everyday",
-    ["Tóm tắt giúp anh", "tra", "viết email xin nghỉ phép", "tạo ảnh con mèo", "giá vàng hôm nay"],
+    [
+        "Tóm tắt giúp anh",
+        "tra",
+        "viết email xin nghỉ phép",
+        "tạo ảnh con mèo",
+        "giá vàng hôm nay",
+        # QA2-01: three or four passages came with each of these.
+        "Xin chào Eve, đây là tin thử số 1",
+        "Chào Eve. Trả lời đúng một câu ngắn: thủ đô của Việt Nam là gì?",
+        "Xin chào Eve, tin đã sửa",
+        "Hôm nay tôi nên làm việc gì trước?",
+        "Eve ơi 1 cộng 1 bằng mấy",
+        "Tôi nên ăn gì tối nay?",
+        "Hello Eve, this is a test",
+        "Sửa lại câu trên",
+        "Eve",
+    ],
 )
 def test_an_everyday_request_brings_no_guide_block(everyday: str) -> None:
     assert before_turn(HelpDocs(), everyday) is None
+
+
+def test_every_answer_of_the_guide_is_still_found_by_its_question() -> None:
+    docs = HelpDocs()
+    lost = [
+        p.heading
+        for p in docs._load()[0]
+        if p.file not in {f.file for f in docs.search(p.heading, strict=True)}
+    ]
+    assert lost == []
+
+
+@pytest.mark.parametrize("question", ["Eve là gì?", "giới thiệu về Eve One", "Tell me about Eve"])
+def test_asking_what_eve_is_gets_the_introduction(question: str) -> None:
+    found = HelpDocs().search(question, strict=True)
+    assert "Eve là gì và dùng để làm gì?" in {p.heading for p in found}
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Eve làm được những gì?",
+        "Eve làm được gì?",
+        "Eve có thể làm gì cho tôi?",
+        "Chào Eve, Eve làm được những việc gì?",
+        "Eve ơi, Eve giúp được gì cho mình?",
+        "bạn làm được những gì",
+        "eve lam duoc gi",
+        "Hi Eve, what can you do?",
+        "What can Eve do for me?",
+        "What are Eve\u2019s main features?",
+    ],
+)
+def test_asking_what_eve_can_do_gets_the_list_of_functions(question: str) -> None:
+    """RQA2-04: often the very first question; it got nothing since the guide became strict."""
+    for recent in ((), ("Eve là gì?",)):  # also right after another question
+        used = before_turn(HelpDocs(), question, recent)
+        assert used is not None
+        assert "Eve có những chức năng chính nào?" in used.text
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Hi Eve, what is the capital of France?",
+        "Eve ơi, HTML là gì?",
+        "Eve ơi, làm gì khi bị sốt?",
+        "Eve làm được gì với bó hoa héo?",
+        "Tôi có thể làm gì cho mẹ?",
+        "Eve ơi, tôi có thể làm gì?",
+        "Eve giới thiệu sách hay",
+        "What can I do for my mother?",
+        "Eve có khoẻ không?",
+    ],
+)
+def test_a_general_question_to_eve_brings_no_guide_block(question: str) -> None:
+    assert before_turn(HelpDocs(), question) is None
 
 
 def test_exactly_the_26_guide_files_ship_with_the_package() -> None:

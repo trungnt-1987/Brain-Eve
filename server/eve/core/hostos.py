@@ -89,6 +89,12 @@ def plain_name(part: str) -> bool:
     )
 
 
+def name_fits(part: str) -> bool:
+    """Whether the disk takes a file or folder name this long: Linux counts 255 bytes (86
+    Japanese letters), Windows 255 characters, which every check of names already keeps."""
+    return WINDOWS or len(part.encode("utf-8", "surrogatepass")) <= 255
+
+
 def nowhere(posix: str) -> str:
     """A place that does not exist and that nobody else can make, for git's hooks and home. On
     Windows ``/dev/null`` is the folder ``C:\\dev\\null``, which any account may create; a

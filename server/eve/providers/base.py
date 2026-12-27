@@ -307,6 +307,8 @@ class ProviderError(EveError):
     #: The provider's own reason in a few words (``reason_from_body``: masked, capped), shown
     #: to the owner under the failed answer so "lỗi" says why (M12). Empty when unknown.
     detail: str = ""
+    #: The model that was really asked (set by :meth:`Provider.run`): only this one may rest.
+    model: str = ""
 
     def __init__(
         self,
@@ -333,6 +335,10 @@ class ProgramMissingError(ProviderUnavailableError):
     answers meanwhile, and this one is asked again at once when it is there."""
 
     code = "program_missing"
+
+
+#: The longest one answer may take while words keep coming (seconds; tools not counted).
+ANSWER_MAX_SECONDS = 3600.0
 
 
 class CancelToken:
@@ -424,7 +430,9 @@ class Provider(ABC):
         output: list[str] = []
         stop_reason = "end_turn"
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + self.timeout
+        # ``timeout`` is how long a card may stay silent, before its first word as between two:
+        # an answer that is still coming is not cut (DEV1-06), up to a ceiling far above it.
+        ceiling = loop.time() + max(self.timeout, ANSWER_MAX_SECONDS)
         stream = self._stream(request)
         cancel_task = asyncio.ensure_future(cancel.wait())
         # A card that runs Eve's tools itself (B2) waits for them, sometimes for the owner's
@@ -432,7 +440,7 @@ class Provider(ABC):
         in_flight: dict[str, float] = {}
         try:
             while True:
-                remaining = deadline - loop.time()
+                remaining = min(self.timeout, ceiling - loop.time())
                 if remaining <= 0 and not in_flight:
                     raise ProviderError("the provider took too long to answer", kind="down")
                 next_task = asyncio.ensure_future(anext(stream))
@@ -469,12 +477,15 @@ class Provider(ABC):
                 elif isinstance(event, ToolDoneEvent):
                     started = in_flight.pop(event.call.id, None)
                     if started is not None:
-                        deadline += loop.time() - started
+                        ceiling += loop.time() - started
                 yield event
-        except EveError:
+        except EveError as exc:
+            if isinstance(exc, ProviderError) and not exc.model:
+                exc.model = model
             raise
         except (httpx.TransportError, OSError, TimeoutError) as exc:
             failure = ProviderError(f"could not reach {self.label}", provider=self.id, kind="down")
+            failure.model = model
             failure.detail = f"{self.label}: {type(exc).__name__}"
             raise failure from exc
         except Exception as exc:
@@ -484,6 +495,7 @@ class Provider(ABC):
                 "provider failed unexpectedly", extra={"provider": self.id}, exc_info=True
             )
             failure = ProviderError(f"{self.label} request failed", provider=self.id)
+            failure.model = model
             failure.detail = f"{self.label}: {type(exc).__name__}"
             raise failure from exc
         finally:

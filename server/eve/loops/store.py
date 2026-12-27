@@ -20,7 +20,7 @@ from enum import StrEnum
 from typing import Any
 
 from eve.agents.store import SLUG, check_slug
-from eve.brain.notes import render_note
+from eve.brain.notes import render_note, split_frontmatter
 from eve.brain.store import BrainStore
 from eve.core.errors import ConflictError, EveError, NotFoundError
 from eve.learning.extract import slugify
@@ -82,7 +82,7 @@ def _bool(value: Any, default: bool) -> bool:
 def _int(value: Any, default: int, low: int, high: int) -> int:
     try:
         return max(low, min(high, int(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # OverflowError: ``.inf``
         return default
 
 
@@ -136,6 +136,14 @@ def parse_loop(slug: str, frontmatter: dict[str, Any], body: str, path: str, has
         untrusted=bool(frontmatter.get("untrusted")),
         broken="" if task else "Thiếu mô tả nhiệm vụ",
     )
+
+
+def switched_off(text: str) -> tuple[str, bool]:
+    """The note of a loop that came in a file: off, and its task marked as third-party text
+    until the owner saves the loop. Also whether it was on."""
+    frontmatter, body = split_frontmatter(text)
+    was_on = _bool(frontmatter.get("enabled"), False)
+    return render_note(frontmatter | {"enabled": False, "untrusted": True}, body), was_on
 
 
 class LoopStore:
@@ -192,7 +200,7 @@ class LoopStore:
         return parse_loop(slug, note.frontmatter, note.body, path, note.content_hash)
 
     def free_slug(self, name: str) -> str:
-        base = slugify(name, 50).strip("-") or "viec-lap"
+        base = slugify(name, 50, empty="viec-lap")
         slug, n = base, 2
         while self.brain.exists(f"{FOLDER}/{slug}.md"):
             slug, n = f"{base}-{n}", n + 1

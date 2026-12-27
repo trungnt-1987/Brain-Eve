@@ -29,7 +29,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
@@ -44,12 +44,20 @@ from eve.core.db import utcnow
 from eve.core.errors import EveError, NotFoundError
 from eve.core.fence import fence_data
 from eve.core.log import redact_text
+from eve.mcp.background import NO_ANSWER, final_ask
 from eve.mcp.finder import unwrap
 from eve.mcp.hub import McpHub
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, ToolContext
 from eve.projects.scope import ALL_PROJECTS, ProjectScope, ProjectView, project_ref, work_ref
 from eve.providers import catalog
-from eve.providers.base import Message, ProviderRequest, Role, ToolCall
+from eve.providers.base import (
+    CancelToken,
+    Completion,
+    Message,
+    ProviderRequest,
+    Role,
+    ToolCall,
+)
 from eve.teams.docs import TeamDocs, flat_line
 from eve.teams.judge import (
     ASK_PEER_PER_TURN,
@@ -138,6 +146,9 @@ WORK_ROUNDS = 12
 #: A step cut short by a restart runs again by itself at most this many times.
 RESUME_MAX = 2
 TICK_SECONDS = 2.0
+#: ... and when the last look found nothing at all: whoever queues work calls ``kick``, this is
+#: only the net below (DEV1-01).
+IDLE_SECONDS = 10.0
 #: Model calls at the same time on one card: plan cards (subscriptions) and API keys.
 SLOTS_PLAN = 3
 SLOTS_API = 6
@@ -359,6 +370,11 @@ class TeamRunner:
         self.tools_enabled: Callable[[], bool] = lambda: True
         self.max_tokens: Callable[[], int] = lambda: 4096
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        #: Replies being written now; "Dừng" closes any other one left "running".
+        self._answering: set[int] = set()
+        #: Work under way: its stop, and whether it is still wanted (see ``_stoppable``).
+        self._live: dict[CancelToken, Callable[[], bool]] = {}
+        self.teams.answering = lambda: set(self._answering)
         self._locks: dict[tuple[str, str], asyncio.Lock] = {}
         self._slots: dict[str, asyncio.Semaphore] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -370,6 +386,8 @@ class TeamRunner:
         #: The text of a skill by slug, or None (wired by the app: the Brain's skills).
         self.skill_text: Callable[[str], str | None] | None = None
         self._kept_at = -HOUSEKEEP_SECONDS
+        #: The last look found no work and none is under way.
+        self._idle = False
         self._reporting: asyncio.Task[None] | None = None
         self._judge_slots: asyncio.Semaphore | None = None
         #: Department goals (4D), wired by the app; observed in their own task.
@@ -406,8 +424,9 @@ class TeamRunner:
                     raise
                 except Exception:
                     logger.exception("team tick failed")
+                pause = IDLE_SECONDS if self._idle else TICK_SECONDS
                 with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(self._wake.wait(), load.look_again(TICK_SECONDS))
+                    await asyncio.wait_for(self._wake.wait(), load.look_again(pause))
                 self._wake.clear()
         finally:
             for task in list(self._tasks.values()):
@@ -434,7 +453,25 @@ class TeamRunner:
             ).all()
         return list(replies), list(jobs)
 
+    @contextlib.contextmanager
+    def _stoppable(self, wanted: Callable[[], bool]) -> Iterator[CancelToken]:
+        """Work that ends, a running tool too, once it is no longer ``wanted``: the job was
+        cancelled or edited, or its team archived (R3B-01). The owner's action kicks the loop."""
+        stop = CancelToken()
+        self._live[stop] = wanted
+        try:
+            yield stop
+        finally:
+            del self._live[stop]
+
+    async def _stop_unwanted(self) -> None:
+        for stop, wanted in list(self._live.items()):
+            if not stop.cancelled and not await asyncio.to_thread(wanted):
+                stop.cancel()
+
     async def tick(self) -> None:
+        self._idle = False
+        await self._stop_unwanted()
         await self._housekeeping()
         # 4E: products waiting for their acceptance check (also after a restart). A check
         # needs no Model, so it runs while the Models rest too.
@@ -455,6 +492,7 @@ class TeamRunner:
                 task = asyncio.create_task(work(team_id), name=f"eve-team-{key}")
                 self._tasks[key] = task
                 task.add_done_callback(self._forget(key))
+        self._idle = not self._tasks
 
     async def _housekeeping(self) -> None:
         """Shared-queue upkeep (void items of stopped jobs, cards that expired there) and the
@@ -540,8 +578,10 @@ class TeamRunner:
             )
 
     def _forget(self, key: str) -> Callable[[asyncio.Task[None]], None]:
-        def done(_: asyncio.Task[None]) -> None:
+        def done(task: asyncio.Task[None]) -> None:
             self._tasks.pop(key, None)
+            if not task.cancelled() and (exc := task.exception()) is not None:
+                logger.error("team task %s failed", key, exc_info=exc)
 
         return done
 
@@ -616,6 +656,10 @@ class TeamRunner:
                         turn.status = "queued"
                         out["requeued"] += 1
                         continue
+                    if self._answered(session, turn):
+                        # Only the end of the turn was not stored: the answer stands (RQA3-01).
+                        turn.status, turn.finished_at = "done", now
+                        continue
                     turn.status, turn.finished_at = "interrupted", now
                     # A judge batch cut short is not asked again (its decisions may be stored).
                     if turn.resumes < RESUME_MAX and turn.role not in JUDGE_ROLES:
@@ -654,6 +698,37 @@ class TeamRunner:
                 update(TeamJob).where(TeamJob.status == "running").values(status="queued")
             )
         return out
+
+    @staticmethod
+    def _answered(session: Any, turn: TeamTurn) -> bool:
+        """Whether the answer of a chat turn is in the group already."""
+        if turn.message_id is None or turn.role in JUDGE_ROLES:
+            return False
+        rows = session.scalars(
+            select(TeamMessage.meta).where(
+                TeamMessage.team_id == turn.team_id,
+                TeamMessage.id > turn.message_id,
+                TeamMessage.author == f"agent:{turn.agent}",
+            )
+        )
+        return any((meta or {}).get("reply_to") == turn.message_id for meta in rows)
+
+    async def _until_stored(self, what: str, func: Callable[..., None], *args: Any) -> None:
+        """Run ``func``, again and again with growing pauses while the database fails: a row
+        left "running" is never picked up again."""
+        delay = 0.0
+        while True:
+            await asyncio.sleep(delay)
+            try:
+                await asyncio.to_thread(func, *args)
+                return
+            except Exception:
+                logger.warning("%s could not be stored", what, exc_info=True)
+                delay = min(60.0, delay * 2 + 1)
+
+    async def _close_turn(self, turn_id: int, status: str, error: str = "") -> None:
+        what = "the end of a team turn"
+        await self._until_stored(what, self._finish_turn, turn_id, status, error)
 
     # ------------------------------------------------------------------ prompts
     def _agent(self, slug: str) -> Agent | None:
@@ -893,6 +968,7 @@ class TeamRunner:
         job_id: int | None = None,
         gate: _Gate | None = None,
         steps: list[Any] | None = None,
+        stop: CancelToken | None = None,
     ) -> str:
         steps = steps if steps is not None else await self._steps(agent)
         provider = steps[0].provider if steps else ""
@@ -905,12 +981,12 @@ class TeamRunner:
             await asyncio.to_thread(self._spent, turn_id, job_id)
             answered: list[tuple[Any, str]] = []
             if gate is None:
-                completion, used = await self.providers.complete(request, steps)
+                completion, used = await self.providers.complete(request, steps, stop)
                 answered.append((used, completion.model))
-                await asyncio.to_thread(self._usage, turn_id, completion.usage)
+                await asyncio.to_thread(self._usage, turn_id, completion, used)
                 text = str(completion.text or "")
             else:
-                text = await self._with_tools(request, steps, gate, turn_id, answered)
+                text = await self._with_tools(request, steps, gate, turn_id, answered, stop)
             # Never silently another Model than the assistant's own (QA5-001).
             note = (
                 await asyncio.to_thread(
@@ -921,8 +997,10 @@ class TeamRunner:
             )
             return f"{text.rstrip()}\n\n{note}" if note else text
 
-    def _usage(self, turn_id: int, usage: Any) -> None:
-        """Count one Model call of a turn and its tokens (4E usage view)."""
+    def _usage(self, turn_id: int, completion: Completion, used: Any) -> None:
+        """Count one Model call of a turn and its tokens (4E usage view), and keep which Model
+        answered ("Mức dùng" by Model). A turn that changed Models counts for the last one."""
+        usage = completion.usage
         with self._db.session() as session:
             turn = session.get(TeamTurn, turn_id)
             if turn is None:
@@ -932,6 +1010,8 @@ class TeamRunner:
             turn.tokens_out += int(getattr(usage, "output_tokens", 0) or 0)
             if usage is None or getattr(usage, "estimated", False):
                 turn.estimated = True
+            turn.provider = str(getattr(used, "provider", "") or "")[:32] or None
+            turn.model = str(completion.model or "")[:128] or None
 
     async def _with_tools(
         self,
@@ -940,15 +1020,25 @@ class TeamRunner:
         gate: _Gate,
         turn_id: int | None = None,
         answered: list[tuple[Any, str]] | None = None,
+        stop: CancelToken | None = None,
     ) -> str:
-        """``providers.complete`` in a loop with Eve's tools, every call through the gate."""
+        """``providers.complete`` in a loop with Eve's tools, every call through the gate. ``stop``
+        ends the answer and a tool that runs at once."""
+        stop = stop or CancelToken()
         hub = self.hub
         if hub is None:
             raise EveError("tools are not available")
         specs = tuple(hub.specs(Mode.FULL))
 
+        said: list[str] = []  # what the Model read back from each call
+
         async def run(call: ToolCall) -> tuple[str, str]:
             call = unwrap(call)  # the gate looks at the tool inside, as the Hub does
+            text, status = await gated(call)
+            said.append(f"## {call.name}\n{text}")
+            return text, status
+
+        async def gated(call: ToolCall) -> tuple[str, str]:
             tool = await asyncio.to_thread(hub.find, call.name)
             tainted = gate.tainted or await asyncio.to_thread(hub.tainted, gate.ctx)
             outside = gate.outside(tool, tainted)
@@ -976,7 +1066,7 @@ class TeamRunner:
                     "and end your turn.",
                     "held",
                 )
-            outcome = await hub.call(call, gate.ctx, Mode.FULL, _gate_confirm(gate))
+            outcome = await hub.call(call, gate.ctx, Mode.FULL, _gate_confirm(gate), stop)
             gate.used.append(call.name)
             third_party = tool is not None and tool.untrusted_output
             if third_party or (outcome.receipt is not None and outcome.receipt.untrusted):
@@ -993,22 +1083,29 @@ class TeamRunner:
 
         messages = list(request.messages)
         texts: list[str] = []
-        for round_no in range(WORK_ROUNDS + 1):
-            attempt = replace(
-                request,
-                messages=messages,
-                tools=specs if round_no < WORK_ROUNDS else (),
-                tool_runner=run,
-                max_tool_rounds=WORK_ROUNDS,
-            )
-            completion, used = await self.providers.complete(attempt, steps)
+
+        async def ask(attempt: ProviderRequest) -> Completion:
+            got: tuple[Completion, Any] = await self.providers.complete(attempt, steps, stop)
+            completion, used = got
             if answered is not None:
                 answered.append((used, completion.model))
             if turn_id is not None:
-                await asyncio.to_thread(self._usage, turn_id, completion.usage)
+                await asyncio.to_thread(self._usage, turn_id, completion, used)
             if completion.text.strip():
                 texts.append(completion.text.strip())
-            if not completion.tool_calls:
+            return completion
+
+        for round_no in range(WORK_ROUNDS + 1):
+            completion = await ask(
+                replace(
+                    request,
+                    messages=messages,
+                    tools=specs if round_no < WORK_ROUNDS else (),
+                    tool_runner=run,
+                    max_tool_rounds=WORK_ROUNDS,
+                )
+            )
+            if not completion.tool_calls or stop.cancelled:
                 break
             messages.append(
                 Message(Role.ASSISTANT, completion.text, tool_calls=completion.tool_calls)
@@ -1016,6 +1113,10 @@ class TeamRunner:
             for call in completion.tool_calls:
                 text, _ = await run(call)
                 messages.append(Message(Role.TOOL, text, tool_call_id=call.id, name=call.name))
+            if stop.cancelled:
+                break
+        if said and not texts and not gate.held and await asyncio.to_thread(gate.alive):
+            await ask(final_ask(request, said))  # asked once more, as reminders do (RQA3-02)
         return "\n\n".join(texts)
 
     # ------------------------------------------------------------------ replies
@@ -1081,6 +1182,13 @@ class TeamRunner:
     async def reply(self, turn_id: int) -> str:
         """One assistant answers one of the owner's messages, or speaks up by itself when the
         judge chose it (4D). Returns the turn's status."""
+        self._answering.add(turn_id)
+        try:
+            return await self._reply(turn_id)
+        finally:
+            self._answering.discard(turn_id)
+
+    async def _reply(self, turn_id: int) -> str:
         turn = await asyncio.to_thread(self._start_turn, turn_id)
         if turn is None:
             return "skipped"
@@ -1143,13 +1251,15 @@ class TeamRunner:
             tainted = tainted or docs_untrusted
             text = await self._call(turn_id, team_id, agent, system, prompt)
             text, lessons = self._take_lessons(text)
+            if not text.strip() and volunteer is None:
+                raise EveError(NO_ANSWER)  # somebody waits for it (RQA3-02)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             message = exc.message if isinstance(exc, EveError) else (str(exc) or "lỗi")
             if not isinstance(exc, EveError):
                 logger.warning("team reply failed", exc_info=True)
-            await asyncio.to_thread(self._finish_turn, turn_id, "error", message)
+            await self._close_turn(turn_id, "error", message)
             if turn.judge_id:
                 await asyncio.to_thread(self.teams.judge.demote, turn.judge_id, "turn_blocked")
             await asyncio.to_thread(
@@ -1173,23 +1283,26 @@ class TeamRunner:
             raise
         except Exception:
             logger.warning("team reply could not be stored", exc_info=True)
-            await asyncio.to_thread(self._finish_turn, turn_id, "error", "lỗi khi lưu trả lời")
+            await self._close_turn(turn_id, "error", "lỗi khi lưu trả lời")
             return "error"
-        await asyncio.to_thread(
-            self._keep_lessons,
-            team_id,
-            agent.slug,
-            lessons,
-            [f"team-turn:{turn_id}"],
-            bool(untrusted or tainted),
-        )
-        await asyncio.to_thread(self._peers_seen, team_id, agent.slug, turn_id)
-        if volunteer is not None:
-            if posted is not None:
-                await asyncio.to_thread(self.teams.judge.note_message, volunteer.id, posted)
-            else:
-                await asyncio.to_thread(self.teams.judge.demote, volunteer.id, "turn_blocked")
-        await asyncio.to_thread(self._finish_turn, turn_id, "done")
+        try:
+            await asyncio.to_thread(
+                self._keep_lessons,
+                team_id,
+                agent.slug,
+                lessons,
+                [f"team-turn:{turn_id}"],
+                bool(untrusted or tainted),
+            )
+            await asyncio.to_thread(self._peers_seen, team_id, agent.slug, turn_id)
+            if volunteer is not None:
+                if posted is not None:
+                    await asyncio.to_thread(self.teams.judge.note_message, volunteer.id, posted)
+                else:
+                    await asyncio.to_thread(self.teams.judge.demote, volunteer.id, "turn_blocked")
+        except Exception:  # the answer is in the group: the turn is done all the same (RQA3-01)
+            logger.warning("a team reply was only partly noted", exc_info=True)
+        await self._close_turn(turn_id, "done")
         return "done"
 
     async def _apply_reply(
@@ -1709,9 +1822,9 @@ class TeamRunner:
             raise
         except Exception as exc:
             logger.warning("team judge failed", exc_info=True)
-            await asyncio.to_thread(self._finish_turn, turn.id, "error", str(exc)[:300])
+            await self._close_turn(turn.id, "error", str(exc)[:300])
             return "error"
-        await asyncio.to_thread(self._finish_turn, turn.id, "done")
+        await self._close_turn(turn.id, "done")
         return "done"
 
     def _judge_after(self, batch: Batch, decisions: list[DecisionView]) -> None:
@@ -1882,7 +1995,7 @@ class TeamRunner:
         actor = f"agent:{agent.slug}"
         try:
             if name == "open_job" and level < 2:
-                name = "propose_job"  # "Hỏi tôi trước": the owner clicks to open it.
+                name = "propose_job"  # Level 1: the owner clicks to open it.
             if name == "propose_job":
                 title = _s(op.get("title"), 120)
                 brief = _s(op.get("brief"), 4000)
@@ -2168,10 +2281,11 @@ class TeamRunner:
                 parts.append(part)
             return "\n\n".join(parts)
 
-    def _consume(self, job_id: int) -> list[tuple[int, int | None, list[dict[str, Any]]]]:
-        """Approved held calls of the job, marked consumed before they are handed out: they
-        run once, never again after a restart. A card in the shared queue is taken there
-        first (exactly that call, once); one taken back or expired there never runs."""
+    def _consume(self, job_id: int) -> tuple[int, int | None, list[dict[str, Any]]] | None:
+        """The next approved held call of the job, marked consumed before it is handed out: it
+        runs once, never again after a restart. One at a time, so an error on a card never
+        loses the call of the card before it (DEV5-10). A card in the shared queue is taken
+        there first (exactly that call, once); one taken back or expired there never runs."""
         with self._db.session() as session:
             rows = session.execute(
                 select(TeamApproval.id, TeamApproval.queue_id, TeamApproval.held_ops).where(
@@ -2180,7 +2294,6 @@ class TeamRunner:
                     TeamApproval.kind == "action",
                 )
             ).all()
-        out = []
         for approval_id, queue_id, held in rows:
             ops = list(held or [])
             if queue_id is not None:
@@ -2203,8 +2316,8 @@ class TeamRunner:
                     select(TeamApproval.step_id).where(TeamApproval.id == approval_id)
                 )
             if done:
-                out.append((int(approval_id), step_id, ops))
-        return out
+                return int(approval_id), step_id, ops
+        return None
 
     def _lost_approval(self, approval_id: int) -> None:
         """The shared item is no longer approved (taken back, expired): the call is not run
@@ -2228,38 +2341,68 @@ class TeamRunner:
             job = session.get(TeamJob, job_id)
             return bool(job is not None and job.untrusted)
 
+    def _job_running(self, job_id: int) -> bool:
+        with self._db.session() as session:
+            job = session.get(TeamJob, job_id)
+            team = session.get(Team, job.team_id) if job is not None else None
+            return bool(job and team and team.status == "active" and job.status == "running")
+
     def _job_scope(self, job_id: int) -> str | None:
         with self._db.session() as session:
             job = session.get(TeamJob, job_id)
             return work_ref(job.origin) if job is not None else None
 
-    async def _run_approved(self, job_id: int, team_id: str) -> None:
-        hub = self.hub
+    async def _run_approved(self, job_id: int, team_id: str) -> bool:
+        """Run what the owner approved; whether there was anything."""
+        ran = False
         untrusted = await asyncio.to_thread(self._job_untrusted, job_id)
         scope = await asyncio.to_thread(self._job_scope, job_id)
-        for approval_id, step_id, ops in await asyncio.to_thread(self._consume, job_id):
-            results = []
-            for op in ops:
-                text = "not run: tools are not available"
-                if hub is not None:
-                    call = ToolCall(
-                        id=uuid.uuid4().hex,
-                        name=str(op.get("tool", "")),
-                        arguments=dict(op.get("arguments") or {}),
-                    )
-                    if fingerprint(call.name, call.arguments) != op.get("fingerprint"):
-                        text = "not run: the call does not match what was approved"
-                    else:
-                        ctx = ToolContext(
-                            actor=f"team:{team_id}",
-                            conversation_id=_conv(team_id, job_id),
-                            untrusted=untrusted,
-                            scope_ref=scope,
-                        )
-                        outcome = await hub.call(call, ctx, Mode.FULL, _approve)
-                        text = f"{outcome.status}: {_clip(outcome.text, 1500)}"
-                results.append({"tool": op.get("tool"), "result": text})
+        while (held := await asyncio.to_thread(self._consume, job_id)) is not None:
+            approval_id, step_id, ops = held
+            with self._stoppable(lambda: self._job_running(job_id)) as stop:
+                results = await self._run_ops(ops, team_id, job_id, untrusted, scope, stop)
             await asyncio.to_thread(self._approved_results, approval_id, step_id, results)
+            ran = True
+        return ran
+
+    async def _run_ops(
+        self,
+        ops: list[dict[str, Any]],
+        team_id: str,
+        job_id: int,
+        untrusted: bool,
+        scope: str | None,
+        stop: CancelToken,
+    ) -> list[dict[str, Any]]:
+        hub = self.hub
+        results = []
+        for op in ops:
+            text = "not run: tools are not available"
+            if stop.cancelled:
+                text = "not run: the job was stopped or changed"
+            elif hub is not None:
+                call = ToolCall(
+                    id=uuid.uuid4().hex,
+                    name=str(op.get("tool", "")),
+                    arguments=dict(op.get("arguments") or {}),
+                )
+                if fingerprint(call.name, call.arguments) != op.get("fingerprint"):
+                    text = "not run: the call does not match what was approved"
+                else:
+                    ctx = ToolContext(
+                        actor=f"team:{team_id}",
+                        conversation_id=_conv(team_id, job_id),
+                        untrusted=untrusted,
+                        scope_ref=scope,
+                    )
+                    try:
+                        outcome = await hub.call(call, ctx, Mode.FULL, _approve, stop)
+                        text = f"{outcome.status}: {_clip(outcome.text, 1500)}"
+                    except Exception:  # a tool's own error is an outcome, not this
+                        logger.warning("approved team call failed", exc_info=True)
+                        text = "error: lỗi nội bộ, không rõ lời gọi đã chạy hay chưa"
+            results.append({"tool": op.get("tool"), "result": text})
+        return results
 
     def _approved_results(
         self, approval_id: int, step_id: int | None, results: list[dict[str, Any]]
@@ -2325,11 +2468,41 @@ class TeamRunner:
         """Run a job step by step until it is done, waits or is stopped."""
         if not await asyncio.to_thread(self._claim, job_id):
             return "skipped"
+        try:
+            return await self._run_claimed(job_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # Between two steps, most often the database (DEV5-10).
+            logger.warning("team job failed between steps", exc_info=True)
+        # Stopped so that the owner has "Thử lại", however long the database stays away.
+        await self._until_stored("a stopped team job", self._stop_broken, job_id)
+        return "blocked"
+
+    def _stop_broken(self, job_id: int) -> None:
+        """Stop a job whose run ended in an error of Eve itself: what was at work is an error
+        too, so that "Thử lại" runs it again."""
+        now = self._clock()
+        with self._db.session() as session:
+            session.execute(
+                update(TeamStep)
+                .where(TeamStep.job_id == job_id, TeamStep.status == "running")
+                .values(status="error")
+            )
+            session.execute(
+                update(TeamTurn)
+                .where(TeamTurn.job_id == job_id, TeamTurn.status == "running")
+                .values(status="error", error="lỗi nội bộ", finished_at=now)
+            )
+        self._block(job_id, "error", "Eve gặp lỗi nội bộ giữa hai bước. Bấm Thử lại.")
+
+    async def _run_claimed(self, job_id: int) -> str:
         while True:
             state = await asyncio.to_thread(self._job_state, job_id)
             if state is None or state["status"] != "running":
                 return state["status"] if state else "gone"
-            await self._run_approved(job_id, state["team_id"])
+            if await self._run_approved(job_id, state["team_id"]):
+                continue  # cancelled or edited meanwhile? Look again before the next step (R4-05)
             caps = state["caps"]
             if caps.get("task_turns") is not None and state["turns"] >= caps["task_turns"]:
                 await asyncio.to_thread(
@@ -2362,7 +2535,10 @@ class TeamRunner:
                 message = error_text(exc) if isinstance(exc, EveError) else "lỗi nội bộ"
                 if not isinstance(exc, EveError):
                     logger.warning("team step failed", exc_info=True)
+                wanted = await asyncio.to_thread(self._still_running, job_id, step.id)
                 await asyncio.to_thread(self._step_failed, step.id, turn_id, message)
+                if not wanted:  # cancelled or edited meanwhile: nothing to stop for the owner
+                    return "stopped"
                 await asyncio.to_thread(
                     self._block,
                     job_id,
@@ -2495,9 +2671,18 @@ class TeamRunner:
             gate.on_outside = lambda entry: self._remember_run(step.id, entry)
             gate.alive = lambda: self._still_running(job_id, step.id)
             gate.on_taint = lambda: self._taint_job(job_id)
-        text = await self._call(
-            turn_id, team_id, agent, system, prompt, job_id=job_id, gate=gate, steps=steps
-        )
+        with self._stoppable(lambda: self._still_running(job_id, step.id)) as stop:
+            text = await self._call(
+                turn_id,
+                team_id,
+                agent,
+                system,
+                prompt,
+                job_id=job_id,
+                gate=gate,
+                steps=steps,
+                stop=stop,
+            )
         if gate is not None and self.hub is not None:
             untrusted = (
                 untrusted or gate.tainted or await asyncio.to_thread(self.hub.tainted, gate.ctx)
@@ -2505,6 +2690,11 @@ class TeamRunner:
         if untrusted and not state.get("untrusted"):
             await asyncio.to_thread(self._taint_job, job_id)
         text, lessons = self._take_lessons(text)
+        waits = gate is not None and bool(gate.held)  # a card for the owner is an answer too
+        if not (text.strip() or waits) and await asyncio.to_thread(
+            self._still_running, job_id, step.id
+        ):
+            raise EveError(NO_ANSWER)
         result = await asyncio.to_thread(
             self._after_step, step, turn_id, state, text, gate, untrusted
         )
@@ -2617,6 +2807,13 @@ class TeamRunner:
                 job_id=job_id,
             )
             if row.kind == "plan":
+                # The plan was made again (after the owner's answer): the parts its earlier
+                # version gave out are void, whatever the decision was.
+                session.execute(
+                    update(TeamStep)
+                    .where(TeamStep.parent_id == row.id, TeamStep.status == "pending")
+                    .values(status="cancelled", finished_at=now)
+                )
                 seq = 10
                 for op in assigns:
                     who = self._resolve(members, op.get("agent")) or row.agent

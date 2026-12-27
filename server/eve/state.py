@@ -271,6 +271,7 @@ class CoreState:
             body,
             level=Level.WARNING if warn else Level.INFO,
             source_ref="settings:account",
+            priority="urgent" if warn else None,
         )
 
     def _token_soon(self, provider: str, account: str, ends: date) -> None:
@@ -476,10 +477,10 @@ class CoreState:
                 return True
         return False
 
-    def scheduled_backup(self, now: datetime | None = None) -> bool:
-        """Start the daily backup chosen on the Backup screen when its time came (A5, D1). A
-        machine that was off at that time runs it once when it is back."""
-        now = now or datetime.now(UTC)
+    def _backup_due(self, now: datetime) -> str | None:
+        """The slot of the daily backup to run now, or None (reads files and the log)."""
+        if self.cloud.due(now, None) is None:  # off, or done for today: no look at the log
+            return None
         good = [
             e
             for e in self.audit.latest(("backup.create",))
@@ -489,7 +490,12 @@ class CoreState:
         if good:
             ts = good[0].ts
             last = ts.replace(tzinfo=UTC) if ts.tzinfo is None else ts
-        slot = self.cloud.due(now, last)
+        return self.cloud.due(now, last)
+
+    async def scheduled_backup(self, now: datetime | None = None) -> bool:
+        """Start the daily backup chosen on the Backup screen when its time came (A5, D1). A
+        machine that was off at that time runs it once when it is back."""
+        slot = await asyncio.to_thread(self._backup_due, now or datetime.now(UTC))
         if slot is None:
             return False
         self.cloud.mark_slot(slot)
@@ -504,15 +510,16 @@ class CoreState:
         """Background task of the server: the in-server backup schedule (A5, D1)."""
         while True:
             try:
-                self.scheduled_backup()
+                await self.scheduled_backup()
             except Exception:  # pragma: no cover - logged, tried next minute
                 logger.exception("backup schedule failed")
             await asyncio.sleep(every)
 
-    async def remote_loop(self, every: float = 5.0) -> None:
+    async def remote_loop(self, every: float = 5.0, without: float = 60.0) -> None:
         """Background task of the server: when the public address changes (Remote access turned
         on, off, or a quick tunnel restarted with a new address), Telegram and Zalo Bot register
-        their webhook at the new one; without an address they go back to polling by themselves."""
+        their webhook at the new one; without an address they go back to polling by themselves.
+        ``without``: the pause of an install that has no tunnel, whose address never changes."""
         last: str | None = None
         while True:
             try:
@@ -525,7 +532,8 @@ class CoreState:
                     last = current
             except Exception:  # pragma: no cover - logged, tried again next round
                 logger.exception("remote access check failed")
-            await asyncio.sleep(load.look_again(every))
+            pause = every if self.remote.available else without
+            await asyncio.sleep(load.look_again(pause))
 
     def update_busy(self) -> bool:
         """A run is in progress or a request waits: the page and the bell follow it closely."""
@@ -678,6 +686,7 @@ class AppState:
             self.audit,
         )
         self.painter.ledger = self.chat.registry.ledger
+        self.painter.zone = lambda: self.jobs.tasks.tz
         self.tooling.hub.register(image_tool(self.painter, self.chat.image_file))
         self.learning.proposer = self.improvements.propose_learned
         self._wire_improvement()
@@ -705,6 +714,7 @@ class AppState:
         # Trợ lý, Eve Core and Quy trình (v0.0.3 A1, A8).
         self.chat.persona = self.persona
         self.chat.workflows = self.workflow_runner
+        self.workflow_runner.registry = self.chat.registry.metered("workflow")
         self.chat.skill_command = self._skill_command
         self.persona.learning_on = lambda: not self.learning.prefs().paused
         # Task cards link notes and chats of this Brain (M9 PR6, C4).
@@ -815,6 +825,7 @@ class AppState:
         self._wire_meetings()
         self.channels.peers = self._channel_peers
         self.channels.bot_in_use = self._chatbot_on_bot
+        self.channels.wake_ups_wanted = self._chatbot_on_zalo
         # Chatbots answer with the Models of this Brain and, at "Được ghi"/"Toàn quyền", its
         # tools (within the bot's own limits, runtime.policy).
         bots = self.chatbots.runtime
@@ -1297,6 +1308,8 @@ class AppState:
         # The shared sandbox and the security-audit skill (2F): uploaded code stays outside
         # the vault, in the Brain's own folder, for at most 7 days.
         audit_ws = AuditWorkspaces(paths.root / "audit")
+        # Not only when the list is opened: uploaded code goes after its 7 days (DEV5-14).
+        jobs.upkeep.append(audit_ws.sweep)
         tooling.hub.register(
             SandboxTools(
                 core.sandbox,
@@ -1457,6 +1470,9 @@ class AppState:
         )
 
     # ------------------------------------------------------- 5H: Cải tiến có kiểm chứng
+    def _chatbot_on_zalo(self) -> bool:
+        return any(a.channel == "zalo_personal" for a in self.chatbots.store.accounts())
+
     def _wire_meetings(self) -> None:
         settings = self.settings
         self.meetings = MeetingService(
@@ -1650,9 +1666,7 @@ class AppState:
             return
         settings = self.settings
         name = self.brain_id
-        self._tasks.append(
-            asyncio.create_task(self.tooling.servers.refresh_all(), name=f"eve-mcp-{name}")
-        )
+        self._tasks.append(asyncio.create_task(self.tooling.servers.loop(), name=f"eve-mcp-{name}"))
         self._tasks.append(asyncio.create_task(self.google.loop(), name=f"eve-google-{name}"))
         self._tasks.append(asyncio.create_task(self.meta.settle(), name=f"eve-meta-{name}"))
         self._tasks.append(asyncio.create_task(self.threads.loop(), name=f"eve-threads-{name}"))

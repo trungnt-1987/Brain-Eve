@@ -96,6 +96,9 @@ export interface ExportJob {
   name: string;
   size: number;
   error: string | null;
+  /** Files of the notes that are not in the export, and the first 50 names. */
+  left_out?: number;
+  left_names?: string[];
 }
 
 export const startExport = (id: string, kind: ExportKind, code = '', password = '') =>

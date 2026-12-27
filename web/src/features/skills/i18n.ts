@@ -23,7 +23,7 @@ const vi = {
     usedLast_other: 'đã dùng {{count}} lần, gần nhất {{when}}',
     groups: 'Nhóm kỹ năng',
     tableLabel: 'Danh sách kỹ năng',
-    col: { name: 'Kỹ năng', group: 'Nhóm', used: 'Đã dùng', tools: 'Bật và thao tác' },
+    col: { name: 'Kỹ năng', group: 'Nhóm', tools: 'Bật và thao tác' },
     all: 'Tất cả',
     refs_one: '{{count}} tệp tham khảo',
     refs_other: '{{count}} tệp tham khảo',
@@ -95,6 +95,12 @@ const vi = {
       title: 'Nhập kỹ năng',
       confirm: 'Thêm vào bộ não',
       failed: 'Không đọc được tệp: {{message}}',
+      reason: {
+        not_archive: 'Đây không phải gói kỹ năng. Eve nhận tệp .zip, .skill hoặc SKILL.md.',
+        no_skill: 'Gói này không có tệp SKILL.md nên không phải kỹ năng.',
+        too_large: 'Gói kỹ năng lớn quá 2 MB.',
+        locked: 'Không mở được gói: tệp có mật khẩu hoặc bị hỏng.',
+      },
       done: 'Đã thêm kỹ năng «{{name}}»',
       doneOff: 'Đã thêm kỹ năng «{{name}}» ở trạng thái tắt. Đọc lại nội dung rồi gạt công tắc để bật.',
       scripts_one:
@@ -132,7 +138,7 @@ const en = {
     usedLast_other: 'used {{count}} times, last on {{when}}',
     groups: 'Skill groups',
     tableLabel: 'Skills',
-    col: { name: 'Skill', group: 'Group', used: 'Used', tools: 'On and actions' },
+    col: { name: 'Skill', group: 'Group', tools: 'On and actions' },
     all: 'All',
     refs_one: '{{count}} reference file',
     refs_other: '{{count}} reference files',
@@ -204,6 +210,12 @@ const en = {
       title: 'Import skill',
       confirm: 'Add to the Brain',
       failed: 'Cannot read the file: {{message}}',
+      reason: {
+        not_archive: 'This is not a skill package. Eve takes a .zip, .skill or SKILL.md file.',
+        no_skill: 'This package has no SKILL.md file, so it is not a skill.',
+        too_large: 'The skill package is larger than 2 MB.',
+        locked: 'The package cannot be opened: it has a password or is damaged.',
+      },
       done: 'Skill "{{name}}" added',
       doneOff: 'Skill "{{name}}" added, switched off. Read it again, then switch it on.',
       scripts_one:

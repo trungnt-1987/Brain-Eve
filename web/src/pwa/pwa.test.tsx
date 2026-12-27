@@ -4,9 +4,9 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import i18n from '../i18n';
+import i18n, { LANGUAGE_NOT_LOADED } from '../i18n';
 import { App } from '../App';
-import { request } from '../api';
+import { request, setBrain } from '../api';
 import { jsonResponse } from '../test-utils';
 import { isGatewayDown, isReachable, reportFailure, reportResponse, resetConnection } from './connection';
 import { resetInstall } from './install';
@@ -190,6 +190,33 @@ describe('new version', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Eve có bản cập nhật mới.');
   });
 
+  it('says why a language did not come: an updated Eve reloads the page, else it waits (RQA1-02)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const reload = vi.fn();
+    const real = window.location;
+    window.sessionStorage.clear();
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...real, pathname: '/overview', reload } });
+    const ask = () => act(async () => void window.dispatchEvent(new Event(LANGUAGE_NOT_LOADED)));
+    try {
+      stamp('aaaa1111bbbb2222');
+      fetchMock.mockResolvedValue(jsonResponse(200, { build: 'aaaa1111bbbb2222' }));
+      render(<PwaBands />);
+      await ask();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Chưa tải được ngôn ngữ vừa chọn');
+      await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Để sau' }));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(reload).not.toHaveBeenCalled();
+
+      fetchMock.mockResolvedValue(jsonResponse(200, { build: 'cccc3333dddd4444' }));
+      await ask();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Eve vừa được cập nhật. Trang đang tải lại');
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1600)));
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: real });
+    }
+  });
+
   it('counts the time to the next 3h on this device', () => {
     expect(untilCheckHour(new Date(2026, 10, 29, 2, 30, 0))).toBe(30 * 60_000);
     expect(untilCheckHour(new Date(2026, 10, 29, 3, 0, 0))).toBe(24 * 60 * 60_000);
@@ -262,5 +289,27 @@ describe('install', () => {
     render(<InstallButton compact onIos={() => undefined} />);
     expect(screen.queryByRole('heading')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('a Brain that is gone (QA1-14)', () => {
+  afterEach(() => setBrain(null));
+
+  it('says so in the UI language with a button to the default Brain', async () => {
+    const gone = () => jsonResponse(404, { error: { code: 'brain_not_found', message: 'Brain not found' } });
+    fetchMock.mockImplementation(() => Promise.resolve(gone()));
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    render(<PwaBands />);
+    setBrain('abcd1234');
+    // Another Brain looked for on the Brains screen says nothing about this one.
+    await act(async () => void (await request('GET', '/api/brains/zzzz9999').catch(() => undefined)));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await act(async () => {
+      await expect(request('GET', '/api/kanban')).rejects.toThrow('Bộ não này không còn mở (đã xoá).');
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Bộ não này không còn mở (đã xoá).');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Mở bộ não mặc định' }));
+    expect(assign).toHaveBeenCalledWith('/');
   });
 });

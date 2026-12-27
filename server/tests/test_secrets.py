@@ -6,6 +6,7 @@ import pytest
 
 from eve.core.config import Settings
 from eve.core.errors import NotFoundError
+from eve.security.columns import CORE_ENCRYPTED, reencrypt
 from eve.security.secrets import InvalidSecretError, SecretStore
 from eve.security.vault import Vault, add_rotation_key, drop_old_keys
 from eve.state import AppState
@@ -45,8 +46,9 @@ def test_reencrypt_after_rotation(state: AppState, settings: Settings) -> None:
     core.secrets.set("a", "1")
     key = settings.resolved_master_key_file
     add_rotation_key(key)
-    rotated = SecretStore(core.db, Vault.from_file(key), core.audit)
-    assert rotated.reencrypt_all() == 1
+    assert (
+        reencrypt(core.db, CORE_ENCRYPTED, Vault.from_file(key).rotate)["secrets.ciphertext"] == 1
+    )
     drop_old_keys(key)
     final = SecretStore(core.db, Vault.from_file(key), core.audit)
     assert final.get("a") == "1"

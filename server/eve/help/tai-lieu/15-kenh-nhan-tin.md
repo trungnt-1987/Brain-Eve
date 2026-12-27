@@ -1,6 +1,6 @@
 # 15. Kênh nhắn tin: Telegram, Zalo, WhatsApp
 
-Cách nối Eve với các ứng dụng nhắn tin để trò chuyện với Eve bên ngoài trình duyệt (cho chủ sở hữu): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, cùng mã ghép và những giới hạn. Phiên bản áp dụng: v0.1.33. Từ khoá: Kênh nhắn tin, Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, mã ghép, /pair, Kết nối nhanh, webhook, polling, tài khoản chủ.
+Cách nối Eve với các ứng dụng nhắn tin để trò chuyện với Eve bên ngoài trình duyệt (cho chủ sở hữu): Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, cùng mã ghép và những giới hạn. Phiên bản áp dụng: v0.1.34. Từ khoá: Kênh nhắn tin, Telegram, Zalo cá nhân, Zalo OA, Zalo Bot, Messenger, WhatsApp, mã ghép, /pair, Kết nối nhanh, webhook, polling, tài khoản chủ.
 
 ## Nguyên tắc chung
 
@@ -10,7 +10,7 @@ Kết nối > Kênh nhắn tin cho nói chuyện với Eve qua Telegram, Zalo c�
 
 ### Kênh nào cần địa chỉ công khai, kênh nào không?
 Từ khoá: webhook, polling, EVE_PUBLIC_URL, kênh nào cần HTTPS, Telegram không cần tên miền, Zalo OA cần HTTPS.
-Telegram luôn tự hỏi Telegram xem có tin mới (polling, chỉ gọi ra ngoài), có hay không có địa chỉ công khai cũng vậy, không cần webhook (từ v0.1.22, giống cách bot Telegram phổ biến vẫn làm). Zalo Bot tự hỏi tin mới khi chưa có địa chỉ công khai. Mỗi token bot Telegram chỉ một chương trình được lấy tin: nếu chương trình khác cũng dùng token đó thì Telegram báo lỗi 409, hãy tạo bot riêng cho Eve. Zalo OA, Messenger và WhatsApp chỉ nhận tin qua webhook nên cần địa chỉ HTTPS công khai (dùng Truy cập từ xa, tệp 05; kiểu Tên miền riêng ổn định hơn vì địa chỉ ngẫu nhiên đổi khi khởi động lại). Zalo cá nhân dùng cách riêng (QR). Từ v0.1.0 Eve tự dùng địa chỉ của Truy cập từ xa cho các kênh, không cần đặt EVE_PUBLIC_URL.
+Telegram luôn tự hỏi Telegram xem có tin mới (polling, chỉ gọi ra ngoài), có hay không có địa chỉ công khai cũng vậy, không cần webhook (từ v0.1.22, giống cách bot Telegram phổ biến vẫn làm). Từ v0.1.34, tin gửi trong lúc Eve khởi động lại hoặc cập nhật vẫn được trả lời khi Eve chạy lại; tin cũ hơn 6 giờ thì Eve chỉ báo số tin, không làm theo từng tin. Tin gửi lúc kênh đang tắt thì bỏ. Zalo Bot tự hỏi tin mới khi chưa có địa chỉ công khai. Mỗi token bot Telegram chỉ một chương trình được lấy tin: nếu chương trình khác cũng dùng token đó thì Telegram báo lỗi 409, hãy tạo bot riêng cho Eve. Zalo OA, Messenger và WhatsApp chỉ nhận tin qua webhook nên cần địa chỉ HTTPS công khai (dùng Truy cập từ xa, tệp 05; kiểu Tên miền riêng ổn định hơn vì địa chỉ ngẫu nhiên đổi khi khởi động lại). Zalo cá nhân dùng cách riêng (QR). Từ v0.1.0 Eve tự dùng địa chỉ của Truy cập từ xa cho các kênh, không cần đặt EVE_PUBLIC_URL.
 
 ## Từng kênh
 
@@ -20,7 +20,7 @@ Trên Telegram chat với @BotFather > /newbot > đặt tên > nhận token (d�
 
 ### Cách kết nối Zalo cá nhân và rủi ro?
 Từ khoá: Zalo cá nhân, mã QR, tài khoản Zalo phụ, rủi ro, sidecar, API chưa chính thức, khoá tài khoản.
-Từ v0.1.0 không cần cài gì thêm: bật kênh Zalo cá nhân, Eve hiện ngay mã QR (nếu chưa có tài khoản nào đang đăng nhập), quét bằng Zalo trên điện thoại. Đóng mã QR khi chưa quét, hoặc xoá tài khoản cuối cùng, thì kênh tự tắt. Có thể thêm nhiều tài khoản (Thêm tài khoản, đặt Tên gợi nhớ, bấm "Tôi hiểu rủi ro, hiện mã QR"); một tài khoản mang nhãn "Chat với Eve" (Dùng để chat với Eve). Rủi ro: Eve dùng thư viện chưa chính thức, Zalo có thể khoá tài khoản; chỉ dùng tài khoản Zalo phụ, không spam hay vi phạm điều khoản. Eve đọc được tin các tài khoản trong 30 ngày (mã hoá, tự xoá) và có công cụ gửi tin, tìm kiếm; mỗi lần gửi đều chờ chủ xác nhận trong chat web. Phiên hết hạn thì bấm Đăng nhập lại trên dòng tài khoản.
+Từ v0.1.0 không cần cài gì thêm: bật kênh Zalo cá nhân, Eve hiện ngay mã QR (nếu chưa có tài khoản nào đang đăng nhập), quét bằng Zalo trên điện thoại. Đóng mã QR khi chưa quét, hoặc xoá tài khoản cuối cùng, thì kênh tự tắt. Có thể thêm nhiều tài khoản (Thêm tài khoản, đặt Tên gợi nhớ, bấm "Tôi hiểu rủi ro, hiện mã QR"); một tài khoản mang nhãn "Chat với Eve" (Dùng để chat với Eve). Rủi ro: Eve dùng thư viện chưa chính thức, Zalo có thể khoá tài khoản; chỉ dùng tài khoản Zalo phụ, không spam hay vi phạm điều khoản. Eve đọc được tin các tài khoản trong 30 ngày (mã hoá, tự xoá) và có công cụ gửi tin, tìm kiếm; chỉ gửi được trong chat web ở cuộc trò chuyện đặt Toàn quyền và chạy ngay không hỏi lại. Phiên hết hạn thì bấm Đăng nhập lại trên dòng tài khoản. Mất mạng hoặc kết nối tới Zalo bị đứt (từ v0.1.34) thì Eve tự nối lại bằng phiên đã lưu, giãn dần từ 10 giây đến 15 phút một lần, không cần quét lại mã.
 
 ### Cách kết nối Zalo OA (Official Account)?
 Từ khoá: Zalo OA, Official Account, Zalo for Developers, Kết nối với Zalo, App ID, OA secret key, Callback URL.

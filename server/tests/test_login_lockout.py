@@ -9,7 +9,6 @@ from datetime import timedelta
 
 import pytest
 
-from eve.auth import totp
 from eve.auth.models import AuthSession, User
 from eve.auth.service import AccountLockedError, AuthService, RecoveryResetError, TotpRequiredError
 from eve.auth.throttle import MAX_TRACKED_CLIENTS, LoginThrottle
@@ -17,7 +16,7 @@ from eve.core.db import utcnow
 from eve.core.errors import AuthenticationError
 from eve.security.models import AuditEvent
 from eve.state import AppState
-from tests.conftest import PASSWORD
+from tests.conftest import PASSWORD, current_code
 
 
 def _try(state: AppState, password: str, ip: str, code: str = "000000") -> str:
@@ -42,7 +41,7 @@ def test_stranger_cannot_lock_out_the_owner(state: AppState, owner_secret: str) 
     results = [_try(state, "wrong-password!", "203.0.113.9") for _ in range(limit + 1)]
     assert results[-1] == "locked"
     # The owner on another IP still gets in.
-    assert _try(state, PASSWORD, "192.168.1.20", totp.current_code(owner_secret)) == "ok"
+    assert _try(state, PASSWORD, "192.168.1.20", current_code(owner_secret)) == "ok"
 
 
 def test_parallel_failures_are_all_counted(state: AppState, owner_secret: str) -> None:
@@ -61,13 +60,13 @@ def test_account_locks_after_global_threshold(state: AppState, owner_secret: str
     user = _user(state)
     assert user.locked_until is not None
     assert user.lockouts == 1
-    assert _try(state, PASSWORD, "192.168.1.20", totp.current_code(owner_secret)) == "locked"
+    assert _try(state, PASSWORD, "192.168.1.20", current_code(owner_secret)) == "locked"
     state.auth.unlock("trung")
-    assert _try(state, PASSWORD, "192.168.1.20", totp.current_code(owner_secret)) == "ok"
+    assert _try(state, PASSWORD, "192.168.1.20", current_code(owner_secret)) == "ok"
 
 
 def test_totp_code_works_once_under_race(state: AppState, owner_secret: str) -> None:
-    code = totp.current_code(owner_secret)
+    code = current_code(owner_secret)
     with ThreadPoolExecutor(8) as pool:
         results = list(pool.map(lambda i: _try(state, PASSWORD, f"10.1.0.{i}", code), range(8)))
     assert results.count("ok") == 1
@@ -75,11 +74,11 @@ def test_totp_code_works_once_under_race(state: AppState, owner_secret: str) -> 
 
 
 def test_login_purges_dead_sessions(state: AppState, owner_secret: str) -> None:
-    first = state.auth.login("trung", PASSWORD, totp.current_code(owner_secret), ip="x")
+    first = state.auth.login("trung", PASSWORD, current_code(owner_secret), ip="x")
     state.auth.logout(state.auth.validate(first.token).session_id)
     with state.core.db.session() as session:
         session.query(User).update({User.totp_last_step: None})
-    state.auth.login("trung", PASSWORD, totp.current_code(owner_secret), ip="x")
+    state.auth.login("trung", PASSWORD, current_code(owner_secret), ip="x")
     with state.core.db.session() as session:
         assert session.query(AuthSession).count() == 1
 
@@ -168,7 +167,7 @@ def test_asking_for_the_code_does_not_use_up_a_try(state: AppState, owner_secret
     for _ in range(3):
         with pytest.raises(TotpRequiredError):
             state.auth.login("trung", PASSWORD, "", ip=ip)
-    assert _try(state, PASSWORD, ip, totp.current_code(owner_secret)) == "ok"
+    assert _try(state, PASSWORD, ip, current_code(owner_secret)) == "ok"
 
 
 def test_owner_unlock_from_another_process_opens_a_locked_client(
@@ -181,11 +180,11 @@ def test_owner_unlock_from_another_process_opens_a_locked_client(
         _try(state, "wrong-password!", ip) for _ in range(state.settings.login_max_failures + 1)
     ]
     assert results[-1] == "locked"
-    assert _try(state, PASSWORD, ip, totp.current_code(owner_secret)) == "locked"
+    assert _try(state, PASSWORD, ip, current_code(owner_secret)) == "locked"
     core = state.core
     cli = AuthService(core.db, core.vault, core.audit, core.settings)  # the CLI's own process
     cli.unlock("trung")
-    assert _try(state, PASSWORD, ip, totp.current_code(owner_secret)) == "ok"
+    assert _try(state, PASSWORD, ip, current_code(owner_secret)) == "ok"
 
 
 def test_an_unlock_does_not_open_locks_made_after_it(state: AppState, owner_secret: str) -> None:
@@ -196,7 +195,7 @@ def test_an_unlock_does_not_open_locks_made_after_it(state: AppState, owner_secr
         _try(state, "wrong-password!", ip) for _ in range(state.settings.login_max_failures + 1)
     ]
     assert results[-1] == "locked"
-    assert _try(state, PASSWORD, ip, totp.current_code(owner_secret)) == "locked"
+    assert _try(state, PASSWORD, ip, current_code(owner_secret)) == "locked"
 
 
 def _targets(state: AppState) -> list[tuple[str, str, str | None]]:

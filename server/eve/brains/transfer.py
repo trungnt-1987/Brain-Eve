@@ -8,16 +8,18 @@ Export
     reminders, inbox...) without any secret, sealed with a password (:mod:`eve.brains.sealed`)
     and only after a fresh TOTP code (round 7 B4, round 8 Z2). Files are packed in the
     background and downloaded once ready, so a large Brain never hits a proxy timeout. A ready
-    file is deleted 30 minutes later.
+    file is deleted 30 minutes later. Files that no Brain file may carry (hidden files, programs,
+    unknown types) stay behind, and the answer names them.
 
 Import
     The browser sends the file in pieces of 32 MB (Cloudflare cuts bodies past ~100 MB), up to
     ``EVE_BRAIN_IMPORT_MAX_MB`` (2048 by default), and the disk must keep
     ``EVE_BRAIN_MIN_FREE_MB`` free (round 7 B5). The file always becomes a NEW Brain, built in
     a work folder and moved into place only when complete. Whatever could run by itself
-    arrives switched off (round 8 Z4): plugins, MCP servers, schedules and reminders, incoming
-    webhooks, messaging channels; the owner turns each back on, and a notice lists them with
-    a link to each (Trung's note on Z4).
+    arrives switched off (round 8 Z4): plugins, MCP servers, schedules and reminders, loops,
+    skills that carry code, goals, assistants on Auto, the work of teams, incoming webhooks,
+    messaging channels; the owner turns each back on, and a notice lists them with a link to
+    each (Trung's note on Z4).
 """
 
 from __future__ import annotations
@@ -52,7 +54,9 @@ from eve.core import hostos, migrate
 from eve.core.config import Settings
 from eve.core.errors import ConflictError, DiskFullError, EveError, NotFoundError
 from eve.jobs.service import RUN_ERROR_CHARS, RUN_OUTPUT_CHARS
+from eve.loops.store import switched_off
 from eve.security.vault import init_master_key
+from eve.skills.store import switch_off_with_code
 
 if TYPE_CHECKING:
     from eve.state import AppState, CoreState
@@ -122,6 +126,8 @@ class ExportJob:
     #: Sessions that already fetched the file. A download manager asks for it many times
     #: (pieces, retries), and the audit trail should show one download, not a dozen.
     fetched_by: set[str] = field(default_factory=set)
+    #: Files and hidden folders of the notes that are not in the file (QA2-18).
+    left_out: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -157,6 +163,15 @@ def ascii_name(label: str, limit: int = 40) -> str:
 
 def _error_code(exc: BaseException) -> str:
     return exc.code if isinstance(exc, EveError) else "internal_error"
+
+
+def _dropped(path: Path) -> bool:
+    """Delete a file; False while Windows keeps it for a download that is still running."""
+    try:
+        path.unlink(missing_ok=True)
+    except PermissionError:
+        return False
+    return True
 
 
 class TransferService:
@@ -199,20 +214,31 @@ class TransferService:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
+    async def sweep_loop(self) -> None:
+        """Background task of the server: an export nobody comes back for goes too, and so do
+        the files a start finds (a whole Brain may be gigabytes)."""
+        while True:
+            try:
+                await asyncio.to_thread(self.sweep)
+            except Exception:  # pragma: no cover - logged, retried next round
+                logger.exception("export and import files: sweep failed")
+            await asyncio.sleep(EXPORT_KEEP_SECONDS)
+
     def sweep(self, now: float | None = None) -> None:
         """Delete exports past their 30 minutes and uploads left for a day."""
         moment = now or time.time()
         with self._lock:
             for jid, job in list(self._exports.items()):
                 if job.finished and moment - job.finished > EXPORT_KEEP_SECONDS:
-                    if job.path:
-                        job.path.unlink(missing_ok=True)
+                    if job.path and not _dropped(job.path):
+                        continue
                     del self._exports[jid]
             for uid, up in list(self._imports.items()):
-                if up.state in {"uploading", "done", "failed"} and (
-                    moment - up.created > UPLOAD_KEEP_SECONDS
+                if (
+                    up.state in {"uploading", "done", "failed"}
+                    and (moment - up.created > UPLOAD_KEEP_SECONDS)
+                    and _dropped(up.path)
                 ):
-                    up.path.unlink(missing_ok=True)
                     del self._imports[uid]
         # Files of jobs this process does not know (the server restarted): old ones go.
         for folder in ("exports", "uploads"):
@@ -267,7 +293,7 @@ class TransferService:
             job.state = "ready"
             audit.record(
                 "brain.export", "success", actor=actor, target=job.brain_id,
-                details={"kind": job.kind, "bytes": job.size},
+                details={"kind": job.kind, "bytes": job.size, "left_out": len(job.left_out)},
             )  # fmt: skip
         except Exception as exc:
             job.state, job.error = "failed", _error_code(exc)
@@ -284,7 +310,9 @@ class TransferService:
         state = self._core.brains.get(job.brain_id)
         info = self._core.brains.info(job.brain_id)
         projects, skip = state.projects.export_listing()
-        files = list(bundle.vault_files(state.paths.vault_dir, skip_dirs=skip))
+        files = list(
+            bundle.vault_files(state.paths.vault_dir, skip_dirs=skip, left_out=job.left_out)
+        )
         need = sum(f.stat().st_size for f, _ in files)
         db_size = state.paths.db_file.stat().st_size if job.kind == "full" else 0
         # Zip, plus the database copy and the sealed copy for a full export.
@@ -538,11 +566,12 @@ class TransferService:
             staging.mkdir(mode=0o700, parents=True)
             database = staging / "brain.db" if report.kind == "full" else None
             bundle.extract(plain, report, staging / "vault", database)
+            notes["disabled"] = _notes_off(staging / "vault")
             paths.key_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             init_master_key(paths.key_file)
             made_key = True
             if database is not None:
-                notes["disabled"] = _prepare_database(database, work)
+                notes["disabled"] |= _prepare_database(database, work)
             hostos.replace(staging, paths.root)
             name = label or report.label or Path(job.filename).stem or "Brain nhập"
             info = core.registry.create(
@@ -571,7 +600,7 @@ class TransferService:
         state: AppState | None = None
         try:
             state = manager.open_new(info)
-            disabled: dict[str, int] = dict(notes.get("disabled") or {})
+            disabled: dict[str, int] = dict(notes["disabled"])
             if notes["kind"] == "full":
                 with state.db.session() as session:
                     from eve.chat.models import Conversation
@@ -717,6 +746,47 @@ _CARD_JOBS_SQL: tuple[str, ...] = (
     "UPDATE scheduled_jobs SET enabled = 0 WHERE card_id IS NOT NULL",
 )
 
+
+def _notes_off(vault: Path) -> dict[str, int]:
+    """Switch off what runs from the notes of the file: loops, and skills with code. Returns
+    how many were on. Windows finds folders and notes whatever the case of their names."""
+    on = {"loops": 0, "skills": 0}
+    for folder in vault.iterdir():
+        kind = folder.name.casefold()
+        if kind not in on or not folder.is_dir():
+            continue
+        for item in folder.iterdir():
+            if kind == "skills" and item.is_dir():
+                on[kind] += switch_off_with_code(item)
+            elif kind == "loops" and item.suffix.casefold() == ".md" and item.is_file():
+                text, was_on = switched_off(item.read_text(encoding="utf-8", errors="replace"))
+                item.write_text(text, encoding="utf-8", newline="\n")
+                on[kind] += was_on
+    return on
+
+
+#: More that a Brain does by itself: (table, what is on, the change, key in :data:`_SCREENS`).
+#: "Toàn quyền" of a loop is confirmed again, whatever the note says (security review SEC3-01).
+_AT_WORK: tuple[tuple[str, str, str, str], ...] = (
+    ("goals", "status = 'open'", "status = 'paused'", "goals"),
+    ("agent_pulse", "auto != 0", "auto = 0, auto_confirmed_at = NULL, next_wake_at = NULL", "auto"),
+    ("team_mandates", "status = 'active'", "status = 'off'", "mandates"),
+    (
+        "team_jobs",
+        "status IN ('queued', 'running')"
+        " OR (status = 'blocked' AND blocked = 'acceptance_checking')",
+        "status = 'blocked', blocked = 'restart',"
+        " blocked_note = 'Việc đến từ tệp nhập bộ não; bấm Thử lại để chạy tiếp.'",
+        "team_jobs",
+    ),
+)
+_AT_WORK_SQL = (
+    "UPDATE loop_state SET full_ok_hash = ''",
+    "UPDATE team_steps SET status = 'pending' WHERE status = 'running'",
+    "UPDATE team_turns SET status = 'interrupted', finished_at = CURRENT_TIMESTAMP"
+    " WHERE status IN ('queued', 'running')",
+)
+
 #: What arrives switched off: (table, column, key in :data:`_SCREENS`).
 _SWITCHES: tuple[tuple[str, str, str], ...] = (
     ("plugin_states", "enabled", "plugins"),
@@ -737,6 +807,12 @@ _SCREENS: dict[str, tuple[str, str, str]] = {
         "/connections",
     ),
     "reminders": ("Nhắc hẹn và việc định kỳ", "Nhiệm vụ, thẻ Eve làm", "/tasks?tab=eve"),
+    "loops": ("Việc lặp", "Việc định kỳ", "/recurring"),
+    "skills": ("Kỹ năng có kèm tệp mã (đọc lại rồi bật)", "Kỹ năng", "/skills"),
+    "auto": ("Trợ lý đang bật Auto", "Trợ lý", "/partners"),
+    "goals": ("Mục tiêu đang làm (tạm dừng)", "Trợ lý", "/partners"),
+    "mandates": ("Mục tiêu phòng ban của Team", "Team", "/teams"),
+    "team_jobs": ("Việc Team đang làm dở (bấm Thử lại)", "Team", "/teams"),
     "webhooks": ("Webhook vào (tạo lại khoá bí mật)", "Webhook", "/connections/webhooks"),
     "channels": (
         "Kênh nhắn tin (nhập token, ghép đôi lại)",
@@ -778,6 +854,11 @@ def _prepare_database(path: Path, work: Path) -> dict[str, int]:
             (on,) = con.execute(f"SELECT COUNT(*) FROM {table} WHERE {column} = 1").fetchone()  # noqa: S608  # nosec B608  # fixed names
             counts[key] = int(on)
             con.execute(f"UPDATE {table} SET {column} = 0")  # noqa: S608  # nosec B608  # fixed names
+        for table, on_now, change, key in _AT_WORK:
+            changed = con.execute(f"UPDATE {table} SET {change} WHERE {on_now}")  # noqa: S608  # nosec B608  # fixed text
+            counts[key] = changed.rowcount
+        for sql in _AT_WORK_SQL:
+            con.execute(sql)
         (tools,) = con.execute("SELECT COUNT(*) FROM tool_settings").fetchone()
         counts["tool_settings"] = int(tools)
         (people,) = con.execute("SELECT COUNT(*) FROM meeting_members").fetchone()

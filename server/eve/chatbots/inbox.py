@@ -28,7 +28,8 @@ from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, tuple_
+from sqlalchemy.orm import defer
 
 from eve.chatbots.media import KEEP_SECONDS, MediaRecord, MediaStore, SeenNotes
 from eve.chatbots.models import (
@@ -42,6 +43,7 @@ from eve.chatbots.models import (
 from eve.chatbots.names import NAME_MAX, clean_name, name_view, profile_out
 from eve.chatbots.store import (
     CHANNEL_NAMES,
+    SENDING,
     AccountView,
     BotView,
     ChatbotStore,
@@ -262,6 +264,8 @@ class Inbox:
         not be sent, or the bot skipped the customer's message: off, outside Giờ trực...)."""
         if not chat.waiting or not chat.bot_id or chat.mode == "human":
             return False
+        if (chat.account_id, chat.chat_id) in self.store.sending:
+            return False  # the answer is written and waits its turn at the channel
         if chat.last_at is None or (utcnow() - chat.last_at).total_seconds() > ANSWER_GRACE_S:
             return True
         newest = session.execute(
@@ -323,10 +327,18 @@ class Inbox:
         return out
 
     def _profile(self, chat: ChatView) -> dict[str, Any]:
-        if chat.chat_type != "private":
-            return {}
-        # ``name`` is the name to show: the owner's (v0.1.16), else the channel's.
-        return profile_out(self.store.profile(chat.account_id, chat.chat_id), chat.title)
+        return self._profiles([chat])[chat.id]
+
+    def _profiles(self, chats: Iterable[ChatView]) -> dict[int, dict[str, Any]]:
+        """The customer of each conversation, by conversation ({} outside private chats)."""
+        chats = list(chats)
+        private = [c for c in chats if c.chat_type == "private"]
+        known = self.store.profiles((c.account_id, c.chat_id) for c in private)
+        out: dict[int, dict[str, Any]] = {c.id: {} for c in chats}
+        for c in private:
+            # ``name`` is the name to show: the owner's (v0.1.16), else the channel's.
+            out[c.id] = profile_out(known.get((c.account_id, c.chat_id), {}), c.title)
+        return out
 
     def _row(
         self,
@@ -338,11 +350,11 @@ class Inbox:
         tags: dict[int, list[dict[str, Any]]],
         avatars: dict[int, int],
         state: tuple[str, str],
+        profile: dict[str, Any],
     ) -> dict[str, Any]:
         who, code = state
         bot = bots.get(chat.bot_id)
         account = accounts.get(chat.account_id)
-        profile = self._profile(chat)
         # The name the owner (or the profile writer) gave comes first; then the one from Zalo.
         title = str(profile.get("name") or "") or chat.title or chat.chat_id
         return {
@@ -401,7 +413,7 @@ class Inbox:
         tag_ids = _ids(tags_any)
         query = q.strip().casefold()[:100]
         with self._db.session() as session:
-            stmt = select(ChatbotChat)
+            stmt = select(ChatbotChat).options(defer(ChatbotChat.note_enc))
             if wanted_accounts:
                 stmt = stmt.where(ChatbotChat.account_id.in_(wanted_accounts))
             if bot_id:
@@ -428,8 +440,9 @@ class Inbox:
             views = [(_chat_view(r), r) for r in rows]
             if query or has_phone:
                 kept = []
+                profiles = self._profiles(v for v, _ in views)
                 for view, raw in views:
-                    profile = self._profile(view)
+                    profile = profiles[view.id]
                     # Like ma_nguon-mau: name, title, chat id and the last message (decrypted
                     # here in memory; nothing is stored in clear for searching).
                     hay = " ".join(
@@ -464,34 +477,56 @@ class Inbox:
             ids = [v.id for v, _ in page]
             tags = self._tags_of(session, ids)
             avatars = self.store.avatar_versions(session, ids)
+            customers = self._profiles(v for v, _ in page)
             items = [
-                self._row(v, r, bots, accounts, no_bot, tags, avatars, states[v.id])
+                self._row(v, r, bots, accounts, no_bot, tags, avatars, states[v.id],
+                          customers[v.id])
                 for v, r in page
-            ]
-            you_by_account: dict[str, int] = {}
-            you_total = 0
-            for row in session.scalars(
-                select(ChatbotChat).where(
-                    ChatbotChat.hidden.is_(False), ChatbotChat.blocked.is_(False)
-                )
-            ).all():
-                view = _chat_view(row)
-                # The state worked out above is used again: one answer per conversation.
-                state = states.get(view.id) or self._state(session, view, bots, no_bot)
-                if state[0] == "you":
-                    you_total += 1
-                    you_by_account[view.account_id] = you_by_account.get(view.account_id, 0) + 1
+            ]  # fmt: skip
+            # The states worked out above are used again: one answer per conversation.
+            you_by_account = self._you_by_account(session, bots, no_bot, states)
         return {
             "items": items,
             "total": total,
             "who_counts": who_counts,
-            "you_total": you_total,
+            "you_total": sum(you_by_account.values()),
             "you_by_account": you_by_account,
         }
 
+    def _you_by_account(
+        self,
+        session: Any,
+        bots: dict[str, BotView],
+        no_bot: dict[str, bool],
+        states: dict[int, tuple[str, str]] | None = None,
+    ) -> dict[str, int]:
+        """How many conversations wait for the owner, per account. Only the ones :func:`who_state`
+        can answer "you" for are read: pending, with a draft, or with a customer waiting."""
+        out: dict[str, int] = {}
+        for row in session.scalars(
+            select(ChatbotChat)
+            .options(defer(ChatbotChat.note_enc), defer(ChatbotChat.last_preview_enc))
+            .where(
+                ChatbotChat.hidden.is_(False),
+                ChatbotChat.blocked.is_(False),
+                or_(
+                    ChatbotChat.pending.is_(True),
+                    ChatbotChat.waiting.is_(True),
+                    ChatbotChat.draft_enc != "",
+                ),
+            )
+        ):
+            view = _chat_view(row)
+            state = (states or {}).get(view.id) or self._state(session, view, bots, no_bot)
+            if state[0] == "you":
+                out[view.account_id] = out.get(view.account_id, 0) + 1
+        return out
+
     def needs_you(self) -> int:
         """How many conversations wait for the owner (the badge on the tab)."""
-        return int(self.conversations(limit=1)["you_total"])
+        bots, _, no_bot = self._context()
+        with self._db.session() as session:
+            return sum(self._you_by_account(session, bots, no_bot).values())
 
     # ------------------------------------------------------------------ one conversation
     def detail(self, chat_row_id: int) -> dict[str, Any]:
@@ -502,7 +537,8 @@ class Inbox:
             tags = self._tags_of(session, [view.id])
             avatars = self.store.avatar_versions(session, [view.id])
             state = self._state(session, view, bots, no_bot)
-            out = self._row(view, raw, bots, accounts, no_bot, tags, avatars, state)
+            profile = self._profile(view)
+            out = self._row(view, raw, bots, accounts, no_bot, tags, avatars, state, profile)
             note = self.store._dec(raw.note_enc)
             pins = session.scalars(
                 select(ChatbotMessage)
@@ -528,7 +564,7 @@ class Inbox:
         out.update(
             note=note,
             draft=self.store.draft(view.id),
-            profile=self._profile(view),
+            profile=profile,
             pins=pinned,
             ai_allowed=bot is not None and chat_allowed(bot, view.chat_type, view.chat_id),
             pending=view.pending,
@@ -536,9 +572,11 @@ class Inbox:
         return out
 
     def messages(
-        self, chat_row_id: int, *, before: int = 0, limit: int = 50
+        self, chat_row_id: int, *, before: int = 0, limit: int = 50, only: int = 0
     ) -> list[dict[str, Any]]:
-        """Messages oldest first; ``before``: only those older than this message row id."""
+        """Messages oldest first; ``before``: only those older than this message row id (by the
+        time they were written: a message that came late has a newer id than its place);
+        ``only``: that one message."""
         channel = self.store.account(self.chat_account(chat_row_id)).channel
         with self._db.session() as session:
             chat = self._chat_row(session, chat_row_id)
@@ -546,8 +584,15 @@ class Inbox:
                 ChatbotMessage.account_id == chat.account_id,
                 ChatbotMessage.chat_id == chat.chat_id,
             )
-            if before > 0:
-                stmt = stmt.where(ChatbotMessage.id < before)
+            if only:
+                stmt = stmt.where(ChatbotMessage.id == only)
+            elif before > 0:
+                edge = session.get(ChatbotMessage, before)
+                stmt = stmt.where(
+                    ChatbotMessage.id < before
+                    if edge is None or edge.chat_id != chat.chat_id
+                    else tuple_(ChatbotMessage.at, ChatbotMessage.id) < (edge.at, edge.id)
+                )
             rows = session.scalars(
                 stmt.order_by(ChatbotMessage.at.desc(), ChatbotMessage.id.desc()).limit(
                     max(1, min(limit, MESSAGES_MAX))
@@ -563,6 +608,8 @@ class Inbox:
                     sorted({r.sender_id for r in rows if r.direction == "in" and r.sender_id}),
                 )
             texts = {r.id: self.store._dec(r.text_enc) for r in rows}
+            failed = {r.id for r in rows if r.direction == "out" and r.error not in ("", SENDING)}
+            newest = self.store.answered_after(session, chat) if failed else None
             return [
                 {
                     "id": r.id,
@@ -579,6 +626,7 @@ class Inbox:
                     "kind": r.kind,
                     **self._shown(r, texts[r.id], channel, chat_row_id),
                     "error": r.error,
+                    "can_resend": r.id in failed and (newest is None or r.at >= newest),
                     "skip_reason": r.skip_reason,
                     "pinned": r.pinned,
                     "at": r.at,
@@ -611,9 +659,8 @@ class Inbox:
         return {"media": kept[0] if kept else far, "more": kept[1:]}
 
     def message(self, chat_row_id: int, message_row_id: int) -> dict[str, Any]:
-        for m in self.messages(chat_row_id, before=message_row_id + 1, limit=1):
-            if m["id"] == message_row_id:
-                return m
+        for m in self.messages(chat_row_id, only=message_row_id, limit=1):
+            return m
         raise NotFoundError("message not found")
 
     def media_source(self, chat_row_id: int, message_row_id: int) -> dict[str, Any]:
@@ -1021,8 +1068,8 @@ class Inbox:
     def channels(self) -> list[dict[str, Any]]:
         """Each account with its bot, "Không cần bot" and how many chats / "Cần bạn"."""
         bots, accounts, no_bot = self._context()
-        listing = self.conversations(limit=1)
         with self._db.session() as session:
+            waiting = self._you_by_account(session, bots, no_bot)
             counts = dict(
                 session.execute(
                     select(ChatbotChat.account_id, func.count()).group_by(ChatbotChat.account_id)
@@ -1042,7 +1089,7 @@ class Inbox:
                     "bot_enabled": bool(bot and bot.enabled),
                     "no_bot": no_bot.get(account.id, False),
                     "chats": int(counts.get(account.id, 0)),
-                    "needs_you": int(listing["you_by_account"].get(account.id, 0)),
+                    "needs_you": waiting.get(account.id, 0),
                     "last_error": account.last_error,
                 }
             )

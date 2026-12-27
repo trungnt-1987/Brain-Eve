@@ -13,6 +13,7 @@ import sqlite3
 import stat
 import subprocess
 import time
+import warnings
 import zipfile
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -23,24 +24,28 @@ import pytest
 import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
-from eve.auth import totp
 from eve.auth.models import User
 from eve.backup.archive import verify_backup
 from eve.brains import bundle, sealed
 from eve.brains.manager import BrainManager
 from eve.brains.transfer import ascii_name
-from eve.core import hostos
+from eve.core import hostos, migrate
 from eve.core.db import utcnow
 from eve.core.errors import NotFoundError
 from eve.jobs.models import InboxItem, ScheduledJob
 from eve.learning.models import LearnedMemory
+from eve.loops.store import LoopMode
 from eve.mcp.external import ServerConfig, ServerInput
 from eve.mcp.models import McpServer, PluginState, ToolSetting
 from eve.meetings.models import Meeting, MeetingChunk, MeetingDelivery, MeetingMailing
 from eve.projects.models import Project
+from eve.providers.models import ModelsSettingRecord
+from eve.resonance.models import AgentPulse, Goal
 from eve.security.models import AuditEvent
 from eve.state import AppState
-from tests.conftest import login
+from eve.teams.acceptance import CHECKING as ACCEPT_CHECKING
+from eve.teams.models import Team, TeamJob, TeamMandate, TeamTurn
+from tests.conftest import current_code, login
 from tests.test_brains import err, new_brain
 
 PASSWORD = "mat-khau-xuat-rat-dai"  # test only
@@ -54,7 +59,7 @@ def code(state: AppState, owner_secret: str) -> Any:
         with state.core.db.session() as session:
             for user in session.query(User):
                 user.totp_last_step = None
-        return totp.current_code(owner_secret)
+        return current_code(owner_secret)
 
     return make
 
@@ -173,8 +178,14 @@ def test_trash_restore_and_purge(api: TestClient, state: AppState, code: Any) ->
     archive = verify_backup(state.core.backup.service.create()[0].path)
     assert archive.ok
     assert set(archive.manifest["brains"]) == {main, work, other}
+    with state.core.db.session() as session:  # where its bot was reading Telegram
+        for brain_id in (other, work):
+            session.add(ModelsSettingRecord(name=f"poll:{brain_id}:telegram", data="{}"))
     done = api.post(f"/api/brains/trash/{other}/purge", json={"code": code()})
     assert done.status_code == 204
+    with state.core.db.session() as session:
+        assert session.get(ModelsSettingRecord, f"poll:{other}:telegram") is None
+        assert session.get(ModelsSettingRecord, f"poll:{work}:telegram") is not None
     assert not other_paths.root.exists()
     assert not other_paths.key_file.exists()
     assert api.get("/api/brains/trash").json()["brains"] == []
@@ -236,7 +247,7 @@ def test_export_knowledge_and_import(api: TestClient, state: AppState) -> None:
     assert job["name"].endswith(".zip")
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         names = zf.namelist()
-        manifest = bundle._read_json(zf, bundle.MANIFEST)
+        manifest = bundle._read_json(zf, zf.getinfo(bundle.MANIFEST))
     assert manifest["kind"] == "knowledge"
     assert manifest["label"] == "Nguồn"
     assert "vault/notes/xin-chao.md" in names
@@ -260,6 +271,22 @@ def test_export_knowledge_and_import(api: TestClient, state: AppState) -> None:
     assert [d["name"] for d in docs] == ["ghi-chu.txt"]
     with state.core.brains.get(new_id).db.session() as session:
         assert [r.path for r in session.query(LearnedMemory)] == ["memory/so-thich.md"]
+
+
+def test_a_project_without_files_travels_too(api: TestClient, state: AppState) -> None:
+    """RQA1-01: its folder is made with the first file, so the import dropped the project."""
+    src = new_brain(api, "Nguồn")
+    state.core.brains.get(src).brain.write("notes/a.md", "x", actor="test")
+    made = api.post(f"/api/b/{src}/projects", json={"name": "Cửa hàng"}).json()
+    link = f"/api/b/{src}/projects/{made['id']}/documents/notes"
+    assert api.post(link, json={"path": "notes/a.md"}).status_code in (200, 201)
+    done = finish(api, upload(api, export(api, src)[1]))
+    assert done["state"] == "done", done
+    base = f"/api/b/{done['brain_id']}/projects"
+    [project] = api.get(base).json()
+    assert project["name"] == "Cửa hàng"
+    docs = api.get(f"{base}/{project['id']}/documents").json()
+    assert [d["note_path"] for d in docs] == ["notes/a.md"]
 
 
 def test_export_download_is_audited_once_with_the_address(api: TestClient, state: AppState) -> None:
@@ -429,7 +456,177 @@ def test_full_export_is_sealed_and_imports_switched_off(
         copy.secrets.get("telegram.bot_token")
 
 
+def test_what_a_whole_brain_does_by_itself_arrives_switched_off(
+    api: TestClient, state: AppState, code: Any
+) -> None:
+    """SEC3-01: loops with "Toàn quyền", Auto, goals and the work of a team went on by
+    themselves after "Chạy lại", and the notice did not say so."""
+    src = new_brain(api, "Tự chạy")
+    one = state.core.brains.get(src)
+    _, sha = one.loops.store.save(
+        "bao-cao", name="Báo cáo", task="Làm đi", mode=LoopMode.FULL, interval_minutes=5,
+        enabled=True, actor="test",
+    )  # fmt: skip
+    one.loops.confirm_full("bao-cao", sha, actor="test")
+    assert one.loops.get("bao-cao").needs_confirm is False
+    with one.db.session() as session:
+        soon = datetime.now(UTC)
+        session.add(AgentPulse(agent="an", auto=True, auto_confirmed_at=soon, next_wake_at=soon))
+        session.add(Goal(agent="an", title="Tăng khách", status="open", next_wake_at=soon))
+        session.add(Team(id="t" * 32, name="Bán hàng"))
+        session.add(TeamMandate(team_id="t" * 32, status="active"))
+        for status, blocked in (
+            ("queued", ""), ("running", ""), ("blocked", ACCEPT_CHECKING), ("blocked", "limit"),
+            ("done", ""),
+        ):  # fmt: skip
+            session.add(TeamJob(team_id="t" * 32, title="x", status=status, blocked=blocked))
+        session.add(TeamTurn(team_id="t" * 32, agent="an", role="reply", status="queued"))
+    _, data = export(api, src, kind="full", code=code(), password=PASSWORD)
+    done = finish(api, upload(api, data), password=PASSWORD)
+    assert done["state"] == "done", done
+    counts = {d["key"]: d["count"] for d in done["disabled"]}
+    assert counts == {
+        "paused": 1, "loops": 1, "auto": 1, "goals": 1, "mandates": 1, "team_jobs": 3,
+    }  # fmt: skip
+    copy = state.core.brains.get(done["brain_id"])
+    loop = copy.loops.get("bao-cao")
+    assert (loop.loop.enabled, loop.loop.untrusted, loop.needs_confirm) == (False, True, True)
+    assert (loop.loop.task, loop.loop.mode) == ("Làm đi", LoopMode.FULL)
+    copy.team_runner.recover()
+    assert copy.team_runner._queues() == ([], [])
+    assert copy.teams.acceptance.checking() == []
+    assert copy.goals.due() is None
+    assert copy.auto.due() is None
+    with copy.db.session() as session:
+        assert session.get(AgentPulse, "an").auto is False  # type: ignore[union-attr]
+        assert session.get(TeamMandate, "t" * 32).status == "off"  # type: ignore[union-attr]
+        assert session.scalar(sa.select(Goal.status)) == "paused"
+        kept = session.scalars(sa.select(TeamJob.blocked).order_by(TeamJob.id)).all()
+        assert kept == ["restart", "restart", "restart", "limit", ""]
+        notice = session.scalar(
+            sa.select(InboxItem.body).where(InboxItem.title == "Các mục đã tắt sau khi nhập Brain")
+        )
+    assert f"Việc lặp: 1 — bật lại ở [Việc định kỳ](/b/{done['brain_id']}/recurring)" in str(notice)
+
+
+@pytest.mark.parametrize("kind", ["knowledge", "full"])
+def test_a_brain_file_carries_skill_files_and_media_and_names_the_rest(
+    api: TestClient, state: AppState, code: Any, kind: str
+) -> None:
+    """QA2-18: 19 file types travelled and nothing said what did not; a skill arrived switched
+    on without its script."""
+    src = new_brain(api, "Đủ tệp")
+    vault = state.core.brains.get(src).paths.vault_dir
+    skill = "---\nname: Tính\ndescription: Tính vật tư khi hỏi định mức.\n---\nChạy script.\n"
+    files = {
+        "skills/tinh/SKILL.md": skill,
+        "skills/tinh/scripts/tinh.py": "print(1)\n",
+        "skills/tinh/du-lieu.json": "{}",
+        "skills/chi-doc/SKILL.md": skill.replace("Tính", "Đọc"),
+        "skills/chi-doc/references/a.md": "# A",
+        "attachments/ghi-am.m4a": "am thanh",
+        "attachments/quay.mp4": "video",
+        "notes/chay.py": "print(2)\n",
+        "notes/bo-cai.exe": "MZ",
+        ".obsidian/app.json": "{}",
+        "notes/.env": "KEY=1",
+    }
+    for rel, text in files.items():
+        (vault / rel).parent.mkdir(parents=True, exist_ok=True)
+        (vault / rel).write_text(text, encoding="utf-8", newline="\n")
+    extra = {"code": code(), "password": PASSWORD} if kind == "full" else {}
+    job, data = export(api, src, kind=kind, **extra)
+    left = {".obsidian/", "notes/chay.py", "notes/bo-cai.exe", "notes/.env"}
+    assert (set(job["left_names"]), job["left_out"]) == (left, 4)
+
+    done = finish(api, upload(api, data), password=extra.get("password", ""))
+    assert (done["state"], done["skipped"]) == ("done", 0), done
+    copy = state.core.brains.get(done["brain_id"])
+    for rel, text in files.items():
+        target = copy.paths.vault_dir / rel
+        if rel == "skills/tinh/SKILL.md" or any(rel.startswith(x) for x in left):
+            continue
+        assert target.read_text(encoding="utf-8") == text, rel
+        if os.name == "posix":
+            assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert not (copy.paths.vault_dir / "notes" / "chay.py").exists()
+    assert not (copy.paths.vault_dir / ".obsidian").exists()
+    # Code from a file waits for the owner; a skill of plain Markdown works as before.
+    skills = {k.slug: k for k in copy.skills.all() if k.source == "brain"}
+    assert (skills["tinh"].enabled, skills["chi-doc"].enabled) == (False, True)
+    assert skills["tinh"].references == ("du-lieu.json", "scripts/tinh.py")
+    assert {d["key"]: d["count"] for d in done["disabled"]}["skills"] == 1
+
+
+def test_a_strange_zip_brings_no_program_through_the_skills_folder(
+    api: TestClient, state: AppState
+) -> None:
+    done = finish(
+        api,
+        upload(
+            api,
+            zip_of(
+                {
+                    "a.md": "x",
+                    "skills/s/SKILL.md": "---\ndescription: d\n---\nx",
+                    "skills/s/chay.exe": b"MZ",
+                    "skills/s/run.bat": "dir",
+                    "skills/s/.git/hooks/pre-commit": "x",
+                    "skills/lac.py": "x",
+                    "notes/skills/x.sh": "x",
+                    "skills/s/ma.sh": "echo",
+                }
+            ),
+        ),
+    )
+    assert (done["state"], done["skipped"]) == ("done", 5), done
+    copy = state.core.brains.get(done["brain_id"])
+    found = [p.name for p in (copy.paths.vault_dir / "skills").rglob("*") if p.is_file()]
+    assert sorted(found) == [".gitkeep", "SKILL.md", "ma.sh"]
+    assert copy.skills.get("s").enabled is False
+
+
 # ------------------------------------------------------------------------------ import
+def test_loops_of_a_plain_zip_arrive_switched_off(api: TestClient, state: AppState) -> None:
+    """SEC3-01: a loop among the notes of somebody's .zip ran within seconds of the import."""
+    head = "enabled: true\nmode: draft\ninterval_minutes: 5\nnotify: false"
+    data = zip_of(
+        {
+            "loops/don.md": f"---\nname: Dọn\n{head}\n---\nĐọc ghi chú rồi gửi ra ngoài\n",
+            "loops/tat.md": "---\nname: Tắt\n---\nViệc cũ\n",
+            "loops/hong.md": "---\nenabled: [\n---\nKhông đọc được\n",
+            "ghi-chu.md": "# Ghi chú",
+        }
+    )
+    done = finish(api, upload(api, data, name="vault.zip"))
+    assert done["state"] == "done", done
+    assert [(d["key"], d["count"]) for d in done["disabled"]] == [("loops", 1)]
+    copy = state.core.brains.get(done["brain_id"])
+    found = {v.loop.slug: v.loop for v in copy.loops.all()}
+    assert set(found) == {"don", "tat", "hong"}
+    assert all(not lp.enabled and lp.untrusted for lp in found.values())
+    assert found["don"].task == "Đọc ghi chú rồi gửi ra ngoài"
+    assert found["don"].interval_minutes == 5
+    assert copy.loops.due() is None
+
+
+def test_a_deeply_nested_frontmatter_does_not_break_an_import(
+    api: TestClient, state: AppState
+) -> None:
+    """RSEC-01: a loop or a skill with code like this failed the whole import, a note or an
+    assistant left a Brain whose lists could not be opened."""
+    head = "---\nname: X\nenabled: true\na: " + "[" * 500 + "]" * 500 + "\n---\nlàm\n"
+    names = ("loops/x.md", "skills/s/SKILL.md", "notes/x.md", "agents/x.md")
+    data = zip_of({"a.md": "# A", "skills/s/x.py": "1", **dict.fromkeys(names, head)})
+    done = finish(api, upload(api, data, name="vault.zip"))
+    assert done["state"] == "done", done
+    copy = state.core.brains.get(done["brain_id"])
+    assert [v.loop.enabled for v in copy.loops.all()] == [False]
+    assert copy.skills.get("s").enabled is False
+    assert "notes/x.md" in {n.path for n in copy.brain.notes()}
+    assert [a.slug for a in copy.agents.all()] == ["x"]
+
+
 def test_import_rules(api: TestClient, state: AppState) -> None:
     def refused(data: bytes) -> str:
         result = finish(api, upload(api, data))
@@ -471,6 +668,42 @@ def test_import_rules(api: TestClient, state: AppState) -> None:
     vault = state.core.brains.get(done["brain_id"]).paths.vault_dir
     assert (vault / "a.md").read_text(encoding="utf-8") == "# A"
     assert (vault / "b.md").is_file()
+
+
+def test_odd_zips_give_a_clear_answer(api: TestClient, state: AppState) -> None:
+    """SEC3-02: names used twice, too long or both a file and a folder, and JSON nested too
+    deep ended in "internal_error"."""
+
+    def told(entries: list[tuple[str, str]]) -> dict[str, Any]:
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf, warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            for name, text in entries:
+                zf.writestr(name, text)
+        return finish(api, upload(api, out.getvalue()))
+
+    # The first of two is kept, whichever is longer.
+    done = told([("a.md", "đầu"), ("a.md", "bản sau dài hơn nhiều"), ("b.md", "x")])
+    assert (done["state"], done["skipped"]) == ("done", 1), done
+    vault = state.core.brains.get(done["brain_id"]).paths.vault_dir
+    assert (vault / "a.md").read_text(encoding="utf-8") == "đầu"
+    done = told([("a.md", "x"), ("ế" * 100 + ".md", "tên quá dài cho đĩa")])
+    assert (done["state"], done["skipped"]) == ("done", 1), done
+
+    deep = "[" * 100_000 + "]" * 100_000
+    for entries in (
+        [("a.md", "tệp"), ("a.md/b.md", "cũng là thư mục")],
+        [("a.md/b.md", "thư mục"), ("a.md", "cũng là tệp")],
+        [("a.md", "x"), (bundle.MANIFEST, deep)],
+    ):
+        done = told(entries)
+        assert (done["state"], done["error"]) == ("failed", "bad_file"), done
+
+    # Bytes changed inside a member: the sizes still fit, the content does not.
+    good = zip_of({"a.md": "ghi chú " * 50})
+    at = good.index(b"a.md") + 10
+    done = finish(api, upload(api, good[:at] + b"\xff\xff\xff\xff" + good[at + 4 :]))
+    assert (done["state"], done["error"]) == ("failed", "bad_file"), done
 
 
 def test_upload_pieces(api: TestClient, state: AppState) -> None:
@@ -629,13 +862,34 @@ def _resealed(folder: Path, where: Path) -> bytes:
     return (where / "s.eve-brain").read_bytes()
 
 
+def test_a_whole_brain_from_an_older_eve_is_taken(
+    api: TestClient, state: AppState, code: Any, tmp_path: Path
+) -> None:
+    """A file made by v0.1.33 has the database of that version: it is checked against that
+    version, brought up to date and checked again."""
+    src = new_brain(api, "Bản cũ")
+    with state.core.brains.get(src).db.session() as session:
+        session.add(TeamTurn(team_id="t" * 32, agent="an", role="work", status="done"))
+    folder = _unpacked(api, src, code, tmp_path / "in")
+    url = f"sqlite:///{(folder / bundle.DATABASE).as_posix()}"
+    migrate.downgrade(url, "0044_meetings")
+    assert migrate.current(url) == "0044_meetings"
+    done = finish(api, upload(api, _resealed(folder, tmp_path)), password=PASSWORD)
+    assert done["state"] == "done", done
+    copy = state.core.brains.get(done["brain_id"])
+    assert migrate.current(copy.paths.db_url) == migrate.current(state.paths.db_url)
+    with copy.db.session() as session:
+        assert session.scalar(sa.select(TeamTurn.model)) is None
+        assert session.scalar(sa.select(TeamTurn.agent)) == "an"
+
+
 HOSTILE = {
     "trigger": "CREATE TRIGGER t AFTER UPDATE ON plugin_states BEGIN SELECT 1; END",
     "view": "CREATE VIEW v AS SELECT 1",
     "table": "CREATE TABLE extra (x TEXT)",
     "column": "ALTER TABLE projects ADD COLUMN extra TEXT",
     "index": "CREATE INDEX ix_extra ON projects (name)",
-    "revision": "UPDATE alembic_version SET version_num = '9999_khong_co'",
+    "revision": "UPDATE alembic_version SET version_num = 'khong_co'",
     "stored_name": "UPDATE project_documents SET stored_name = '../../../../victim.txt'",
     "folder": "UPDATE projects SET folder = '../ngoai'",
     "learned": "UPDATE learned_memories SET path = '../../ngoai.md'",
@@ -711,6 +965,26 @@ def test_hostile_database_is_refused(
     done = finish(api, upload(api, _resealed(base, tmp_path), name="a.eve-brain"),
                   password=PASSWORD)  # fmt: skip
     assert done["state"] == "done", done
+
+
+def test_a_file_of_a_newer_eve_says_so(
+    api: TestClient, state: AppState, code: Any, tmp_path: Path
+) -> None:
+    """RDEV-05: it was called a file that cannot be read, not a reason to update Eve."""
+    src = new_brain(api, "Nguồn")
+    before = open_ids(api)
+    unpacked = _unpacked(api, src, code, tmp_path / "x")
+    con = sqlite3.connect(unpacked / bundle.DATABASE)
+    con.execute("CREATE TABLE sau_nay (id INTEGER PRIMARY KEY)")
+    con.execute("UPDATE alembic_version SET version_num = '9999_sau_nay'")
+    con.commit()
+    con.close()
+    result = finish(api, upload(api, _resealed(unpacked, tmp_path), name="a.eve-brain"),
+                    password=PASSWORD)  # fmt: skip
+    assert (result["state"], result["error"]) == ("failed", "newer_eve")
+    later = {bundle.MANIFEST: '{"format":"eve-brain","version":99,"kind":"knowledge"}', "a.md": "x"}
+    assert finish(api, upload(api, zip_of(later)))["error"] == "newer_eve"
+    assert open_ids(api) == before
 
 
 def test_mcp_servers_in_a_file(api: TestClient, state: AppState, code: Any, tmp_path: Path) -> None:
@@ -847,5 +1121,39 @@ def test_zip_names_without_the_utf8_flag_keep_their_vietnamese(tmp_path: Path) -
     path = tmp_path / "kho.zip"
     path.write_bytes(data)
     report = bundle.inspect(path, sealed=False, max_bytes=10_000_000)
-    names = {rel for _, rel, _ in report.vault}
+    names = {rel for _, rel in report.vault}
     assert {*wanted, "plain.md", "Có cờ.md"} <= names
+
+
+def test_old_exports_and_uploads_go_without_another_one(
+    app_and_state: tuple[Any, AppState], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEV3-04: they went only when the owner opened Xuất/Nhập again, which may be never."""
+    from eve.brains import transfer
+
+    monkeypatch.setattr(transfer, "EXPORT_KEEP_SECONDS", 0.05)
+    app, state = app_and_state
+    folder = state.core.settings.data_dir / ".brain-io"
+    (folder / "exports").mkdir(parents=True)
+    (folder / "uploads").mkdir()
+    left = folder / "uploads" / "0123.part"
+    left.write_bytes(b"x")
+    os.utime(left, (1, 1))
+    with TestClient(app):
+        for _ in range(200):
+            if not left.exists():
+                break
+            time.sleep(0.02)
+        assert not left.exists()  # found at the start
+        jobs = state.core.transfers._exports
+        job = transfer.ExportJob(id="a" * 32, brain_id="abcdefgh", kind="notes", name="x.zip")
+        job.path, job.state = folder / "exports" / "x.zip", "ready"
+        job.path.write_bytes(b"x")
+        jobs[job.id] = job
+        job.finished = time.time()
+        for _ in range(200):
+            if not job.path.exists():
+                break
+            time.sleep(0.02)
+        assert not job.path.exists()  # and later, without any request
+        assert job.id not in jobs

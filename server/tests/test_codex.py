@@ -114,11 +114,6 @@ def text_of(events: list[ProviderEvent]) -> str:
     return "".join(e.text for e in events if isinstance(e, TextDelta))
 
 
-async def close_pool() -> None:
-    if codex_run._POOL is not None:
-        await codex_run._POOL.close_all()
-
-
 # -- set-up -------------------------------------------------------------------------------
 
 
@@ -242,7 +237,7 @@ def test_an_answer_streams_and_the_process_is_kept_warm(tmp_path: Path) -> None:
     async def flow() -> tuple[list[ProviderEvent], list[ProviderEvent]]:
         first = await collect(CodexRunner(cfg).stream(TOKENS, request()))
         second = await collect(CodexRunner(cfg).stream(TOKENS, request("again")))
-        await close_pool()
+        await codex_run.close_pool()
         return first, second
 
     first, second = asyncio.run(flow())
@@ -278,7 +273,7 @@ def test_signing_the_account_out_clears_its_codex_folder_and_warm_process(tmp_pa
         # signed in again: a new process, kept warm again
         await collect(CodexRunner(cfg).stream(TOKENS, request("again")))
         again = len(app._idle)
-        await close_pool()
+        await codex_run.close_pool()
         return warm, after, again
 
     warm, after, again = asyncio.run(flow())
@@ -303,7 +298,7 @@ def test_eve_s_tools_run_through_the_runner_and_only_during_the_turn(tmp_path: P
         events = await collect(
             CodexRunner(cfg).stream(TOKENS, request(tools=(ECHO,), tool_runner=runner))
         )
-        await close_pool()
+        await codex_run.close_pool()
         return events
 
     events = asyncio.run(flow())
@@ -333,7 +328,7 @@ def test_tool_calls_stop_at_the_answer_s_limit(tmp_path: Path) -> None:  # revie
                 TOKENS, request(tools=(ECHO,), tool_runner=runner, max_tool_rounds=2)
             )
         )
-        await close_pool()
+        await codex_run.close_pool()
         return events
 
     events = asyncio.run(flow())
@@ -365,7 +360,7 @@ def test_stopping_while_codex_starts_leaves_nothing_running(tmp_path: Path) -> N
         with pytest.raises(asyncio.CancelledError):
             await task
         await asyncio.sleep(0.3)
-        await close_pool()
+        await codex_run.close_pool()
         await server.stop()
 
     asyncio.run(flow())
@@ -383,7 +378,7 @@ def test_codex_asking_for_approval_is_always_refused(tmp_path: Path) -> None:
 
     async def flow() -> list[ProviderEvent]:
         events = await collect(CodexRunner(cfg).stream(TOKENS, request()))
-        await close_pool()
+        await codex_run.close_pool()
         return events
 
     events = asyncio.run(flow())
@@ -400,7 +395,7 @@ def test_a_failed_turn_raises_with_its_kind_and_the_process_is_not_kept(tmp_path
             await collect(CodexRunner(cfg).stream(TOKENS, request()))
         assert caught.value.kind == "limit"
         assert codex_run.pool(cfg)._idle == []
-        await close_pool()
+        await codex_run.close_pool()
 
     asyncio.run(flow())
 
@@ -410,7 +405,7 @@ def test_a_message_that_comes_whole_is_shown(tmp_path: Path) -> None:
 
     async def flow() -> list[ProviderEvent]:
         events = await collect(CodexRunner(cfg).stream(TOKENS, request()))
-        await close_pool()
+        await codex_run.close_pool()
         return events
 
     assert text_of(asyncio.run(flow())) == "whole message"
@@ -421,7 +416,7 @@ def test_a_broken_websocket_is_noticed_and_remembered(tmp_path: Path) -> None:
 
     async def flow() -> list[ProviderEvent]:
         events = await collect(CodexRunner(cfg).stream(TOKENS, request()))
-        await close_pool()
+        await codex_run.close_pool()
         return events
 
     events = asyncio.run(flow())
@@ -440,7 +435,7 @@ def test_the_owner_s_words_reach_the_running_answer(tmp_path: Path) -> None:
             events.append(event)
             if event == NoticeEvent("steer_open"):
                 assert box.put("thêm ý này")
-        await close_pool()
+        await codex_run.close_pool()
         return events
 
     events = asyncio.run(flow())
@@ -460,7 +455,7 @@ def test_a_stopped_answer_interrupts_codex(tmp_path: Path) -> None:
             if event == NoticeEvent("steer_open"):
                 break
         await stream.aclose()
-        await close_pool()
+        await codex_run.close_pool()
 
     asyncio.run(flow())
     assert any(e["kind"] == "interrupt" for e in log(tmp_path / "bin"))
@@ -499,7 +494,7 @@ def test_a_codex_that_exits_mid_answer_fails_as_down(tmp_path: Path) -> None:
         with pytest.raises(ProviderError) as caught:
             await collect(CodexRunner(cfg).stream(TOKENS, request()))
         assert caught.value.kind in {"down", "other"}
-        await close_pool()
+        await codex_run.close_pool()
 
     asyncio.run(flow())
 
@@ -606,7 +601,7 @@ def test_a_refused_sign_in_inside_codex_is_refreshed_and_tried_again(tmp_path: P
 
     async def flow() -> list[ProviderEvent]:
         events = await collect(provider.run(request()))
-        await close_pool()
+        await codex_run.close_pool()
         return events
 
     events = asyncio.run(flow())
@@ -720,7 +715,7 @@ def test_the_real_codex_answers_through_a_local_stand_in(
         events = await collect(
             CodexRunner(cfg).stream(TOKENS, request(tools=(ECHO,), tool_runner=runner))
         )
-        await close_pool()
+        await codex_run.close_pool()
         return events
 
     events = asyncio.run(flow())

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,7 +40,6 @@ beforeEach(async () => {
         scheduler_running: true,
       }),
     'GET /api/kanban': () => jsonResponse(200, { backlog: [], todo: [], doing: [], done: [] }),
-    'GET /api/inbox/unread-count': () => jsonResponse(200, { count: 3 }),
     'GET /api/learning/proposals': () => jsonResponse(200, []),
     'GET /api/channels': () =>
       jsonResponse(200, [
@@ -90,7 +89,7 @@ function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/overview']}>
       <Routes>
-        <Route path="/overview" element={<OverviewPage session={SESSION} />} />
+        <Route path="/overview" element={<OverviewPage session={SESSION} unread={3} />} />
         <Route path="/chat" element={<ChatProbe />} />
       </Routes>
     </MemoryRouter>,
@@ -115,6 +114,12 @@ describe('OverviewPage', () => {
     );
     expect(await screen.findByRole('heading', { name: /^Chào buổi (sáng|chiều|tối), Trần Thị Bình 🌸$/ })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Trung/ })).not.toBeInTheDocument();
+  });
+
+  it('names the day of the next background run when it is not today (QA1-11)', async () => {
+    fetchMock.queue('GET /api/jobs', jsonResponse(200, [job('b', 'Tóm tắt email', { action: 'prompt', next_run_at: '2099-12-30T22:00:00Z' })]));
+    renderPage();
+    expect(await screen.findByRole('link', { name: /Tóm tắt email lúc 3[01]\/12\/2099 \d\d:00/ })).toBeInTheDocument();
   });
 
   it('shows what needs attention, reminders, chatbots and the system', async () => {
@@ -142,8 +147,19 @@ describe('OverviewPage', () => {
   it('refreshes in the background without counting as activity', async () => {
     renderPage();
     await screen.findByText('Eve 0.0.1');
-    const unread = fetchMock.fn.mock.calls.find(([url]) => url === '/api/inbox/unread-count');
-    expect(new Headers(unread?.[1]?.headers).get('X-Eve-Background')).toBe('1');
+    fetchMock.fn.mockClear();
+    const show = (state: string) => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    show('hidden');
+    expect(fetchMock.fn).not.toHaveBeenCalled();
+    show('visible'); // the tab is looked at again
+    const calls = fetchMock.fn.mock.calls;
+    expect(calls.map(([url]) => url)).toContain('/api/kanban');
+    // The shell counts the unread notices (DEV4-04).
+    expect(calls.map(([url]) => url)).not.toContain('/api/inbox/unread-count');
+    for (const [, init] of calls) expect(new Headers(init?.headers).get('X-Eve-Background')).toBe('1');
   });
 
   it('hands a quick question to the chat as a draft', async () => {
@@ -272,6 +288,19 @@ describe('OverviewPage', () => {
     expect(chips.map((li) => li.textContent)).toEqual(['Messenger']);
   });
 
+  it('names every channel in the language of the page (RQA1-03)', async () => {
+    const rows = [
+      channel('zalo_personal', 'Zalo cá nhân', { poll_failures: 5 }),
+      channel('zalo_personal', 'Zalo cá nhân', { enabled: false }),
+    ];
+    fetchMock.queue('GET /api/channels', jsonResponse(200, rows));
+    renderPage();
+    expect(await within(card('Kết nối chatbot')).findAllByText(/^Zalo cá nhân/)).toHaveLength(2);
+    await act(async () => void (await i18n.changeLanguage('en')));
+    expect(within(card('Chatbot connections')).getAllByText(/^Personal Zalo/)).toHaveLength(2);
+    expect(screen.queryByText(/Zalo cá nhân/)).toBeNull();
+  });
+
   it('shows only a summary and chips when no channel is on', async () => {
     fetchMock.queue(
       'GET /api/channels',
@@ -346,5 +375,20 @@ describe('Tổng quan on a phone (v0.1.29)', () => {
     await user.click(screen.getByRole('button', { name: 'Chọn mục hiển thị' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Việc cần xử lý' }));
     expect(screen.queryByRole('region', { name: 'Việc cần xử lý' })).not.toBeInTheDocument();
+  });
+
+  it('says good morning until noon (QA1-01)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 26, 11, 4));
+      const first = renderPage();
+      expect(await screen.findByRole('heading', { name: 'Chào buổi sáng, Trung' })).toBeInTheDocument();
+      first.unmount();
+      vi.setSystemTime(new Date(2026, 11, 26, 12, 0));
+      renderPage();
+      expect(await screen.findByRole('heading', { name: 'Chào buổi chiều, Trung' })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

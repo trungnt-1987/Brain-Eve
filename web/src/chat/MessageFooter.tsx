@@ -78,5 +78,15 @@ export function MessageFooter({ message }: { message: ChatMessage }) {
   if (message.status === 'complete') return null;
   // A failed answer already says why above (MessageError); a bare "lỗi" adds nothing.
   if (message.status === 'error' && (message.meta?.error_detail || message.meta?.error_status)) return null;
-  return <footer className="muted">{t(`chat.status.${message.status}`)}</footer>;
+  const stopped = (message.meta?.tools ?? []).filter((tool) => tool.status === 'stopped').map((tool) => tool.name);
+  return (
+    <>
+      {stopped.length > 0 && (
+        <p className="cx-memory-claim" role="note">
+          {t('chat.toolStopped', { names: [...new Set(stopped)].join(', ') })}
+        </p>
+      )}
+      <footer className="muted">{t(`chat.status.${message.status}`)}</footer>
+    </>
+  );
 }

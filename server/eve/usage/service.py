@@ -3,12 +3,12 @@
 """Usage statistics (v0.1.0, F12, Settings > "Mức dùng").
 
 Read-only sums over what Eve already stores: the tokens of each assistant message
-(``chat_messages``), of each turn of a Team (``team_turns``, no Model name kept) and of each
+(``chat_messages``), of each turn of a Team (``team_turns``) and of each
 learning pass (``learning_runs``, one total), plus the calls of customer chatbots and
-background jobs and the pictures drawn (``usage_events``, B7). No text of any message leaves
-this module, only counts and the title of a chat. Eve keeps no price list, so there is no
-cost here, only tokens and turns. What the figures cannot see is said in ``missing``
-(calls made before Eve started counting them, or by a Model that reports no tokens).
+background jobs, the steps of workflows and the pictures drawn (``usage_events``, B7). No text
+of any message leaves this module, only counts and the title of a chat. Eve keeps no price
+list, so there is no cost here, only tokens and turns. What the figures cannot see is said in
+``missing`` (calls made before Eve started counting them, or by a Model that reports no tokens).
 """
 
 from __future__ import annotations
@@ -250,6 +250,8 @@ class UsageService:
             .limit(MAX_ROWS)
         ).all()
         for at, provider, model, tin, tout, estimated, conv, title, persona in rows:
+            if (persona or "").startswith("workflow:") and not (provider or tin or tout):
+                continue  # the result of a run: its steps are counted as they run (RQA3-03)
             who = (
                 persona.removeprefix("agent:")
                 if persona and persona.startswith("agent:")
@@ -277,6 +279,8 @@ class UsageService:
                 TeamTurn.tokens_in,
                 TeamTurn.tokens_out,
                 TeamTurn.estimated,
+                TeamTurn.provider,
+                TeamTurn.model,
                 Team.name,
             )
             .join(Team, Team.id == TeamTurn.team_id, isouter=True)
@@ -287,15 +291,15 @@ class UsageService:
             )
             .limit(MAX_ROWS)
         ).all()
-        for at, agent, team_id, tin, tout, estimated, team_name in turns:
+        for at, agent, team_id, tin, tout, estimated, provider, model, team_name in turns:
             if not (tin or tout):
                 continue
             out.append(
                 {
                     "source": "team",
                     "at": _aware(at),
-                    "provider": "",
-                    "model": "",
+                    "provider": provider or "",
+                    "model": model or "",
                     "in": int(tin or 0),
                     "out": int(tout or 0),
                     "estimated": bool(estimated),
@@ -327,9 +331,10 @@ class UsageService:
                     "in": int(tin or 0),
                     "out": int(tout or 0),
                     "estimated": bool(estimated),
-                    # Not tied to one assistant or chat: the group shows the kind of work.
-                    "assistant": "",
-                    "chat": "",
+                    # Not tied to one assistant or chat: "@" and the kind of work, which the page
+                    # names (it called the empty key "Eve", beside the real one; QA1-13).
+                    "assistant": f"@{source}",
+                    "chat": f"@{source}",
                     "title": "",
                 }
             )
@@ -354,7 +359,8 @@ def _group_of(event: dict[str, Any], group: str) -> tuple[str, str | None]:
     if group == "provider":
         return event["provider"] or "", event["provider"] or None
     if group == "assistant":
-        return event["assistant"], None if event["assistant"] == CORE_KEY else event["assistant"]
+        key = event["assistant"]
+        return key, None if key == CORE_KEY or key.startswith("@") else key
     if group == "chat":
         return event["chat"], event["title"] or None
     return event["source"], None

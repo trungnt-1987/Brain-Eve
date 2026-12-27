@@ -33,7 +33,6 @@ from eve.meetings.members import MemberStore, MemberView, ZaloFriend
 from eve.meetings.minutes import MinutesDesk
 from eve.meetings.models import Meeting, MeetingAttendee, MeetingDelivery, MeetingMailing
 from eve.meetings.paper import Template
-from eve.meetings.paper_files import DOCX, to_docx
 from eve.meetings.speech import clean
 from eve.security.audit import AuditLog
 
@@ -150,6 +149,8 @@ class _Letter:
 
 def letter(sender: str, to: str, subject: str, text: str, name: str, data: bytes) -> bytes:
     """One mail with the minutes. Raises ``ValueError`` for an address mail cannot go to."""
+    from eve.meetings.paper_files import DOCX  # heavy: see paper_files
+
     mail = EmailMessage()
     mail["From"], mail["To"] = Address(addr_spec=sender), Address(addr_spec=to)
     mail["Subject"] = subject
@@ -340,13 +341,26 @@ class Post:
 
     # ---------------------------------------------------------------------- the worker
     def _pick(self) -> _Letter | None:
+        job, unsent = self._next()
+        for mailing_id, meeting_id in unsent.items():
+            self._tell(mailing_id, meeting_id)
+        return job
+
+    def _next(self) -> tuple[_Letter | None, dict[str, str]]:
+        """The next message, and the mailings (with their meetings) that lost one meanwhile."""
         now = self._clock()
+        unsent: dict[str, str] = {}
         with self._lock, self._db.session() as session:
             if not self._settled:  # cut off by the end of the server
+                cut = MeetingDelivery.state == "sending"
+                for mailing in session.scalars(
+                    select(MeetingMailing)
+                    .join(MeetingDelivery, MeetingDelivery.mailing_id == MeetingMailing.id)
+                    .where(cut)
+                ):
+                    unsent[mailing.id] = mailing.meeting_id
                 session.execute(
-                    update(MeetingDelivery)
-                    .where(MeetingDelivery.state == "sending")
-                    .values(state="unknown", error="interrupted")
+                    update(MeetingDelivery).where(cut).values(state="unknown", error="interrupted")
                 )
                 self._settled = True
             for row, mailing in session.execute(
@@ -362,14 +376,16 @@ class Post:
                     continue
                 if row.at < now - TOO_LATE:
                     row.state, row.error = "failed", "late"
+                    unsent[mailing.id] = mailing.meeting_id
                     continue
                 row.state = "sending"
-                return _Letter(
+                job = _Letter(
                     row.id, mailing.id, mailing.meeting_id, row.member_id, row.channel,
                     mailing.subject, mailing.message,
                     "official" if mailing.template == "official" else "business", mailing.sender,
                 )  # fmt: skip
-        return None
+                return job, unsent
+        return None, unsent
 
     async def step(self) -> bool:
         """Send one message. False when none waits."""
@@ -392,6 +408,8 @@ class Post:
 
     async def _send(self, job: _Letter) -> None:
         def prepare() -> tuple[MemberView | None, str, bytes]:
+            from eve.meetings.paper_files import to_docx  # heavy: see paper_files
+
             minutes, template = self._minutes.read(job.meeting, job.template)
             person = next((m for m in self._members.all() if m.id == job.member_id), None)
             data = to_docx(minutes, template, self._clock())
@@ -427,13 +445,17 @@ class Post:
             if row is None:
                 return
             row.state, row.error, row.at = state, error, self._clock()
-            session.flush()
+        self._tell(job.mailing, job.meeting)
+
+    def _tell(self, mailing_id: str, meeting_id: str) -> None:
+        """Once a mailing is over: say how many of its messages did not arrive."""
+        with self._db.session() as session:
             states = list(
                 session.scalars(
-                    select(MeetingDelivery.state).where(MeetingDelivery.mailing_id == job.mailing)
+                    select(MeetingDelivery.state).where(MeetingDelivery.mailing_id == mailing_id)
                 )
             )
-            meeting = session.get(Meeting, job.meeting)
+            meeting = session.get(Meeting, meeting_id)
             title = meeting.title if meeting is not None else ""
         if "waiting" in states or "sending" in states:
             return
@@ -445,5 +467,5 @@ class Post:
                 f"{bad} tin gửi biên bản “{title}” chưa tới nơi. Mở cuộc họp > Biên bản > Gửi để "
                 "xem lý do và gửi lại.",
                 level=Level.WARNING,
-                source_ref=f"meeting:{job.meeting}",
+                source_ref=f"meeting:{meeting_id}",
             )

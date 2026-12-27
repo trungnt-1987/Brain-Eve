@@ -227,6 +227,8 @@ export interface AgentJob {
   /** team, goal or workflow. */
   source: 'team' | 'goal' | 'workflow';
   bucket: 'needs_you' | 'running' | 'waiting' | 'done';
+  /** How a "done" job ended without its result. */
+  outcome?: '' | 'cancelled' | 'stopped';
   title: string;
   detail: string;
   updated_at: string | null;
@@ -256,7 +258,6 @@ export const setCoreModel = (provider: string | null, model: string | null) =>
   request<null>('PUT', '/api/personas/core/model', { provider, model });
 
 export const listWorkflows = () => request<WorkflowSummary[]>('GET', wfBase);
-export const getWorkflow = (slug: string) => request<WorkflowSummary>('GET', workflow(slug));
 export const createWorkflow = (input: WorkflowInput) => request<Changed>('POST', wfBase, input);
 export const updateWorkflow = (slug: string, input: WorkflowInput) => request<Changed>('PUT', workflow(slug), input);
 export const deleteWorkflow = (slug: string) => request<Changed>('DELETE', workflow(slug));
@@ -273,6 +274,3 @@ export const previewShare = (file: File) =>
   requestBytes<ImportPlan>('POST', `${agentsBase}/import/preview`, file, undefined, 'application/zip');
 export const importShare = (file: File) =>
   requestBytes<ImportPlan & { commit: string | null }>('POST', `${agentsBase}/import`, file, undefined, 'application/zip');
-
-/** Take back one change (a delete, an edit) by its commit. */
-export const revertCommit = (sha: string) => request<{ commit: string }>('POST', '/api/brain/revert', { sha });

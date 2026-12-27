@@ -34,7 +34,6 @@ import logging
 import math
 import secrets
 import threading
-from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -706,18 +705,3 @@ class SkillPointers:
                 logger.info("auto scope not opened for %s", agent_slug, exc_info=True)
                 continue
         return opened
-
-    def recent_promotable(self) -> list[str]:
-        """Canaries old enough to look at (for a reminder line on the page)."""
-        cutoff = utcnow() - timedelta(days=CANARY_DAYS)
-        with self.core.read() as session:
-            return [
-                r.id
-                for r in session.scalars(
-                    select(ImprovementActivation).where(
-                        ImprovementActivation.canary_state == "canary",
-                        ImprovementActivation.state == "active",
-                        ImprovementActivation.created_at <= cutoff,
-                    )
-                ).all()
-            ]

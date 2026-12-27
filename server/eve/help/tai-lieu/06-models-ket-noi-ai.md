@@ -1,6 +1,6 @@
 # 06. Models AI: kết nối bộ não trả lời cho Eve
 
-Trang Cài đặt hệ thống > Models AI (menu "Models AI"; tiếng Anh: AI Models): Eve dùng Model nào để trả lời, cách kết nối từng loại (đăng nhập gói thuê bao, khoá API, Ollama chạy tại máy, cổng tương thích), thứ tự dùng và dự phòng. Phiên bản áp dụng: v0.1.33. Từ khoá: Models, Model, khoá API, API key, Claude Code, ChatGPT, Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Ollama, Thứ tự dùng, MAIN, dự phòng, Effort.
+Trang Cài đặt hệ thống > Models AI (menu "Models AI"; tiếng Anh: AI Models): Eve dùng Model nào để trả lời, cách kết nối từng loại (đăng nhập gói thuê bao, khoá API, Ollama chạy tại máy, cổng tương thích), thứ tự dùng và dự phòng. Phiên bản áp dụng: v0.1.34. Từ khoá: Models, Model, khoá API, API key, Claude Code, ChatGPT, Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Ollama, Thứ tự dùng, MAIN, dự phòng, Effort.
 
 Lưu ý quan trọng khi tư vấn: Eve không tự có "trí tuệ", Eve cần ít nhất một Model đã kết nối. Người dùng thường đã có sẵn một gói thuê bao hoặc khoá API; hãy tôn trọng Model họ đang dùng, chỉ gợi ý chứ không chỉ định.
 
@@ -24,7 +24,7 @@ Với các Model hỗ trợ, nút Effort cạnh ô chat chọn mức "suy nghĩ"
 
 ### Xem Eve đã dùng bao nhiêu token ở đâu?
 Từ khoá: Mức dùng, Usage, token, lượt trả lời, thống kê dùng, chi phí.
-Cài đặt > Hệ thống > Mức dùng cho biết số token và số lượt trả lời theo ngày, tháng, năm, xem được theo Model, nhà cung cấp, trợ lý, cuộc trò chuyện hoặc nguồn. Trang đếm cả lượt chatbot khách, việc nền và ảnh vẽ (ảnh chỉ đếm theo số ảnh). Chỉ có token, không có tiền vì Eve không giữ bảng giá; lượt Model không báo số token thì Eve ước tính và ghi "ước tính".
+Cài đặt > Hệ thống > Mức dùng cho biết số token và số lượt trả lời theo ngày, tháng, năm, xem được theo Model, nhà cung cấp, trợ lý, cuộc trò chuyện hoặc nguồn. Trang đếm cả lượt chatbot khách, việc nền, từng bước của Quy trình và ảnh vẽ (ảnh chỉ đếm theo số ảnh). Chỉ có token, không có tiền vì Eve không giữ bảng giá; lượt Model không báo số token thì Eve ước tính và ghi "ước tính".
 
 ## Kết nối từng loại
 
@@ -46,11 +46,11 @@ Vào Models AI > thẻ ChatGPT và đăng nhập (bằng mã thiết bị hoặc
 
 ### Dùng khoá API (Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter) thì làm thế nào?
 Từ khoá: khoá API, API key, dán khoá, Lưu khoá, trả theo lượng dùng, nhà cung cấp lấy khoá.
-Vào Models AI, chọn thẻ nhà cung cấp, dán khoá API, bấm lưu; khoá được mã hoá trong kho bí mật của Eve và có hiệu lực ngay, không cần khởi động lại. Lấy khoá ở: Anthropic Console (API Keys), platform.openai.com (API keys), openrouter.ai (Keys), Google AI Studio (Get API key), console.groq.com (API Keys), platform.deepseek.com (API keys). Khoá API tính tiền theo lượng dùng (trừ khi nhà cung cấp có gói miễn phí): nên đặt hạn mức chi tiêu ở phía nhà cung cấp. Không dán khoá vào khung chat. Có thể thêm nhiều khoá cho một thẻ.
+Vào Models AI, chọn thẻ nhà cung cấp, dán khoá API, bấm lưu; khoá được mã hoá trong kho bí mật của Eve và có hiệu lực ngay, không cần khởi động lại. Lấy khoá ở: Anthropic Console (API Keys), platform.openai.com (API keys), openrouter.ai (Keys), Google AI Studio (Get API key), console.groq.com (API Keys), platform.deepseek.com (API keys). Khoá API tính tiền theo lượng dùng (trừ khi nhà cung cấp có gói miễn phí): nên đặt hạn mức chi tiêu ở phía nhà cung cấp. Không dán khoá vào khung chat. Có thể thêm nhiều khoá cho một thẻ, nhưng mỗi khoá chỉ có một lần trên cùng thẻ (Eve báo "Key này đã có trên thẻ"); thẻ khác vẫn dùng được khoá đó.
 
 ### Ollama (chạy Model tại máy, offline) dùng khi nào và cấu hình ra sao?
 Từ khoá: Ollama, offline, chạy tại máy, GPU, riêng tư, qwen3, địa chỉ 11434, không gửi dữ liệu ra ngoài.
-Ollama chạy Model ngay trên máy của bạn hoặc máy trong mạng nội bộ, dữ liệu không rời khỏi mạng đó. Cần phần cứng đủ: tối thiểu Model 3–4B chạy CPU được nhưng chậm; khuyến nghị GPU 12–16 GB VRAM cho Model 8–14B; GPU 24 GB cho khoảng 30B. Trên máy chạy Ollama, đặt OLLAMA_HOST để cho phép máy Eve gọi vào, tải Model (ví dụ ollama pull qwen3:8b), chỉ cho phép địa chỉ máy Eve vào cổng 11434 (Ollama không có xác thực). Trong Eve: thẻ Ollama (offline), kiểm tra địa chỉ (Eve đã điền sẵn địa chỉ dò được) rồi bấm Kết nối. Khi Ollama không trả lời, Eve hỏi có chuyển tạm sang Model đám mây không; chọn Không thì giữ nguyên ở Ollama.
+Ollama chạy Model ngay trên máy của bạn hoặc máy trong mạng nội bộ, dữ liệu không rời khỏi mạng đó. Cần phần cứng đủ: tối thiểu Model 3–4B chạy CPU được nhưng chậm; khuyến nghị GPU 12–16 GB VRAM cho Model 8–14B; GPU 24 GB cho khoảng 30B. Trên máy chạy Ollama, đặt OLLAMA_HOST để cho phép máy Eve gọi vào, tải Model (ví dụ ollama pull qwen3:8b), chỉ cho phép địa chỉ máy Eve vào cổng 11434 (Ollama không có xác thực). Trong Eve: thẻ Ollama (offline), kiểm tra địa chỉ (Eve đã điền sẵn địa chỉ dò được) rồi bấm Kết nối. Khi Ollama không trả lời, Eve hỏi có chuyển tạm sang Model đám mây không; chọn Không thì giữ nguyên ở Ollama. Model chạy chậm vẫn được viết hết câu trả lời (tối đa 1 giờ); Eve chỉ dừng khi Model im lặng quá 5 phút.
 
 ### OpenAI Compatible và Anthropic Compatible dùng để làm gì?
 Từ khoá: OpenAI Compatible, Anthropic Compatible, cổng tương thích, LM Studio, vLLM, gateway, địa chỉ tuỳ chỉnh.

@@ -6,7 +6,7 @@ import { type LucideIcon, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
-import { Sheet } from '../../ui/Sheet';
+import { Sheet, useAsk } from '../../ui/Sheet';
 import { usePhone } from '../../ui/usePhone';
 import { useDialogKeys } from './dialog';
 
@@ -22,7 +22,7 @@ interface Props {
   body: string;
   footClass?: string;
   foot?: ReactNode;
-  /** Text not saved yet: on a phone the sheet asks before it closes. */
+  /** Text not saved yet: closing by the cross, Esc or a click outside asks first. */
   unsaved?: boolean;
   children: ReactNode;
 }
@@ -38,20 +38,26 @@ export function SheetDialog(props: Props) {
   );
 }
 
-function Box({ title, icon: Icon, onClose, closeLabel, first, box, body, footClass, foot, children }: Props) {
+function Box({ title, icon: Icon, onClose, closeLabel, first, box, body, footClass, foot, unsaved = false, children }: Props) {
   const titleId = useId();
   const frame = useRef<HTMLDivElement>(null);
   const cross = useRef<HTMLButtonElement>(null);
-  useDialogKeys(frame, first ?? cross, onClose);
+  const ask = useAsk();
+  async function leave() {
+    // Esc belongs to the question that lies on top.
+    if (document.querySelector('.cf-scrim')) return;
+    if (!unsaved || (await ask())) onClose();
+  }
+  useDialogKeys(frame, first ?? cross, () => void leave());
   return createPortal(
-    <div className="key-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="key-scrim" onPointerDown={(e) => e.target === e.currentTarget && void leave()}>
       <div className={`key-dialog ${box}`} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={frame} tabIndex={-1}>
         <div className="key-dialog-head">
           <h2 id={titleId}>
             <Icon aria-hidden="true" />
             {title}
           </h2>
-          <button type="button" className="ibtn" ref={cross} onClick={onClose} aria-label={closeLabel}>
+          <button type="button" className="ibtn" ref={cross} onClick={() => void leave()} aria-label={closeLabel}>
             <X aria-hidden="true" />
           </button>
         </div>

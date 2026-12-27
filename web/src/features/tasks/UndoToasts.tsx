@@ -13,6 +13,12 @@ import { usePhone } from '../../ui/usePhone';
 export const UNDO_MS = 8000;
 const MAX_TOASTS = 3;
 
+/** A title inside a note: a long one is cut, so the note stays a line or two (QA3-005). */
+export function inNote(title: string, max = 60): string {
+  const chars = [...title];
+  return chars.length > max ? `${chars.slice(0, max).join('').trimEnd()}…` : title;
+}
+
 export interface UndoEntry {
   id: number;
   text: string;

@@ -5,6 +5,9 @@
 Word names the font "Times New Roman", which every office computer has. The PDF carries Liberation
 Serif, a free font with the same measures, taken from the system (Debian package
 ``fonts-liberation``). A4 with the margins of Decree 30/2020/NĐ-CP for both templates.
+
+The libraries behind it take 14 MB and 0.1 s: this module is imported where a file or the page of
+some minutes is asked for, not when the server starts (DEV1-04).
 """
 
 from __future__ import annotations

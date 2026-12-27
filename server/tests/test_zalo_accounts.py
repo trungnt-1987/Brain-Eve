@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from eve.channels.service import ChannelService
 from eve.channels.zalo_personal import ZaloAccountError, ZaloPersonalAdapter, sign_eve
+from eve.core.errors import EveError
 from eve.mcp.types import Level, ToolContext, ToolError
 from eve.state import AppState
 from eve.tools.zalo import ZaloTools
@@ -178,6 +179,25 @@ def test_owner_api_lists_adds_renames_switches_and_removes(
     actions = {e.action for e in state.audit.recent(50)}
     for name in ("add", "rename", "chat", "login", "cancel", "remove"):
         assert f"channel.zalo_account.{name}" in actions
+
+
+@pytest.mark.parametrize(
+    ("reason", "unknown"), [("internal", True), ("<x>", True), ("refused", False), ("busy", False)]
+)
+def test_an_error_that_says_nothing_about_zalo_is_not_a_failed_send(
+    zalo: tuple[AppState, Sidecar], reason: str, unknown: bool
+) -> None:
+    """R3S-01: the message may have left before Zalo's connection broke."""
+    state, sidecar = zalo
+    adapter = adapter_of(state)
+    sidecar.fail = (502, {"error": reason})
+    with pytest.raises(EveError) as caught:
+        asyncio.run(adapter.account_send(A, "123", "Dạ", "user"))
+    assert bool(caught.value.details.get("unknown")) is unknown
+    answer = {"status": "failed", "error": reason}  # said while Eve asked on
+    with pytest.raises(EveError) as caught:
+        asyncio.run(adapter._its_turn(A, "r" * 32, answer, 1.0))
+    assert bool(caught.value.details.get("unknown")) is unknown
 
 
 def test_sidecar_errors_and_answers_are_checked(zalo: tuple[AppState, Sidecar]) -> None:

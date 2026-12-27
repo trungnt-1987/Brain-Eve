@@ -14,11 +14,13 @@ import asyncio
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 from collections.abc import Iterator
@@ -32,7 +34,7 @@ from eve.audit.tools import AuditTools, _check_file
 from eve.audit.workspace import AuditWorkspaces, WorkspaceError, repo_name
 from eve.brain.store import BrainStore
 from eve.mcp.types import Receipt, ToolContext, ToolError
-from eve.sandbox.client import SandboxClient, SandboxError, SandboxJob, build_archive
+from eve.sandbox.client import JobStop, SandboxClient, SandboxError, SandboxJob, build_archive
 from eve.sandbox.tools import SandboxTools
 from eve.skills.store import SkillStore, read_import
 from eve.state import AppState
@@ -109,6 +111,9 @@ def test_status_and_a_missing_sandbox(agent: SandboxClient, tmp_path: Path) -> N
     missing = SandboxClient(tmp_path / "none.sock").status()
     assert not missing.ok
     assert "chưa chạy" in missing.detail
+    assert missing.as_dict()["reason"] == "not_started"  # RQA1-03: the page says it in English
+    (tmp_path / "old.sock").touch()
+    assert SandboxClient(tmp_path / "old.sock").status().reason == "unreachable"
     with pytest.raises(SandboxError):
         SandboxClient(tmp_path / "none.sock").run(SandboxJob(argv=["true"]))
 
@@ -146,6 +151,33 @@ def test_timeout_kills_the_whole_group(agent: SandboxClient) -> None:
     result = agent.run(SandboxJob(argv=["sh", "-c", "sleep 60 & sleep 60"], timeout=2))
     assert result.timed_out
     assert time.monotonic() - started < 20
+
+
+def test_a_job_nobody_waits_for_is_ended(agent: SandboxClient) -> None:
+    """RQA2-03: "Dừng" closes the connection; the command ends and its place is free again."""
+    stop = JobStop()
+    failed: list[SandboxError] = []
+
+    def run() -> None:
+        try:
+            agent.run(SandboxJob(argv=["sleep", "25"], timeout=25), stop)
+        except SandboxError as exc:
+            failed.append(exc)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    for _ in range(100):
+        if agent.status().busy:
+            break
+        time.sleep(0.05)
+    started = time.monotonic()
+    stop.stop()
+    worker.join(timeout=5)
+    assert failed
+    while agent.status().busy and time.monotonic() - started < 10:
+        time.sleep(0.05)
+    assert time.monotonic() - started < 6
+    assert agent.run(SandboxJob(argv=["echo", "ok"])).output.strip() == "ok"
 
 
 def test_files_come_back_only_from_the_job_and_never_through_links(
@@ -190,6 +222,27 @@ def test_bad_requests_are_refused(agent: SandboxClient) -> None:
         reply = json.loads(sock.makefile("rb").readline())
     assert reply["ok"] is False
     assert "outside" in reply["error"]
+
+
+def test_a_refusal_before_the_archive_is_sent_keeps_its_reason(tmp_path: Path) -> None:
+    """The sandbox may refuse from the first line and close: the rest of the archive has nowhere
+    to go, but the reason still reaches Eve."""
+    path = tmp_path / "s.sock"
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(str(path))
+        server.listen(1)
+
+        def refuse() -> None:
+            peer, _ = server.accept()
+            with peer:
+                peer.recv(16)
+                peer.sendall(b'{"ok": false, "error": "bad cwd"}\n')
+
+        thread = threading.Thread(target=refuse)
+        thread.start()
+        with pytest.raises(SandboxError, match="bad cwd"):
+            SandboxClient(path).run(SandboxJob(argv=["true"], inputs={"a": b"x" * 4_000_000}))
+        thread.join(5)
 
 
 def test_the_job_folder_is_removed_afterwards(agent: SandboxClient) -> None:
@@ -302,6 +355,17 @@ def test_sandbox_tool_runs_a_skill_script(agent: SandboxClient, brain: BrainStor
     )
     assert "Mã thoát 0" in out
     assert "\n5" in out
+    # The way a SKILL.md names its scripts: from its own folder.
+    command = "python3 scripts/count.py ../files/in.txt"
+    out = tools.run({"command": command, "skill": "dem", "files": {"in.txt": "123"}}, CTX)
+    assert "Mã thoát 0" in out
+    assert "\n3" in out
+    assert tools.job({"command": "ls", "skill": "dem"}).cwd == "src/skill"
+    assert tools.job({"command": "sh ./skill/a.sh", "skill": "dem"}).cwd == "src"
+    assert tools.job({"command": "ls", "skill": "dem", "cwd": "src"}).cwd == "src"
+    assert tools.job({"command": "ls"}).cwd == "src"
+    wrong = tools.run({"command": "python3 no.py", "skill": "dem"}, CTX)
+    assert "Lệnh chạy trong src/skill; có: src/skill" in wrong
     for bad in (
         {},
         {"command": "true", "skill": "khong-co"},
@@ -649,7 +713,7 @@ def test_process_one_passes_the_stop_signal_on() -> None:
 
 
 @LINUX
-def test_uid_processes_counts_ended_ones_too(tmp_path: Path) -> None:
+def test_uid_pids_counts_ended_ones_too(tmp_path: Path) -> None:
     agent = _agent_module()
     for pid, uid, state in ((1, 0, "S"), (40, 20001, "Z"), (41, 20001, "R"), (42, 20002, "Z")):
         (tmp_path / str(pid)).mkdir()
@@ -659,10 +723,65 @@ def test_uid_processes_counts_ended_ones_too(tmp_path: Path) -> None:
         )
     (tmp_path / "self").mkdir()
     (tmp_path / "43").mkdir()  # ended between the listing and the read
-    assert agent.uid_processes(20001, str(tmp_path)) == 2
-    assert agent.uid_processes(20002, str(tmp_path)) == 1
-    assert agent.uid_processes(2000, str(tmp_path)) == 0
-    assert agent.uid_processes(20001, str(tmp_path / "missing")) == 0
+    assert sorted(agent.uid_pids(20001, str(tmp_path))) == [40, 41]
+    assert agent.uid_pids(20002, str(tmp_path)) == [42]
+    assert agent.uid_pids(2000, str(tmp_path)) == []
+    # A process table that cannot be read is not an empty one.
+    with pytest.raises(OSError, match="missing"):
+        agent.uid_pids(20001, str(tmp_path / "missing"))
+
+
+@LINUX
+def test_no_place_for_a_helper_process(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """SEC2-01: two jobs that filled every process place of the container made the clean-up
+    itself fail, and the slot went back into use with the old job's folder and processes."""
+    agent = _agent_module()
+    monkeypatch.setattr(agent, "SCRATCH", tmp_path)
+
+    def full(*args: Any, **kwargs: Any) -> None:
+        raise BlockingIOError(11, "Resource temporarily unavailable")
+
+    monkeypatch.setattr(agent, "_as_user", full)
+    direct: list[int] = []
+    monkeypatch.setattr(agent, "kill_directly", direct.append)
+    monkeypatch.setattr(agent, "uid_pids", lambda uid: [])
+    # The processes are stopped without starting one.
+    assert agent.settle(20001, False, None) is True
+    assert direct == [20001] * 3
+    # What cannot be cleaned is never used again, and the job's answer still comes back.
+    for step in ("clean", "settle"):
+        slots = agent.Slots(1, os.getuid(), True)
+        with monkeypatch.context() as patch:
+            patch.setattr(agent, "clean", lambda *a: True)
+            patch.setattr(agent, step, full)
+            done = agent.run_job(
+                {"argv": ["true"], "timeout": 10}, io.BytesIO(agent._empty_tar()), slots
+            )
+        assert done["exit"] == 0
+        assert slots.retired == {0}
+        assert not slots.free
+
+
+@LINUX
+def test_every_job_leaves_room_for_the_agent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    agent = _agent_module()
+    compose = AGENT.parents[1] / "deploy" / "docker-compose.yml"
+    found = re.search(r"^    pids_limit: (\d+)$(?=(?:\n.*){0,3}\n    # Shared memory)",
+                      compose.read_text(encoding="utf-8"), re.M)  # fmt: skip
+    assert found is not None
+    limit = tmp_path / "pids.max"
+    for slots in range(1, 9):  # every EVE_SANDBOX_SLOTS the agent takes
+        monkeypatch.setattr(agent, "SLOTS", slots)
+        limit.write_text(found[1], encoding="ascii")
+        assert agent.job_processes((str(limit),)) == agent.JOB_PROCESSES
+        assert slots * agent.JOB_PROCESSES + agent.AGENT_PROCESSES <= int(found[1])
+        # A compose file from before v0.1.34: smaller jobs instead of no room.
+        limit.write_text("256\n", encoding="ascii")
+        assert slots * agent.job_processes((str(limit),)) + agent.AGENT_PROCESSES <= 256
+    limit.write_text("max\n", encoding="ascii")
+    assert agent.job_processes((str(limit),)) == agent.JOB_PROCESSES
 
 
 @LINUX
@@ -674,10 +793,10 @@ def test_a_slot_whose_processes_stay_is_not_used_again(monkeypatch: pytest.Monke
     kills: list[int] = []
     monkeypatch.setattr(agent, "kill_all", lambda uid, same, group: kills.append(uid))
     left = iter([3, 1, 0])
-    monkeypatch.setattr(agent, "uid_processes", lambda uid: next(left))
+    monkeypatch.setattr(agent, "uid_pids", lambda uid: [7] * next(left))
     assert agent.settle(20001, False, None, wait=5.0) is True
     assert kills == [20001]
-    monkeypatch.setattr(agent, "uid_processes", lambda uid: 2)
+    monkeypatch.setattr(agent, "uid_pids", lambda uid: [7, 8])
     started = time.monotonic()
     assert agent.settle(20001, False, None, wait=0.3) is False
     assert time.monotonic() - started < 3

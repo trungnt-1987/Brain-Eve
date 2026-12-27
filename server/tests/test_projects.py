@@ -16,7 +16,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from eve.auth import totp
 from eve.brain.store import PROJECT_FILES_IGNORE
 from eve.core.db import utcnow
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Mode
@@ -24,7 +23,7 @@ from eve.projects import extract, knowledge
 from eve.projects.service import MEMORY_TOOL, PROJECTS_DIR
 from eve.providers.base import ToolCall
 from eve.state import AppState
-from tests.conftest import login
+from tests.conftest import current_code, login
 from tests.fakes import FakeProvider
 from tests.test_chat import owner_id, reply
 
@@ -130,7 +129,7 @@ def upload(api: TestClient, pid: str, name: str, data: bytes) -> Any:
 
 
 def next_code(secret: str, steps: int = 1) -> str:
-    return totp.current_code(secret, time.time() + 30 * steps)
+    return current_code(secret, time.time() + 30 * steps)
 
 
 # -- API: projects ---------------------------------------------------------------------------

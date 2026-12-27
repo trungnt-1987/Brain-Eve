@@ -65,7 +65,7 @@ import { InboxTab } from "./InboxTab";
 import { JudgePanel } from "./JudgePanel";
 import { StatsTab } from "./StatsTab";
 import { type LabelOption, LabelList, TagManager } from "./TagMenus";
-import { channelName, plainError, plainMessage } from "./errors";
+import { channelName, pictureReason, plainError, plainMessage } from "./errors";
 import { confirm } from "../../ui/confirm";
 import "./i18n";
 import "./chatbots.css";
@@ -113,7 +113,6 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   );
   const [quiet, setQuiet] = useKept(`${kept}.quiet`, String(bot?.quiet_wait_s ?? 5));
   const [groupTyping, setGroupTyping] = useKept(`${kept}.groupTyping`, bot?.group_typing ?? true);
-  const [avatarHint, setAvatarHint] = useKept(`${kept}.avatarHint`, bot?.avatar_hint ?? true);
   const [profile, setProfile] = useKept(`${kept}.profile`, bot?.customer_profile ?? true);
   const [friends, setFriends] = useKept(`${kept}.friends`, bot?.accept_friends ?? false);
   const [useGuide, setUseGuide] = useKept(`${kept}.useGuide`, bot?.use_guide ?? false);
@@ -138,7 +137,7 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
   // On a phone the form is a screen of its own: closing it asks first, and Back closes only the form.
   const filled = JSON.stringify([
     name, agent, accountIds, audience, replyWhen, level, allDay, from, to, days, yieldMin, quiet,
-    groupTyping, avatarHint, profile, friends, useGuide, labels, aliases,
+    groupTyping, profile, friends, useGuide, labels, aliases,
   ]);
   const [untouched] = useKeptNote(`${kept}.untouched`, filled);
   const leave = useLeave(!busy && filled !== untouched, onCancel);
@@ -194,7 +193,6 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
       hours: allDay ? {} : { from, to, days },
       quiet_wait_s: Math.max(0, Math.min(60, Number(quiet) || 0)),
       group_typing: groupTyping,
-      avatar_hint: avatarHint,
       customer_profile: profile,
       accept_friends: friends,
       use_guide: useGuide,
@@ -491,15 +489,6 @@ function BotForm({ bot, agents, accounts, onSaved, onCancel }: FormProps) {
           onChange={(e) => setProfile(e.target.checked)}
         />
         {t("chatbots.form.customerProfile")}
-      </label>
-      <label className="cb-check">
-        <input
-          type="checkbox"
-          checked={avatarHint}
-          onChange={(e) => setAvatarHint(e.target.checked)}
-        />
-        {t("chatbots.form.avatarHint")}{" "}
-        <span className="cb-muted">{t("chatbots.form.avatarLater")}</span>
       </label>
       <label className="cb-check">
         <input
@@ -1449,7 +1438,7 @@ function ChannelsTab({
               if (row) menu.push({ note: t("chatbots.channels.counts", { chats: row.chats, you: row.needs_you }) });
               if (a.last_error) menu.push({ note: plainMessage(a.last_error) });
               else if (a.last_ok_at) menu.push({ note: t("chatbots.channels.ok", { when: formatDateTime(a.last_ok_at) }) });
-              if (a.note) menu.push({ note: t("chatbots.channels.pictureNote", { why: plainMessage(a.note) }) });
+              if (a.note) menu.push({ note: t("chatbots.channels.pictureNote", { why: pictureReason(a.note) }) });
               menu.push("-", {
                 icon: Trash2,
                 label: t("chatbots.channels.remove"),
@@ -1588,8 +1577,8 @@ function ChannelsTab({
                     </span>
                   )}
                   {a.note && (
-                    <span className="cb-acct-note" title={plainMessage(a.note)}>
-                      {t("chatbots.channels.pictureNote", { why: plainMessage(a.note) })}
+                    <span className="cb-acct-note" title={pictureReason(a.note)}>
+                      {t("chatbots.channels.pictureNote", { why: pictureReason(a.note) })}
                     </span>
                   )}
                 </div>

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import threading
@@ -99,6 +100,8 @@ def _plain(value: Any) -> Any:
         return {str(k): _plain(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
         return [_plain(v) for v in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None  # ``.nan`` and ``.inf``: JSON has no such numbers
     if isinstance(value, str | int | float | bool) or value is None:
         return value
     if hasattr(value, "isoformat"):

@@ -50,12 +50,14 @@ export type ServerEvent =
       max_minutes: number;
       /** Set when the connected service itself asks (Google); `arguments` is then its preview. */
       service?: string;
+      /** The chat has read web or outside content: the owner is told to look twice. */
+      untrusted?: boolean;
     }
   | {
       type: 'tool_result';
       id: string;
       name: string;
-      status: 'ok' | 'error' | 'denied' | 'timeout' | 'cancelled';
+      status: 'ok' | 'error' | 'denied' | 'timeout' | 'cancelled' | 'stopped';
       preview: string;
     }
   | { type: 'context'; items: ContextNote[] }

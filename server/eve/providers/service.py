@@ -158,7 +158,8 @@ def nearest_models(default: str, listed: Sequence[str]) -> list[str]:
 
 
 class ModelsSettingError(EveError):
-    """A Models page setting was refused (bad card, account, model or level)."""
+    """A Models page setting was refused (bad card, account, model or level). ``details.reason``
+    names what the owner can put right, for a line in their language (QA1-08)."""
 
     code = "invalid_models_setting"
 
@@ -219,10 +220,12 @@ class RoutingView:
 def _clean_key(value: str) -> str:
     value = value.strip()
     if not value or len(value) > MAX_KEY_LENGTH:
-        raise ModelsSettingError("the key is empty or too long")
+        raise ModelsSettingError("the key is empty or too long", reason="key_length")
     # Keys and tokens are printable ASCII; anything else would end up in an HTTP header.
     if not _PRINTABLE.fullmatch(value):
-        raise ModelsSettingError("the key may only contain printable ASCII without spaces")
+        raise ModelsSettingError(
+            "the key may only contain printable ASCII without spaces", reason="key_chars"
+        )
     return value
 
 
@@ -250,17 +253,25 @@ def check_endpoint(url: str) -> str:
     try:
         clean = check_base_url(url.strip(), allow_http=True)
     except ConfigurationError as exc:
-        raise ModelsSettingError(exc.message) from exc
+        login = "@" in urlsplit(url.strip()).netloc
+        reason = "address_login" if login else "address_form"
+        raise ModelsSettingError(exc.message, reason=reason) from exc
+    except ValueError:  # "http://[abc"
+        raise ModelsSettingError("this address is not valid", reason="address_form") from None
     parts = urlsplit(clean)
     host = (parts.hostname or "").lower().rstrip(".")
     if parts.query or parts.fragment:
-        raise ModelsSettingError("the address must not have a query or fragment")
+        raise ModelsSettingError(
+            "the address must not have a query or fragment", reason="address_query"
+        )
     try:
         port = parts.port
     except ValueError:
-        raise ModelsSettingError("the port of this address is not valid") from None
+        raise ModelsSettingError(
+            "the port of this address is not valid", reason="address_port"
+        ) from None
     if host in _BLOCKED_HOSTS or host.endswith(".internal"):
-        raise ModelsSettingError("this address is not allowed")
+        raise ModelsSettingError("this address is not allowed", reason="address_blocked")
     try:
         infos = socket.getaddrinfo(host, port or 443, proto=socket.IPPROTO_TCP)
         addresses = {info[4][0] for info in infos}
@@ -279,7 +290,7 @@ def check_endpoint(url: str) -> str:
             or ip.is_reserved
             or ip in _BLOCKED_IPS
         ):
-            raise ModelsSettingError("this address is not allowed")
+            raise ModelsSettingError("this address is not allowed", reason="address_blocked")
     return clean
 
 
@@ -474,7 +485,8 @@ class ModelsService:
             raise NotFoundError(f"unknown provider {provider!r}")
         return spec
 
-    def _names(self) -> set[str]:
+    def names(self) -> set[str]:
+        """The secrets of the cards that are set: read once for a page or a request."""
         return {n for n in self._secrets.names() if n.startswith("models.")}
 
     def accounts(
@@ -486,7 +498,7 @@ class ModelsService:
         if spec is None:
             return []
         doc = doc if doc is not None else self.doc()
-        names = names if names is not None else self._names()
+        names = names if names is not None else self.names()
         listed = list(doc.accounts.get(provider, []))
         if not any(a.id == catalog.MAIN_ACCOUNT for a in listed) and spec.secret_main in names:
             listed.append(Account(id=catalog.MAIN_ACCOUNT))
@@ -525,7 +537,7 @@ class ModelsService:
         if spec is None:
             return []
         doc = doc if doc is not None else self.doc()
-        names = names if names is not None else self._names()
+        names = names if names is not None else self.names()
         key = self.model_key(provider, model, doc)
         if spec.endpoint:
             if not self.endpoint(provider, doc):
@@ -571,13 +583,13 @@ class ModelsService:
     def connected(self, doc: RoutingDoc | None = None, names: set[str] | None = None) -> list[str]:
         """Cards that can answer now, in catalog order."""
         doc = doc if doc is not None else self.doc()
-        names = names if names is not None else self._names()
+        names = names if names is not None else self.names()
         return [c.id for c in catalog.CARDS if self.usable(c.id, doc, names)]
 
     def view(self) -> RoutingView:
         """One read of the page and the secret names, for routing a request."""
         doc = self.doc()
-        names = self._names()
+        names = self.names()
         connected = self.connected(doc, names)
         cache: dict[tuple[str, str | None], list[tuple[str | None, float]]] = {}
 
@@ -605,12 +617,15 @@ class ModelsService:
                 return None
             raise
 
-    def account_views(self, provider: str) -> list[AccountView]:
+    def account_views(
+        self, provider: str, doc: RoutingDoc | None = None, names: set[str] | None = None
+    ) -> list[AccountView]:
         """Accounts of a card for the page: hint of the value, rest state."""
         spec = self.spec(provider)
-        names = self._names()
+        doc = doc if doc is not None else self.doc()
+        names = names if names is not None else self.names()
         out: list[AccountView] = []
-        for account in self.accounts(provider, names=names):
+        for account in self.accounts(provider, doc, names):
             secret = spec.secret_for(account.id)
             hint = None
             if secret in names and not spec.oauth:
@@ -620,7 +635,7 @@ class ModelsService:
             if rest is not None and rest.kind == "model":
                 # A model that is not there says nothing about the key (QA2-003): the account
                 # shows it only while it is the model the card runs now.
-                rest = self.rest.resting(provider, account.id, self.model_key(provider, None))
+                rest = self.rest.resting(provider, account.id, self.model_key(provider, None, doc))
                 if rest is None:
                     rest = self.rest.resting(provider, account.id, kinds_but="model")
             signed = self._signed_in(spec, account)
@@ -686,7 +701,7 @@ class ModelsService:
             # Under the page's lock, like a sign-in saved again (_save_chatgpt): compare, then
             # swap, so an older chain never replaces a newer sign-in or a removed account.
             with self._lock:
-                if expected is None or name not in self._names():
+                if expected is None or name not in self.names():
                     return False
                 if self._secrets.get(name) != expected:
                     return False
@@ -703,9 +718,13 @@ class ModelsService:
         model: str | None = None,
     ) -> float:
         """Rest the link (model on account) that failed with ``error``; returns the seconds
-        (0: no rest)."""
+        (0: no rest). A step without a model rests the one its provider really asked: the
+        card's pick may have changed, or be another one (QA1-06)."""
         seconds = rest_seconds(error)
-        key = (model or "") if catalog.card(provider) is None else self.model_key(provider, model)
+        if catalog.card(provider) is None:
+            key = model or ""
+        else:
+            key = self.model_key(provider, model or error.model or None)
         self.rest.rest(provider, account or "-", key, seconds, error.kind)
         if seconds:
             logger.info(
@@ -923,6 +942,18 @@ class ModelsService:
             if candidate not in taken and candidate != catalog.MAIN_ACCOUNT:
                 return candidate
 
+    def _refuse_twice(
+        self, provider: str, value: str, doc: RoutingDoc, *, but: str | None = None
+    ) -> None:
+        """One key once on a card (owner, 23/12/2026); another card may hold the same one."""
+        spec, names = self.spec(provider), self.names()
+        for account in self.accounts(provider, doc, names):
+            name = spec.secret_for(account.id)
+            if account.id == but or name not in names:
+                continue
+            if pysecrets.compare_digest(self._secrets.get(name).encode(), value.encode()):
+                raise ModelsSettingError("this key is already on the card", reason="key_on_card")
+
     async def connect(
         self,
         provider: str,
@@ -944,7 +975,7 @@ class ModelsService:
             raise ModelsSettingError("the name is too long or has control characters")
         value = _clean_key(value)
         doc = await asyncio.to_thread(self.doc)
-        names = await asyncio.to_thread(self._names)
+        names = await asyncio.to_thread(self.names)
         existing = await asyncio.to_thread(self.accounts, provider, doc, names)
         if spec.notice and provider not in doc.acks and not ack:
             raise NoticeRequiredError("read and acknowledge the notice of this card first")
@@ -952,6 +983,7 @@ class ModelsService:
             raise ModelsSettingError("this card holds one key: change that key instead")
         if spec.endpoint and not self.endpoint(provider, doc):
             raise ModelsSettingError("set the address of this card first")
+        await asyncio.to_thread(self._refuse_twice, provider, value, doc)
         await self.check(
             provider, credential=value, endpoint=self.endpoint(provider, doc), actor=actor
         )
@@ -1053,11 +1085,12 @@ class ModelsService:
         spec = self.spec(provider)
 
         def add(doc: RoutingDoc) -> str:
-            names = self._names()
+            names = self.names()
             accounts = self.accounts(provider, doc, names)
             # Checked again under the lock: another request may have added one meanwhile.
             if not spec.multi and accounts:
                 raise ModelsSettingError("this card holds one key: change that key instead")
+            self._refuse_twice(provider, value, doc)
             account_id = self._new_account_id(accounts, names, spec)
             self._secrets.set(spec.secret_for(account_id), value, actor=actor)
             accounts.append(
@@ -1099,10 +1132,14 @@ class ModelsService:
             raise NotFoundError("unknown account")
         if spec.notice and provider not in doc.acks and not ack:
             raise NoticeRequiredError("read and acknowledge the notice of this card first")
+        # The account's own key again only makes sense with a new day it runs out.
+        own = account if expires_at else None
+        await asyncio.to_thread(self._refuse_twice, provider, value, doc, but=own)
         await self.check(provider, credential=value, endpoint=self.endpoint(provider), actor=actor)
 
         def replace(doc: RoutingDoc) -> None:
             accounts = self.accounts(provider, doc)
+            self._refuse_twice(provider, value, doc, but=own)
             self._secrets.set(spec.secret_for(account), value, actor=actor)
             if ack and spec.notice and provider not in doc.acks:
                 doc.acks[provider] = utcnow()
@@ -1160,7 +1197,7 @@ class ModelsService:
             if not any(a.id == account for a in accounts):
                 raise NotFoundError("unknown account")
             secret = spec.secret_for(account)
-            if secret in self._names():
+            if secret in self.names():
                 self._forget_codex(provider, secret)
                 self._secrets.delete(secret, actor=actor)
             self.sessions.remove(account)
@@ -1199,7 +1236,7 @@ class ModelsService:
             return
 
         def apply(doc: RoutingDoc) -> None:
-            names = self._names()
+            names = self.names()
             for account in self.accounts(provider, doc, names):
                 secret = spec.secret_for(account.id)
                 if secret in names:
@@ -1341,7 +1378,7 @@ class ModelsService:
         spec = self.spec(provider)
 
         def save(doc: RoutingDoc) -> str:
-            names = self._names()
+            names = self.names()
             accounts = self.accounts(provider, doc, names)
             if result.account is None:
                 account_id = self._new_account_id(accounts, names, spec)
@@ -1618,11 +1655,11 @@ class ModelsService:
         address = await asyncio.to_thread(check_endpoint, url)
         typed = list(dict.fromkeys(m.strip() for m in models if m.strip()))
         if len(typed) > MAX_CUSTOM_MODELS or any(not _MODEL_ID.fullmatch(m) for m in typed):
-            raise ModelsSettingError("invalid model names")
+            raise ModelsSettingError("invalid model names", reason="model_names")
         clean_key = _clean_key(key) if key else None
         current = await asyncio.to_thread(self.endpoint, provider)
         if clean_key is None and spec.id != "ollama" and _origin(current) != _origin(address):
-            names = await asyncio.to_thread(self._names)
+            names = await asyncio.to_thread(self.names)
             if spec.secret_main in names:
                 # The stored key never follows the address to another server.
                 raise ModelsSettingError(
@@ -1630,12 +1667,12 @@ class ModelsService:
                     reason="key_again",
                 )
         if clean_key is None and spec.id != "ollama" and not spec.key_optional:
-            names = await asyncio.to_thread(self._names)
+            names = await asyncio.to_thread(self.names)
             if spec.secret_main not in names:
-                raise ModelsSettingError("this card needs a key")
+                raise ModelsSettingError("this card needs a key", reason="key_needed")
             clean_key = await asyncio.to_thread(self._secrets.get, spec.secret_main)
         elif clean_key is None and spec.key_optional:
-            names = await asyncio.to_thread(self._names)
+            names = await asyncio.to_thread(self.names)
             if spec.secret_main in names:
                 clean_key = await asyncio.to_thread(self._secrets.get, spec.secret_main)
         listed = await self.check(
@@ -1682,7 +1719,7 @@ class ModelsService:
             doc.custom_models.pop(provider, None)
             doc.accounts.pop(provider, None)
             doc.down.pop(provider, None)  # nothing left to wait for
-            if spec.secret_main in self._names():
+            if spec.secret_main in self.names():
                 self._secrets.delete(spec.secret_main, actor=actor)
             doc.order = [p for p in doc.order if p != provider]
 
@@ -1816,10 +1853,6 @@ class ModelsService:
 
         self._change(apply, None)
         logger.info("local model down, watching it", extra={"provider": provider})
-
-    def is_down(self, provider: str, doc: RoutingDoc | None = None) -> bool:
-        """Whether a local card failed and has not answered again yet."""
-        return provider in (doc if doc is not None else self.doc()).down
 
     def _back(self, providers: Sequence[str]) -> None:
         """These local cards answer again: forget that they failed and tell the Brains."""

@@ -17,6 +17,7 @@ export interface OverviewData {
   jobs?: Job[];
   meta?: JobsMeta;
   board?: Board;
+  /** Not read here: the shell counts it for the bell. */
   unread?: number;
   proposals?: Proposal[];
   channels?: ChannelInfo[];
@@ -25,7 +26,7 @@ export interface OverviewData {
   version?: string;
 }
 
-export type Source = keyof OverviewData;
+export type Source = Exclude<keyof OverviewData, 'unread'>;
 
 type Loaders = { [K in Source]: (background: boolean) => Promise<OverviewData[K]> };
 
@@ -36,8 +37,6 @@ export const LOADERS: Loaders = {
   jobs: (bg) => get<Job[]>('/api/jobs', bg),
   meta: (bg) => get<JobsMeta>('/api/jobs/meta', bg),
   board: (bg) => get<Board>('/api/kanban', bg),
-  // The bell already polls this one in the background; so does the Overview.
-  unread: () => get<{ count: number }>('/api/inbox/unread-count', true).then((r) => r.count),
   proposals: (bg) => get<Proposal[]>('/api/learning/proposals', bg),
   channels: (bg) => get<ChannelInfo[]>('/api/channels', bg),
   providers: (bg) => get<ProviderList>('/api/models', bg),

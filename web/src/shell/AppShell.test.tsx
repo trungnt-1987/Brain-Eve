@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -146,6 +146,25 @@ function nav(name: string | RegExp) {
 
 
 describe('AppShell', () => {
+  it('takes the number of unread notices from the live stream, not from a request of its own (DEV4-10)', async () => {
+    let ready: (event: { data: string }) => void = () => undefined;
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        onerror = null;
+        close() {}
+        addEventListener(name: string, run: typeof ready) {
+          if (name === 'ready') ready = run;
+        }
+      },
+    );
+    renderShell();
+    await screen.findByText(/^Chào buổi/);
+    act(() => ready({ data: '{"unread": 7}' }));
+    expect(await screen.findByRole('button', { name: /7/ })).toBeInTheDocument();
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('unread-count'))).toHaveLength(0);
+  });
+
   it('opens on Overview with the brand, the screen list and the unread count on the bell', async () => {
     renderShell('/');
     expect(screen.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeInTheDocument();

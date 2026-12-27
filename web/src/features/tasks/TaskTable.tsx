@@ -30,13 +30,14 @@ interface Props {
   onTick: (card: Card, done: boolean) => void;
   /** "Xoá" on the ticked rows: one question and one Undo for all of them. ``done`` unticks
    * the rows once the owner said yes. */
+  onDoneMany: (cards: Card[]) => void;
   onDeleteMany: (cards: Card[], done: () => void) => void;
   toolbar?: ReactNode;
 }
 
 const PRIORITY = { high: 0, normal: 1, low: 2 } as const;
 
-export function TaskTable({ cards, now, timeZone, projects, oneProject, openId, state, onRetry, onOpen, onKey, onTick, onDeleteMany, toolbar }: Props) {
+export function TaskTable({ cards, now, timeZone, projects, oneProject, openId, state, onRetry, onOpen, onKey, onTick, onDoneMany, onDeleteMany, toolbar }: Props) {
   const { t } = useTranslation();
   const columnName = (c: ColumnId) => t(`tasks.kanban.columns.${c}`);
 
@@ -209,7 +210,7 @@ export function TaskTable({ cards, now, timeZone, projects, oneProject, openId, 
             type="button"
             className="secondary"
             onClick={() => {
-              for (const c of picked) if (c.column !== 'done') onTick(c, true);
+              onDoneMany(picked.filter((c) => c.column !== 'done'));
               clear();
             }}
           >

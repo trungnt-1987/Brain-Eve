@@ -24,6 +24,10 @@ const MAX_ZOOM = 5;
 /** Turn speed when nobody is using the graph (radians a second), and how long "nobody" is. */
 const SPIN = 0.05;
 const IDLE_MS = 4000;
+/** Untouched for this long the scene slows down over REST_SLOW_S seconds and rests: nothing is drawn. */
+const REST_MS = 30_000;
+const REST_SLOW_S = 2;
+const REST_WAKE_S = 0.6;
 /** The logo is a little smaller than in the hero, so the notes in front of it stay readable. */
 const LOGO_SCALE = 0.82;
 /** The time the still picture shows (logo turned a little, like the approved demo). */
@@ -81,7 +85,12 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
   const touched = useRef(0);
   const visible = useRef(true);
   const reduced = useRef(false);
-  const started = useRef(0);
+  /** Seconds the scene has lived: slows down and stops with ``pace``, goes on from there. */
+  const clock = useRef(0);
+  /** When the pointer last did anything here, or the picture was last shown or changed. */
+  const stirred = useRef(0);
+  /** 1: the scene lives; 0: it rests, and nothing is drawn. */
+  const pace = useRef(1);
   /** The logo steps back (fades) while a note is open or a search runs, so the notes read clearly. */
   const logoFade = useRef(1);
   const last = useRef(0);
@@ -226,7 +235,7 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
   }, []);
 
   // ---- one frame ----
-  const paint = useCallback((now: number) => {
+  const paint = useCallback(() => {
     const r = renderer.current;
     const c = colors.current;
     const gl = glRef.current;
@@ -235,8 +244,7 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
     const { w, h } = size.current;
     if (!w || !h) return;
     const still = reduced.current;
-    // A frame's time stamp can be a little before the moment the sphere started.
-    const t = still ? STILL_T : Math.max(0, (now - started.current) / 1000);
+    const t = still ? STILL_T : clock.current;
     const intro = still ? 1 : 1 - (1 - Math.min(t / 1.8, 1)) ** 3;
     const grow = still ? 1 : 0.6 + 0.4 * (1 - (1 - Math.min(t / 1.4, 1)) ** 3);
     const mo = motion.current;
@@ -327,9 +335,15 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
   const tick = useCallback(
     (now: number) => {
       loop.current = 0;
-      const dt = Math.min(0.05, last.current ? (now - last.current) / 1000 : 0);
+      const gone = last.current ? Math.max(0, now - last.current) / 1000 : 0;
+      const dt = Math.min(0.05, gone);
       last.current = now;
       const mo = motion.current;
+      // Nobody has touched it for a while: the scene slows down and rests; touched, it comes back.
+      const calm = now - stirred.current > REST_MS;
+      pace.current = clamp(pace.current + (calm ? -dt / REST_SLOW_S : dt / REST_WAKE_S), 0, 1);
+      const speed = pace.current * pace.current * (3 - 2 * pace.current);
+      clock.current += Math.min(0.25, gone) * speed;
       if (mo.tween) {
         const f = Math.min(1, (now - mo.tween.start) / mo.tween.ms);
         const e = easeInOut(f);
@@ -354,18 +368,19 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
         live.current.selected === null &&
         live.current.matches === null &&
         now - touched.current > IDLE_MS;
-      if (spinning) mo.yaw -= SPIN * dt;
-      const opening = !reduced.current && now - started.current < 2000;
+      if (spinning) mo.yaw -= SPIN * dt * speed;
+      const opening = !reduced.current && clock.current < 2;
+      const resting = calm && pace.current === 0;
       const turning =
-        opening || spinning || mo.tween !== null || drag.current !== null || Math.abs(mo.vy) > 0.002 || Math.abs(mo.vp) > 0.002;
+        opening || (spinning && !resting) || mo.tween !== null || drag.current !== null || Math.abs(mo.vy) > 0.002 || Math.abs(mo.vp) > 0.002;
       // Full speed while the sphere turns; once it stands still only the dust and the logo move,
       // at a calmer rate. A "reduce motion" screen draws only when asked.
-      const due = turning || dirty.current || now - lastPaint.current >= 1000 / CALM_FPS - 2;
+      const due = turning || dirty.current || (!resting && now - lastPaint.current >= 1000 / CALM_FPS - 2);
       if (due && visible.current && !document.hidden) {
-        paint(now);
+        paint();
         lastPaint.current = now;
       }
-      const moving = !reduced.current || turning;
+      const moving = (!reduced.current && !resting) || turning;
       if (moving && visible.current && !document.hidden) loop.current = requestAnimationFrame(tick);
     },
     [paint],
@@ -374,6 +389,15 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
   const kick = useCallback(() => {
     // Something changed (data, size, zoom, pointer): the next frame draws in full.
     dirty.current = true;
+    if (!loop.current) {
+      last.current = 0;
+      loop.current = requestAnimationFrame(tick);
+    }
+  }, [tick]);
+
+  /** The person is here: a resting scene starts to live again. */
+  const wake = useCallback(() => {
+    stirred.current = performance.now();
     if (!loop.current) {
       last.current = 0;
       loop.current = requestAnimationFrame(tick);
@@ -396,9 +420,10 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
         mo.tween = { from: [mo.yaw, mo.pitch, mo.zoom], to: [target, pitch, zoom], start: performance.now(), ms: 750 };
       }
       touched.current = performance.now();
+      wake();
       kick();
     },
-    [kick],
+    [kick, wake],
   );
 
   useImperativeHandle(
@@ -431,7 +456,8 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
     }
     renderer.current = r;
     reduced.current = prefersReducedMotion();
-    started.current = performance.now();
+    clock.current = 0;
+    pace.current = 1;
     colors.current = graphColors(canvas);
     r.setColors(colors.current);
     // No orbit rings round the notes (version B, 27/11/2026).
@@ -453,10 +479,16 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
         ? null
         : new IntersectionObserver((entries) => {
             visible.current = entries.some((e) => e.isIntersecting);
-            if (visible.current) kick();
+            if (!visible.current) return;
+            wake();
+            kick();
           });
     seen?.observe(canvas);
-    const onShow = () => !document.hidden && kick();
+    const onShow = () => {
+      if (document.hidden) return;
+      wake();
+      kick();
+    };
     document.addEventListener('visibilitychange', onShow);
     const retheme = () => {
       dirty.current = true;
@@ -478,6 +510,7 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
     motionQuery?.addEventListener?.('change', onMotion);
     const onLost = () => live.current.onUnavailable();
     canvas.addEventListener('webglcontextlost', onLost);
+    wake();
     kick();
     return () => {
       if (loop.current) cancelAnimationFrame(loop.current);
@@ -493,7 +526,7 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
       r.destroy();
       renderer.current = null;
     };
-  }, [buildFocus, buildNotes, kick]);
+  }, [buildFocus, buildNotes, kick, wake]);
 
   // New notes, links or search: new buffers.
   useEffect(() => {
@@ -506,6 +539,9 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
     buildFocus();
     kick();
   }, [selected, buildFocus, kick]);
+
+  // A note opened or closed, a search: the logo steps back or returns, so the scene lives.
+  useEffect(wake, [selected, matches, wake]);
 
   const hit = (clientX: number, clientY: number): number => {
     const canvas = glRef.current;
@@ -541,6 +577,7 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
   function onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
     inside.current = true;
     touched.current = performance.now();
+    wake();
     const mo = motion.current;
     mo.tween = null;
     mo.vy = 0;
@@ -551,6 +588,7 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
 
   function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
     inside.current = true;
+    wake();
     const d = drag.current;
     if (!d) {
       setHover(hit(e.clientX, e.clientY), e.currentTarget);
@@ -584,6 +622,7 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
     const d = drag.current;
     drag.current = null;
     touched.current = performance.now();
+    wake();
     e.currentTarget.style.cursor = hover.current >= 0 ? 'pointer' : 'grab';
     if (!d) return;
     const mo = motion.current;
@@ -610,6 +649,7 @@ export const GraphSphere = forwardRef<GraphCanvasHandle, GraphSphereProps>(funct
     mo.tween = null;
     mo.zoom = clamp(mo.zoom * Math.exp(-e.deltaY * 0.0015), MIN_ZOOM, MAX_ZOOM);
     touched.current = performance.now();
+    wake();
     kick();
   }
 

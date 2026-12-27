@@ -23,7 +23,9 @@ import socket
 import stat
 import tarfile
 import tempfile
+import threading
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -51,6 +53,9 @@ class SandboxError(EveError):
 class SandboxStatus:
     ok: bool
     detail: str = ""
+    #: Why it does not answer, as a code the page has a sentence for in each language:
+    #: ``windows``, ``not_started``, ``unreachable`` or ``no_answer``.
+    reason: str = ""
     python: str = ""
     node: str = ""
     slots: int = 0
@@ -61,6 +66,7 @@ class SandboxStatus:
         return {
             "ok": self.ok,
             "detail": self.detail,
+            "reason": self.reason,
             "python": self.python,
             "node": self.node,
             "slots": self.slots,
@@ -86,6 +92,32 @@ class SandboxJob:
     collect: list[str] = field(default_factory=list)
     #: Folder names never sent (version control, dependencies, caches).
     skip_dirs: frozenset[str] = frozenset({".git", ".hg", ".svn"})
+
+
+class JobStop:
+    """Lets another thread give up a job that runs: the closed connection tells the sandbox,
+    which then ends the command."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._sock: socket.socket | None = None
+        self._stopped = False
+
+    def watch(self, sock: socket.socket) -> None:
+        with self._lock:
+            self._sock = sock
+            if self._stopped:
+                self._shut()
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+            self._shut()
+
+    def _shut(self) -> None:
+        if self._sock is not None:
+            with suppress(OSError):  # the job has ended
+                self._sock.shutdown(socket.SHUT_RDWR)
 
 
 @dataclass(frozen=True)
@@ -209,11 +241,14 @@ class SandboxClient:
 
     def _connect(self, timeout: float) -> socket.socket:
         if WINDOWS:
-            raise SandboxError("Bản Eve cho Windows chưa chạy được script của kỹ năng.")
+            raise SandboxError(
+                "Bản Eve cho Windows chưa chạy được script của kỹ năng.", reason="windows"
+            )
         if not self.socket_path.exists():
             raise SandboxError(
                 "Hộp cát (eve-sandbox) chưa chạy trên máy chủ này: không có lối kết nối "
-                f"{self.socket_path}."
+                f"{self.socket_path}.",
+                reason="not_started",
             )
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         sock.settimeout(CONNECT_TIMEOUT)
@@ -221,7 +256,9 @@ class SandboxClient:
             sock.connect(str(self.socket_path))
         except OSError as exc:
             sock.close()
-            raise SandboxError(f"Không kết nối được hộp cát: {exc.strerror or exc}") from exc
+            raise SandboxError(
+                f"Không kết nối được hộp cát: {exc.strerror or exc}", reason="unreachable"
+            ) from exc
         sock.settimeout(timeout)
         return sock
 
@@ -243,7 +280,12 @@ class SandboxClient:
                 sock.sendall(b'{"op": "status"}\n')
                 reply = self._reply(sock)
         except (SandboxError, OSError, ValueError) as exc:
-            return SandboxStatus(ok=False, detail=getattr(exc, "message", None) or str(exc))
+            known = exc.details if isinstance(exc, SandboxError) else {}
+            return SandboxStatus(
+                ok=False,
+                detail=getattr(exc, "message", None) or str(exc),
+                reason=str(known.get("reason") or "no_answer"),
+            )
         return SandboxStatus(
             ok=True,
             python=str(reply.get("python") or ""),
@@ -253,7 +295,7 @@ class SandboxClient:
             max_timeout=int(reply.get("max_timeout") or 0),
         )
 
-    def run(self, job: SandboxJob) -> SandboxResult:
+    def run(self, job: SandboxJob, stop: JobStop | None = None) -> SandboxResult:
         timeout = max(1, min(int(job.timeout), self.max_timeout))
         header = {
             "op": "run",
@@ -270,10 +312,14 @@ class SandboxClient:
             archive.seek(0)
             # The sandbox may wait up to a minute for a free slot, then runs the command.
             with self._connect(timeout + 120) as sock:
-                sock.sendall(json.dumps(header).encode() + b"\n")
-                while chunk := archive.read(1024 * 1024):
-                    sock.sendall(chunk)
+                if stop is not None:
+                    stop.watch(sock)
                 try:
+                    # A refusal can come before the whole archive is sent: its reason is waiting.
+                    with suppress(BrokenPipeError, ConnectionResetError):
+                        sock.sendall(json.dumps(header).encode() + b"\n")
+                        while chunk := archive.read(1024 * 1024):
+                            sock.sendall(chunk)
                     reply = self._reply(sock)
                 except (OSError, ValueError) as exc:
                     raise SandboxError(f"Hộp cát không trả lời: {exc}") from exc

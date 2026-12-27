@@ -91,6 +91,8 @@ class JobsModule:
         #: Which chat the owner reads right now, on any device (2E table N4, AppState).
         self.presence: Presence | None = None
         inbox.decide = self._decide
+        #: Other cleaning of this Brain, done in the same rounds (wired by the app).
+        self.upkeep: list[Callable[[], object]] = []
         inbox.listeners.append(self._on_new_item)
 
     @classmethod
@@ -156,6 +158,11 @@ class JobsModule:
             self.jobs.start()
             self._pruner = asyncio.create_task(self._prune_loop())
 
+    def ending(self) -> None:
+        """The server was told to stop: end the live streams and start no scheduled job."""
+        self.hub.end()
+        self.jobs.shutdown()
+
     def shutdown(self) -> None:
         """Called when the app stops."""
         self.jobs.shutdown()
@@ -173,10 +180,12 @@ class JobsModule:
             logger.warning("notification choices unreadable; using the defaults", exc_info=True)
             return NotifyPrefs()
 
-    def _decide(self, group: str, priority: str, title: str, source: str | None) -> Decision:
+    def _decide(
+        self, group: str, priority: str, title: str, source: str | None, body: str
+    ) -> Decision:
         if self.policy is None:
             return Decision(group, priority, signature(title))
-        return self.policy.decide(group, priority, title, source)
+        return self.policy.decide(group, priority, title, source, body)
 
     def prune(self) -> int:
         """Remove old read and archived items as the owner chose (round 11, T8). Audited when
@@ -205,6 +214,11 @@ class JobsModule:
                 await asyncio.to_thread(self.prune)
             except Exception:
                 logger.warning("removing old notices failed", exc_info=True)
+            for work in self.upkeep:
+                try:
+                    await asyncio.to_thread(work)
+                except Exception:
+                    logger.warning("upkeep failed", exc_info=True)
             await asyncio.sleep(PRUNE_EVERY_SECONDS)
 
     async def drain(self) -> None:

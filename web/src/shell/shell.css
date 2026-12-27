@@ -147,7 +147,6 @@
 .side-foot { display: grid; gap: var(--sp-1h); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
 
 /* "Cài đặt hệ thống": a link straight to Settings (M12, owner 03/12). */
-.am { position: relative; }
 .am-btn {
   display: flex;
   align-items: center;

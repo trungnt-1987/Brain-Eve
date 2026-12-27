@@ -27,6 +27,7 @@ const KNOWN = [
   'wrong_password',
   'password_required',
   'bad_file',
+  'newer_eve',
   'file_too_large',
   'upload_offset',
   'transfer_busy',

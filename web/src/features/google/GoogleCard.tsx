@@ -26,6 +26,7 @@ import {
 import { openConnectWindow } from '../../ui/connectWindow';
 import { useUnsaved } from '../../ui/Sheet';
 import { useKept, useKeptNote } from '../../ui/useKept';
+import { useCopy } from '../../ui/copy';
 
 /** Google's page that makes the OAuth client and switches the APIs on in one go. */
 const SETUP_URL =
@@ -314,19 +315,9 @@ function GoogleForm({
   const typed = clientId + clientSecret;
   const [sent, setSent] = useKeptNote(`${kept}.sent`, '');
   useUnsaved(typed !== '' && typed !== sent);
-  const [copied, setCopied] = useState(false);
+  const [copied, copy] = useCopy();
   const stored = status.client_id !== null;
   const redirect = status.redirect_url;
-
-  async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
 
   async function start(code: string) {
     setBusy(true);
@@ -409,7 +400,7 @@ function GoogleForm({
           <button
             type="button"
             className="btn-icon"
-            onClick={() => void copy(redirect)}
+            onClick={() => copy(redirect)}
             aria-label={copied ? t('google.copied') : t('google.copy')}
             title={copied ? t('google.copied') : t('google.copy')}
           >

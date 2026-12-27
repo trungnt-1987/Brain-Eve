@@ -131,6 +131,7 @@ const vi = {
       preview: 'Xem trước',
       target: 'Ghi chú kết quả (đường dẫn .md, không bắt buộc)',
       deadline: 'Hạn (không bắt buộc)',
+      deadlinePast: 'Hạn đã qua. Chọn một thời điểm sau bây giờ hoặc bỏ trống.',
       budget: 'Số lượt làm tối đa',
       allowWrite: 'Cho phép ghi vào ghi chú kết quả ngay',
       allowWriteHint: 'Không đánh dấu: trợ lý viết bản nháp và chờ bấm "Cho phép ghi".',
@@ -186,7 +187,6 @@ const vi = {
       send: 'Gửi',
       save: 'Lưu cách hiểu mới',
       reviseHint: 'Lưu cách hiểu mới sẽ làm lại từ đầu với hạn mức mới.',
-      cancelConfirm: 'Huỷ mục tiêu này? Trợ lý sẽ dừng hẳn.',
     },
     lessons: {
       title: 'Bài học trình bày',
@@ -371,6 +371,7 @@ const en: typeof vi = {
       preview: 'Preview',
       target: 'Result note (.md path, optional)',
       deadline: 'Deadline (optional)',
+      deadlinePast: 'The deadline has already passed. Pick a later time or leave it empty.',
       budget: 'Maximum turns',
       allowWrite: 'Allow writing the result note now',
       allowWriteHint: 'Unticked: the assistant writes a draft and waits for "Allow writing".',
@@ -426,7 +427,6 @@ const en: typeof vi = {
       send: 'Send',
       save: 'Save the new goal',
       reviseHint: 'Saving starts over with a fresh budget.',
-      cancelConfirm: 'Cancel this goal? The assistant stops for good.',
     },
     lessons: {
       title: 'Presentation lessons',

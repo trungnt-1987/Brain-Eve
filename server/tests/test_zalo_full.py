@@ -9,12 +9,15 @@ import base64
 import json
 import os
 import time
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
 import pytest
 
+from eve.channels.models import ChannelState
 from eve.channels.zalo_personal import ZaloPersonalAdapter, entry_view, sign_eve, sync_view
+from eve.core.errors import AuthenticationError, EveError
 from eve.mcp.types import Level, Receipt, ToolContext, ToolError
 from eve.state import AppState
 from eve.tools.zalo import ZaloTools, parse_time
@@ -154,10 +157,84 @@ def test_feed_wakeups_reach_listeners_without_content(full: Any) -> None:
     assert adapter.parse(body) == []
     assert seen[0]["account"] == "a1b2c3d4e5f6"
     assert seen[0]["kinds"] == ["text"]
-    assert adapter.feed_state()["a1b2c3d4e5f6"]["cursor"] == 9
+    assert seen[0]["cursor"] == 9
     bad = {"type": "feed", "accounts": [{"account": "../", "cursor": 1}]}
     adapter.parse(json.dumps(bad).encode())
     assert len(seen) == 1, "a bad account id is ignored"
+
+
+def test_wake_ups_reach_the_chatbots_with_the_owner_channel_off(
+    state: AppState, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    """RQA4-04: Zalo used for chatbots only. The same signature, and nothing else gets in."""
+    wanted = state.channels.wake_ups_wanted  # as the state wires it
+    request.getfixturevalue("zalo")
+    service, adapter = state.channels, adapter_of(state)
+    monkeypatch.setattr(service, "wake_ups_wanted", wanted)
+    service.set_enabled("zalo_personal", False, actor="t")
+    seen: list[dict[str, Any]] = []
+    adapter.on_feed(seen.append)
+    with state.db.session() as session:
+        row = session.get(ChannelState, "zalo_personal")
+        assert row is not None
+        path = row.path_token
+
+    def post(event: dict[str, Any], secret: str = SECRET, token: str = path) -> list[Any]:
+        body = json.dumps({**event, "nonce": os.urandom(4).hex()}).encode()
+        stamp = int(time.time())
+        headers = {"x-eve-timestamp": str(stamp), "x-eve-signature": sign_eve(secret, stamp, body)}
+        got: list[Any] = service.receive("zalo_personal", token, body, headers)
+        return got
+
+    feed = {"type": "feed", "accounts": [{"account": "a1b2c3d4e5f6", "kinds": [], "cursor": 9}]}
+    with pytest.raises(AuthenticationError):
+        post(feed)  # no chatbot on Zalo either: nobody asked for it
+    state.chatbots.store.add_account("zalo_personal", "Shop", external_id="a1b2c3d4e5f6", actor="t")
+    assert post(feed) == []
+    assert len(seen) == 1
+    message = {"type": "message", "sender_id": "1", "thread_id": "1", "msg_id": "5", "text": "x"}
+    status = {"type": "status", "state": "logged_in"}
+    calls: list[tuple[dict[str, Any], str, str]] = [
+        (message, SECRET, path),
+        (status, SECRET, path),
+        (feed, "z" * 40, path),
+        (feed, SECRET, "0" * 32),
+    ]
+    for event, secret, token in calls:
+        with pytest.raises(AuthenticationError):
+            post(event, secret, token)
+    assert len(seen) == 1
+
+
+def test_a_wake_up_ends_the_pause_after_a_long_outage(
+    full: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The sidecar was away: Eve reads again after 5, 10, 20… up to 300 seconds, and sat that
+    out although the sidecar had come back and said there was news."""
+    state, _, _ = full
+    feed = state.chatbots.zalo
+    assert feed is not None
+    account = SimpleNamespace(id="1", external_id="chinh")
+    reads: list[float] = []
+
+    async def read_once(_: Any) -> int:
+        reads.append(time.monotonic())
+        raise EveError("sidecar away")
+
+    monkeypatch.setattr(feed, "read_once", read_once)
+    monkeypatch.setattr(feed.store, "account", lambda _: account)
+    monkeypatch.setattr(feed.store, "account_state", lambda *_, **__: None)
+
+    async def scenario() -> None:
+        pump = asyncio.create_task(feed._pump("1"))
+        await asyncio.sleep(0.2)
+        assert len(reads) == 1
+        feed._on_feed({"account": "chinh", "kinds": ["message"], "cursor": 5})
+        await asyncio.sleep(0.2)
+        assert len(reads) == 2  # at once; the next pause runs again
+        pump.cancel()
+
+    asyncio.run(scenario())
 
 
 def test_tool_set_levels_and_reads(full: Any) -> None:
@@ -311,3 +388,49 @@ def test_parse_time() -> None:
     day = parse_time("2026-12-06")
     assert day is not None
     assert parse_time("2026-12-06", end=True) == day + 86_400_000 - 1
+
+
+def test_a_send_waits_its_turn_in_the_queue_of_the_sidecar(
+    state: AppState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RQA4-03: queued, sent, failed or not known; a name is sent once and asked about after."""
+    monkeypatch.setattr("eve.channels.zalo_personal.SEND_ASK_AGAIN_S", 0.0)
+    state.secrets.set("channel.zalo_personal.sidecar_secret", SECRET, actor="t")
+    adapter = adapter_of(state)
+    script: list[Any] = []
+    asked: list[tuple[str, dict[str, Any]]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append((request.url.path, json.loads(request.content)))
+        said = script.pop(0)
+        if isinstance(said, Exception):
+            raise said
+        return httpx.Response(200, json=said)
+
+    adapter._transport = httpx.MockTransport(answer)
+    queued = {"status": "queued"}
+
+    def send(*answers: Any, **kw: Any) -> str | None:
+        script[:] = answers
+        asked.clear()
+        return asyncio.run(adapter.account_send("a" * 12, "42", "chào", "user", **kw))
+
+    lost = httpx.ConnectError("starting again")
+    assert send(queued, queued, lost, {"status": "sent", "msg_id": "9"}, ref="c" * 32) == "9"
+    assert [path for path, _ in asked] == ["/accounts/send"] + ["/accounts/sent"] * 3
+    assert {body["ref"] for _, body in asked} == {"c" * 32}
+    # A sidecar before v0.1.34 knows no names: it answers when the message is out.
+    assert send({"status": "sent", "msg_id": "8"}) == "8"
+    with pytest.raises(EveError) as refused:
+        send(queued, {"status": "failed", "error": "not_logged_in"})
+    assert refused.value.details == {"reason": "not_logged_in", "unsent": True}
+    # No answer to the send itself, a sidecar that forgot it, a queue longer than the patience.
+    for answers in ([httpx.ReadTimeout("20 s")], [queued, {"status": "unknown"}], [queued]):
+        with pytest.raises(EveError) as unknown:
+            send(*answers, patience=0.0 if len(answers) == 1 else 9.0)
+        assert unknown.value.details == {"unknown": True}
+        assert not script
+    # Nothing left Eve: that one is certain.
+    with pytest.raises(EveError) as never:
+        send(lost)
+    assert never.value.details == {"unsent": True}

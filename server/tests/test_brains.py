@@ -14,7 +14,6 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from eve.auth import totp
 from eve.brains.manager import BrainManager
 from eve.brains.models import BrainRecord
 from eve.channels.base import ChannelError
@@ -23,7 +22,7 @@ from eve.jobs.webhooks import sign_eve
 from eve.mcp.external import _PendingAuth
 from eve.security.vault import VaultError
 from eve.state import AppState
-from tests.conftest import login
+from tests.conftest import current_code, login
 
 TOKEN_A = "111111:AAH-telegram-token-brain-a"  # fake
 TOKEN_B = "222222:AAH-telegram-token-brain-b"  # fake
@@ -37,7 +36,7 @@ def api(client: TestClient, owner_secret: str) -> TestClient:
 
 def code(secret: str, step: int = 1) -> str:
     # The login used the current step; each confirm needs a later one.
-    return totp.current_code(secret, time.time() + 30 * step)
+    return current_code(secret, time.time() + 30 * step)
 
 
 def err(response: Any) -> str:  # httpx or httpx2, as the TestClient gives it
@@ -131,6 +130,36 @@ def test_unknown_or_core_paths_with_an_id_are_404(api: TestClient, state: AppSta
         assert err(response) == "brain_not_found"
     with pytest.raises(WebSocketDisconnect), api.websocket_connect("/ws/b/zzzzzzzz/chat"):
         pass
+
+
+def test_a_stranger_cannot_tell_which_brains_exist(
+    client: TestClient, state: AppState, owner_secret: str
+) -> None:
+    """SEC1-02 (v0.1.34): the same 401 for every id, with no cookie or with a made-up one."""
+    paths = [
+        f"/api/b/{brain_id}/{tail}"
+        for brain_id in (state.brain_id, "zzzzzzzz", "ABC")
+        for tail in ("chat/conversations", "auth/me", "no-such-page")
+    ]
+    for cookie in (None, "made-up"):
+        client.cookies.clear()
+        if cookie:
+            client.cookies.set("eve_session", cookie)
+        answers = {(r.status_code, r.content) for r in map(client.get, paths)}
+        answers |= {(r.status_code, r.content) for r in map(client.post, paths)}
+        assert len(answers) == 1, answers
+        [(status, _)] = answers
+        assert status == 401
+        assert err(client.get(paths[0])) == "unauthenticated"
+    # Webhooks carry their own secret, never a session: they go to their Brain as before.
+    hook = client.post(f"/webhooks/b/{state.brain_id}/in/none", json={})
+    assert err(hook) != "brain_not_found"
+    assert err(client.post("/webhooks/b/zzzzzzzz/in/none", json={})) == "brain_not_found"
+
+    client.cookies.clear()
+    login(client, owner_secret)
+    assert client.get(paths[0]).status_code == 200
+    assert err(client.get("/api/b/zzzzzzzz/chat/conversations")) == "brain_not_found"
 
 
 def test_each_brain_keeps_its_own_data(api: TestClient, state: AppState) -> None:

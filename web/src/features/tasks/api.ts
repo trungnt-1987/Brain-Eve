@@ -276,13 +276,6 @@ export interface InboxItem {
   feedback?: 'needed' | 'not_needed' | null;
 }
 
-export const listInbox = (params: { unread?: boolean; archived?: boolean } = {}) => {
-  const query = new URLSearchParams();
-  if (params.unread) query.set('unread', 'true');
-  if (params.archived) query.set('archived', 'true');
-  const suffix = query.toString() ? `?${query.toString()}` : '';
-  return call<InboxItem[]>('GET', `/api/inbox${suffix}`);
-};
 // The bell count is refreshed on its own, so it does not count as the owner using Eve.
 export const unreadCount = () =>
   request<{ count: number }>('GET', '/api/inbox/unread-count', undefined, { background: true });

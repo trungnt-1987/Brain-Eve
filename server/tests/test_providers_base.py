@@ -84,6 +84,18 @@ def test_timeout_raises() -> None:
         asyncio.run(collect(provider))
 
 
+def test_an_answer_that_keeps_coming_is_not_cut(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DEV1-06: a slow local Model was cut once the whole answer took longer than the wait."""
+    provider = FakeProvider(chunks=["a"] * 8, delay=0.1, timeout=0.4)
+    events = asyncio.run(collect(provider))
+    assert sum(isinstance(e, TextDelta) for e in events) == 8
+    assert isinstance(events[-1], Done)
+    # Words without end still meet the ceiling.
+    monkeypatch.setattr("eve.providers.base.ANSWER_MAX_SECONDS", 0.5)
+    with pytest.raises(ProviderError, match="too long"):
+        asyncio.run(collect(provider))
+
+
 def test_provider_error_passes_through() -> None:
     with pytest.raises(ProviderError, match="fake failure"):
         asyncio.run(collect(FakeProvider(fail=True)))

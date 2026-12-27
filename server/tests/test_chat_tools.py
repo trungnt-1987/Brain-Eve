@@ -4,19 +4,26 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from eve.auth import totp
 from eve.core.config import Settings
 from eve.mcp.types import ConfirmDecision, ConfirmRequest, Level, Mode, Tool, ToolContext
 from eve.projects.service import InvalidProjectError
-from eve.providers.base import ProviderError, Role, ToolCall
+from eve.providers.base import (
+    CancelToken,
+    ProviderError,
+    Role,
+    ToolCall,
+    ToolCallEvent,
+    ToolDoneEvent,
+)
 from eve.state import AppState
-from tests.conftest import login
+from tests.conftest import current_code, login
 from tests.fakes import FakeProvider
 from tests.test_chat import WS_URL, owner_id, reply, ws_headers
 
@@ -169,6 +176,106 @@ def test_ws_cancel_denies_pending(client: TestClient, state: AppState, owner_sec
     assert events[-1]["status"] == "cancelled"
 
 
+def _slow_tool(state: AppState) -> dict[str, int]:
+    """A tool that says when it starts and would need ten seconds."""
+    seen = {"started": 0, "ended": 0, "cancelled": 0}
+
+    async def handler(args: dict[str, Any], ctx: ToolContext) -> str:
+        seen["started"] += 1
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            seen["cancelled"] += 1
+            raise
+        seen["ended"] += 1
+        return "sent"
+
+    state.tooling.hub.register(
+        Tool("slow_send", "Send slowly", {"type": "object"}, Level.SAFE, "builtin", handler)
+    )
+    return seen
+
+
+@pytest.mark.parametrize("runs_tools", [False, True])
+def test_stop_ends_a_tool_that_runs(state: AppState, owner_id: int, runs_tools: bool) -> None:
+    """RQA2-03: "Dừng" waited for the tool. The turn ends at once, the answer says that the tool
+    may have run, the next question tells the Model so and nothing runs it again."""
+    seen = _slow_tool(state)
+    provider = FakeProvider(chunks=["Đang gửi. "], tool=ToolCall("t1", "slow_send", {}))
+    if runs_tools:  # a card that calls the tools itself through the runner
+        provider = _RunsTools(chunks=["Đang gửi. "], tool=ToolCall("t1", "slow_send", {}))
+    state.chat.registry.override("fake", lambda: provider)
+
+    async def scenario() -> tuple[list[dict[str, Any]], float]:
+        cancel = CancelToken()
+        events: list[dict[str, Any]] = []
+        started = 0.0
+        async for event in state.chat.reply(owner_id, "gửi đi", provider="fake", cancel=cancel):
+            events.append(event)
+            if event["type"] == "tool_call":  # shown before the tool runs, not after
+                assert seen["started"] == 0
+                started = time.monotonic()
+                asyncio.get_running_loop().call_later(0.3, cancel.cancel)
+        return events, time.monotonic() - started
+
+    events, seconds = asyncio.run(scenario())
+    assert seconds < 3
+    assert seen == {"started": 1, "ended": 0, "cancelled": 1}
+    result = next(e for e in events if e["type"] == "tool_result")
+    assert (result["id"], result["status"]) == ("t1", "stopped")
+    assert events[-1]["type"] == "done"
+    assert events[-1]["status"] == "cancelled"
+    chat = events[-1]["conversation_id"]
+    stored = state.chat.messages(owner_id, chat)[-1]
+    assert (stored.meta or {})["tools"] == [{"name": "slow_send", "status": "stopped"}]
+    assert len(provider.requests) == 1
+    with state.core.db.engine.connect() as conn:
+        rows = conn.exec_driver_sql(
+            "SELECT outcome FROM audit_events WHERE action='tool.call' AND target='slow_send'"
+        ).all()
+    assert [r[0] for r in rows] == ["stopped"]
+
+    after = FakeProvider()
+    state.chat.registry.override("fake", lambda: after)
+    reply(state, owner_id, "sao rồi?", provider="fake", conversation_id=chat)
+    told = after.requests[0].messages[1].content
+    assert "slow_send đang chạy: có thể nó đã chạy xong" in told
+    assert seen["started"] == 1
+
+
+class _RunsTools(FakeProvider):
+    runs_tools = True
+
+    async def _stream(self, request: Any) -> Any:
+        self.requests.append(request)
+        call = self.tool
+        assert call is not None
+        assert request.tool_runner is not None
+        yield ToolCallEvent(call)
+        text, status = await request.tool_runner(call)
+        yield ToolDoneEvent(call, status, text)
+
+
+def test_stop_while_the_owner_is_asked_runs_nothing(state: AppState, owner_id: int) -> None:
+    seen = _slow_tool(state)
+    state.tooling.hub.configure("slow_send", level=Level.FULL)
+    cancel = CancelToken()
+
+    async def nobody(_: ConfirmRequest) -> ConfirmDecision:
+        await asyncio.sleep(10)
+        return ConfirmDecision(approved=True)
+
+    async def scenario() -> Any:
+        asyncio.get_running_loop().call_later(0.1, cancel.cancel)
+        return await state.tooling.hub.call(
+            ToolCall("t1", "slow_send", {}), ToolContext(), Mode.FULL, nobody, cancel
+        )
+
+    outcome = asyncio.run(scenario())
+    assert outcome.status == "cancelled"
+    assert seen["started"] == 0
+
+
 def test_ws_full_access_never_asks(client: TestClient, state: AppState, owner_secret: str) -> None:
     calls: list[dict[str, Any]] = []
     register(state, "danger", Level.FULL, calls, egress=True)
@@ -230,7 +337,7 @@ def test_plugins_api(client: TestClient, state: AppState, owner_secret: str) -> 
     assert listed[0]["tools"][0]["name"] == "greet"
     refused = client.post("/api/plugins/hello/enable", json={}, headers=headers)
     assert refused.status_code == 400
-    code = totp.current_code(owner_secret, time.time() + 30)
+    code = current_code(owner_secret, time.time() + 30)
     on = client.post(
         "/api/plugins/hello/enable", json={"acknowledge_code": True, "code": code}, headers=headers
     )

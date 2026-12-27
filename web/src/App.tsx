@@ -4,7 +4,7 @@
 // only the lock screen; the app is unmounted until it opens again (M9 PR2). While the server
 // cannot be reached at start, a waiting message instead of the sign-in page (M9 PR10).
 // The connection and new-version bands sit above all of them.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrowserRouter } from 'react-router';
 
@@ -15,13 +15,18 @@ import { listenSession, postSession } from './auth/sessionChannel';
 import { SignInGate } from './auth/setup/SignInGate';
 import { setNoSecret, setTwoFactorOn } from './auth/twoFactor';
 import { inDesktop, say, tellPage } from './desktop/bridge';
-import { FirstRun } from './desktop/FirstRun';
-import { WindowFrame } from './desktop/WindowFrame';
+// The styles of parts that load later stay here, where the order of all rules was decided.
+import './features/settings/settings.css';
+import './desktop/desktop.css';
+import './ui/sheet.css';
 import { isReachable, useReachable } from './pwa/connection';
 import { PwaBands } from './pwa/PwaBands';
 import { AppShell } from './shell/AppShell';
 import { forgetCachedPalette } from './ui/display';
 import { forgetBrainData } from './notes/drafts';
+
+const FirstRun = lazy(() => import('./desktop/window').then((m) => ({ default: m.FirstRun })));
+const WindowFrame = lazy(() => import('./desktop/window').then((m) => ({ default: m.WindowFrame })));
 
 /** Eve for Windows asks for a new session at most this often. */
 const SIGN_IN_AGAIN_MS = 5000;
@@ -244,13 +249,13 @@ function Screens() {
 
   if (!desktop) return screen();
   return (
-    <>
+    <Suspense fallback={null}>
       <WindowFrame
         session={state.kind === 'signed-in' ? state.session : null}
         onLocked={markLocked}
         onSessionChange={(session) => setState({ kind: 'signed-in', session })}
       />
       {screen()}
-    </>
+    </Suspense>
   );
 }

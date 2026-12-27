@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Ngô Thành Trung and Eve One contributors
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -144,6 +144,36 @@ describe('TeamsPage', () => {
     expect(sent.text).toBe('Làm ảnh bìa');
     expect(sent.as_job).toBe(true);
     expect(String(sent.client_msg_id)).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+  });
+
+  it('asks for messages less often once the chat is quiet, and as before when something comes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let pending: unknown[] = [];
+      const old = { id: 1, author: 'owner', author_name: 'Trưởng nhóm', kind: 'chat', text: 'Viết 3 bài', meta: {}, job_id: null, created_at: '2026-12-06T10:00:00Z' };
+      const answer = api.fn.getMockImplementation() as typeof fetch;
+      api.fn.mockImplementation((url, init) =>
+        String(url).includes('/messages?') || String(url).endsWith('/messages')
+          ? Promise.resolve(jsonResponse(200, { messages: String(url).includes('after=1') ? [] : [old], pending }))
+          : answer(url, init),
+      );
+      const asked = () => api.fn.mock.calls.filter(([url]) => String(url).includes(`${TID}/messages`)).length;
+      const during = async (ms: number) => {
+        const before = asked();
+        await act(() => vi.advanceTimersByTimeAsync(ms));
+        return asked() - before;
+      };
+      page(`/teams?team=${TID}&tab=chat`);
+      await screen.findByText('Viết 3 bài');
+      expect(await during(30_000)).toBeGreaterThanOrEqual(9);
+      await during(40_000);
+      expect(await during(60_000)).toBeLessThanOrEqual(6);
+      pending = [{ agent: 'thiet-ke', name: 'Thiết kế', role: 'member_reply', status: 'running', job_id: null }];
+      await during(15_000);
+      expect(await during(30_000)).toBeGreaterThanOrEqual(9);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('lets the owner put an emoji on an assistant message and take it away (v0.1.0, F5)', async () => {
@@ -330,6 +360,17 @@ describe('TeamsPage', () => {
     await waitFor(() =>
       expect(api.fn.mock.calls.some(([url]) => String(url).endsWith(`/api/teams/${TID}/judge?agent=thiet-ke`))).toBe(true),
     );
+  });
+
+  it('has words for every code of a judge decision', () => {
+    // The codes server/eve/teams/judge.py and runner.py store.
+    const codes = [
+      'no_signal', 'batch_full', 'judge_cap', 'below_threshold', 'rejudge_limit', 'model_silent', 'k_zero', 'not_selected',
+      'react_only', 'policy_error', 'bad_json', 'timeout', 'model_unavailable', 'code_only', 'wait_expired', 'depth_limit',
+      'loop', 'not_member', 'turn_blocked',
+    ];
+    for (const lng of ['vi', 'en'])
+      expect(codes.filter((code) => !i18n.exists(`teams.judge.code.${code}`, { lng, fallbackLng: [] }))).toEqual([]);
   });
 
   it('sets eagerness and rates a judge decision', async () => {

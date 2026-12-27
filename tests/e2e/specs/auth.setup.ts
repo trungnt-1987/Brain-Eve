@@ -28,12 +28,11 @@ setup('login: wrong code is refused, then owner signs in with password + TOTP', 
   await page.getByLabel(/Mã xác thực/).fill(wrongTotp(totp_secret));
   await submit.click();
   await expect(page.getByRole('alert')).toBeVisible();
-  // The form clears secrets after a failure and starts again from the password.
-  await expect(page.getByLabel('Mật khẩu')).toHaveValue('');
-  await expect(page.getByLabel(/Mã xác thực/)).toHaveCount(0);
+  // Only the code is asked again: the password was right (v0.1.34).
+  await expect(page.getByLabel('Mật khẩu')).toHaveValue(PASSWORD);
+  await expect(page.getByLabel(/Mã xác thực/)).toHaveValue('');
+  await expect(page.getByLabel(/Mã xác thực/)).toBeFocused();
 
-  await page.getByLabel('Mật khẩu').fill(PASSWORD);
-  await submit.click();
   await page.getByLabel(/Mã xác thực/).fill(totp(totp_secret));
   await submit.click();
   // First sign-in: the welcome box (name, main Model, time zone) can be skipped.

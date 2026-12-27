@@ -46,7 +46,7 @@
 | Sống/chết | `curl -s http://127.0.0.1:8080/api/health` (nếu `.env` đặt `EVE_WEB_BIND`, thay `127.0.0.1` bằng địa chỉ đó, ví dụ `192.168.116.15`) | Trả `{"status":"ok","version":"..."}`; không lộ cấu hình |
 | Tài liệu API cho người phát triển | Mặc định tắt. Thêm `EVE_API_DOCS=true` vào `deploy/.env` rồi khởi động lại `eve-server` | Khi bật, `/api/docs` và `/api/openapi.json` mở cho mọi người tới được cổng web, không cần đăng nhập; khi tắt cả hai trả 404 |
 | Healthcheck Docker | `docker inspect --format '{{.State.Health.Status}}' eve-eve-server-1` | Có thể nối vào Grafana/Prometheus (blackbox exporter) sau |
-| Log ứng dụng | `docker compose logs -f eve-server` | JSON một dòng mỗi sự kiện; không chứa nội dung chat, mật khẩu, token |
+| Log ứng dụng | `docker compose logs -f eve-server` | JSON một dòng mỗi sự kiện; không chứa nội dung chat, mật khẩu, token. Mỗi dịch vụ giữ tối đa 30 MB gần nhất (3 tệp 10 MB), phần cũ hơn tự xoá |
 | Nhật ký kiểm toán | Bảng `audit_events` (sao lưu cùng CSDL), đồng thời in ra log với logger `eve.audit` | Đăng nhập, đổi bí mật, gọi công cụ, kênh, webhook |
 | Hộp cát | `docker inspect --format '{{.State.Health.Status}}' eve-eve-sandbox-1`; trong giao diện: Cài đặt > Công cụ (dòng **Hộp cát**) | Chỉ chủ xem được trên giao diện. `unhealthy` thì tập lệnh của kỹ năng và kiểm tra bảo mật mã nguồn không chạy, phần còn lại của Eve vẫn chạy |
 
@@ -93,13 +93,13 @@ Mọi việc dưới đây làm ở **Cài đặt > Hệ thống > Bộ não** (
 | Xoá một Brain | Nút **Xoá** trên dòng Brain, đọc danh sách những gì sẽ dừng, nhập mã TOTP | Không xoá được Brain mặc định (đặt Brain khác làm mặc định trước). Brain vào **Thùng rác** 30 ngày, không tính vào `EVE_MAX_BRAINS` |
 | Khôi phục | **Thùng rác** > **Khôi phục** (không cần TOTP) | Brain trở lại ở trạng thái **tạm dừng**; từ chối khi đã đủ `EVE_MAX_BRAINS` |
 | Xoá vĩnh viễn ngay | **Thùng rác** > **Xoá vĩnh viễn ngay** + mã TOTP | Xoá `brains/<ID>/` và `keys/brains/<ID>.key`. Máy chủ tự xoá Brain quá 30 ngày (kiểm tra mỗi 6 giờ) |
-| Xuất "Chỉ tri thức" | **Xuất** > **Chỉ tri thức** | Tệp `.zip`: ghi chú (Markdown, ảnh, tài liệu), Eve đã học, Dự án. Không có CSDL, không có secret |
+| Xuất "Chỉ tri thức" | **Xuất** > **Chỉ tri thức** | Tệp `.zip`: ghi chú (Markdown, ảnh, âm thanh, video, tài liệu), kỹ năng kèm script và tệp tham khảo, Eve đã học, Dự án. Mục không đi theo (tệp ẩn, chương trình, loại tệp lạ) được đếm và liệt kê ở hộp Xuất. Không có CSDL, không có secret |
 | Xuất "Toàn bộ" | **Xuất** > **Toàn bộ** + mã TOTP + mật khẩu tệp (ít nhất 12 ký tự) | Tệp `.eve-brain` mã hoá AES-256-GCM, khoá dẫn từ mật khẩu bằng scrypt. Không có secret, token bot, giá trị header MCP. Máy chủ MCP chạy lệnh (stdio) không được xuất. **Quên mật khẩu thì không mở lại được** |
-| Nhập Brain | **Nhập Brain**, chọn tệp `.zip` (của Eve hoặc thư mục Markdown như Obsidian) hoặc `.eve-brain` | Luôn tạo Brain **mới**. Tối đa `EVE_BRAIN_IMPORT_MAX_MB` (mặc định 2048), tải theo phần 32 MB; mất mạng thì Eve tự gửi lại phần đó, vẫn lỗi thì bấm **Tải tiếp**. Tệp "Toàn bộ" cho nhập lại mật khẩu 5 lần, sau đó phải tải tệp lên lại; CSDL trong tệp phải đúng cấu trúc Eve tạo ra (không trigger, view, bảng hay cột lạ), không thì bị từ chối. Bỏ qua tệp ẩn (`.obsidian`, `.git`), chương trình, script |
+| Nhập Brain | **Nhập Brain**, chọn tệp `.zip` (của Eve hoặc thư mục Markdown như Obsidian) hoặc `.eve-brain` | Luôn tạo Brain **mới**. Tối đa `EVE_BRAIN_IMPORT_MAX_MB` (mặc định 2048), tải theo phần 32 MB; mất mạng thì Eve tự gửi lại phần đó, vẫn lỗi thì bấm **Tải tiếp**. Tệp "Toàn bộ" cho nhập lại mật khẩu 5 lần, sau đó phải tải tệp lên lại; CSDL trong tệp phải đúng cấu trúc Eve tạo ra (không trigger, view, bảng hay cột lạ), không thì bị từ chối. Bỏ qua tệp ẩn (`.obsidian`, `.git`), chương trình, script ngoài thư mục `skills/`; kỹ năng có kèm tệp mã nhập về ở trạng thái tắt |
 | Mở thư mục | **Mở thư mục**, chọn thư mục con của `EVE_BRAIN_OPEN_ROOTS` | Ghi chú dùng tại chỗ (sửa trong Eve hay Obsidian/Syncthing đều thấy nhau). Xoá Brain này **giữ nguyên** thư mục |
 
-Sau khi nhập, Brain mới **tắt sẵn** plugin, máy chủ MCP, công việc định kỳ, nhắc hẹn, webhook vào
-và kênh nhắn tin; Brain nhập từ tệp "Toàn bộ" còn ở trạng thái **tạm dừng** (bấm **Chạy lại** khi đã
+Sau khi nhập, Brain mới **tắt sẵn** plugin, máy chủ MCP, công việc định kỳ, nhắc hẹn, việc lặp, webhook
+vào và kênh nhắn tin; Auto của trợ lý, mục tiêu đang làm, mục tiêu phòng ban cùng việc dở của Team cũng dừng; Brain nhập từ tệp "Toàn bộ" còn ở trạng thái **tạm dừng** (bấm **Chạy lại** khi đã
 xem xong). Máy chủ MCP chạy lệnh (stdio) không bao giờ được nhập từ tệp. Eve gửi một thông báo vào Hộp thư của Brain đó, liệt kê từng mục kèm liên kết tới
 màn hình để bật lại. Anh xem lại từng mục rồi mới bật.
 

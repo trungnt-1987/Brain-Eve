@@ -41,6 +41,7 @@ import httpx
 from eve.channels.base import ChannelError
 from eve.channels.zalo_oa import TOKEN_URL as ZALO_TOKEN_URL
 from eve.core.errors import NotFoundError
+from eve.core.tls import shared_tls
 
 if TYPE_CHECKING:
     from eve.channels.service import ChannelService, ChannelView
@@ -161,7 +162,10 @@ class ChannelOAuth:
         label = what
         try:
             async with httpx.AsyncClient(
-                transport=self._transport, timeout=HTTP_TIMEOUT, follow_redirects=False
+                transport=self._transport,
+                timeout=HTTP_TIMEOUT,
+                follow_redirects=False,
+                verify=shared_tls(),
             ) as client:
                 response = await client.request(
                     method, url, params=params, data=data, headers=headers

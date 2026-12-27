@@ -333,6 +333,8 @@ export const createMeeting = (body: NewMeeting) => request<Meeting>('POST', '/ap
 export const patchMeeting = (id: string, body: MeetingPatch) => request<Meeting>('PATCH', at(id), body);
 export const trashMeeting = (id: string) => request<undefined>('DELETE', at(id));
 export const restoreMeeting = (id: string) => request<Meeting>('POST', at(id, '/restore'));
+/** Out of the trash for good, without waiting for its 30 days. */
+export const purgeMeeting = (id: string) => request<undefined>('DELETE', at(id, '/trash'));
 export const retryMeeting = (id: string) => request<Meeting>('POST', at(id, '/retry'));
 export const startTake = (id: string) => request<{ take: number }>('POST', at(id, '/takes'));
 export const putMarks = (id: string, marks: readonly Mark[]) => request<undefined>('PUT', at(id, '/marks'), { marks });

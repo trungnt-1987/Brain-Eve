@@ -636,6 +636,12 @@ def test_pairing_attempts_are_counted_per_sender(
     assert state.channels.get("telegram").owner_bound
 
 
+def conversation_of(state: AppState) -> str | None:
+    """The chat the channel writes to now."""
+    with state.db.session() as session:
+        return state.channels._row(session, "telegram").conversation_id
+
+
 def test_owner_round_trip(
     state: AppState, client: TestClient, telegram: str, recorder: Recorder, fake: FakeProvider
 ) -> None:
@@ -645,7 +651,7 @@ def test_owner_round_trip(
     assert recorder.sent_texts()[-1] == "Chào anh"
     request = recorder.requests[-1]
     assert json.loads(request.content)["chat_id"] == "111"
-    conversation = state.channels.conversation_of("telegram")
+    conversation = conversation_of(state)
     assert conversation is not None
     offered = {t.name for t in fake.requests[0].tools}
     # A repository is read only in a chat that has one attached (v0.1.0).
@@ -657,24 +663,24 @@ def test_owner_round_trip(
     assert len(fake.requests) == 1
     # Same conversation continues.
     assert post_tg(client, telegram, tg_update(3, "tiếp")) == 200
-    assert state.channels.conversation_of("telegram") == conversation
+    assert conversation_of(state) == conversation
     # Commands.
     post_tg(client, telegram, tg_update(4, "/help"))
     assert recorder.sent_texts()[-1] == HELP_TEXT
     post_tg(client, telegram, tg_update(5, "/new"))
     assert recorder.sent_texts()[-1] == NEW_CONVERSATION_TEXT
-    assert state.channels.conversation_of("telegram") is None
+    assert conversation_of(state) is None
     post_tg(client, telegram, tg_update(6, None))
     assert recorder.sent_texts()[-1] == UNSUPPORTED_TEXT
     # Conversation deleted in the web UI: the next message starts a new one.
     post_tg(client, telegram, tg_update(7, "lại"))
-    conv = state.channels.conversation_of("telegram")
+    conv = conversation_of(state)
     owner = int(state.core.db.engine.connect().exec_driver_sql("SELECT id FROM users").scalar_one())
     assert conv is not None
     state.chat.delete(owner, conv, actor="t")
     post_tg(client, telegram, tg_update(8, "lần nữa"))
     assert recorder.sent_texts()[-1] == "Chào anh"
-    assert state.channels.conversation_of("telegram") not in {None, conv}
+    assert conversation_of(state) not in {None, conv}
 
 
 def test_owner_rate_limit_and_errors(

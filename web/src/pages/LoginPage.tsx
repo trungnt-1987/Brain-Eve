@@ -5,7 +5,7 @@
 // ``totp_required`` to a right password, then the code box shows (v0.0.3 Đợt 5, 5B). A
 // recovery code works in the same box.
 import { MicOff } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError, login, type SessionInfo } from '../api';
@@ -30,6 +30,7 @@ export function LoginPage({ onSignedIn, notice }: Props) {
   const [forgot, setForgot] = useState(false);
   const [reset, setReset] = useState(false);
   const recording = useRecording();
+  const codeBox = useRef<HTMLInputElement>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -59,8 +60,14 @@ export function LoginPage({ onSignedIn, notice }: Props) {
       } else {
         setError(t('login.error.generic'));
       }
-      setPassword('');
       setTotp('');
+      // A mistyped code: the password was right, only the code is asked again (QA1-02). A locked
+      // account starts over.
+      if (needCode && !(err instanceof ApiError && err.code === 'account_locked')) {
+        codeBox.current?.focus();
+        return;
+      }
+      setPassword('');
       setNeedCode(false);
     } finally {
       setBusy(false);
@@ -132,6 +139,7 @@ export function LoginPage({ onSignedIn, notice }: Props) {
             <label>
               {t('login.code2fa')}
               <input
+                ref={codeBox}
                 name="totp"
                 autoFocus
                 autoComplete="one-time-code"

@@ -23,7 +23,7 @@ import {
   Trash2,
   TriangleExclamationPoint,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
@@ -34,8 +34,9 @@ import { BarButton, PageNote, PhoneHead } from '../../shell/phone/PhoneBar';
 import { PhoneChips, PhoneItem, PhoneSwitch, PhoneTile, PhoneWarn } from '../../ui/phoneKit';
 import type { SheetEntry } from '../../ui/Sheet';
 import { useKept, useKeptNote } from '../../ui/useKept';
+import { usePoll } from '../../ui/usePoll';
 import { type BackupStatus, getBackup } from '../backup/api';
-import { type ChannelInfo, listChannels } from '../channels/api';
+import { type ChannelInfo, listChannels, namedChannels } from '../channels/api';
 import { matchesProject, ProjectFilter, ProjectLabel, useProjectNames } from '../projects/labels';
 import {
   type Card,
@@ -62,10 +63,23 @@ import { JobDrawer } from './JobDrawer';
 import { describeJob } from './schedule';
 import { TaskRow } from './phone';
 import { TasksCalendar } from './TasksCalendar';
-import type { Undo } from './UndoToasts';
+import { inNote, type Undo } from './UndoToasts';
 
 const VIEW_KEY = 'eve.tasks.eveView';
 const POLL_MS = 10_000;
+/** A timer longer than this is not needed: a change made elsewhere shows by then too. */
+const LONGEST_MS = 60 * 60_000;
+/** The server starts a job within a moment of its time; one later than this is not waited for. */
+const OVERDUE_MS = 60_000;
+
+/** How long until the list says something else because the next job has run (RQA3-04); null: none is due. */
+function untilNextRun(jobs: Job[], now: number): number | null {
+  const times = jobs
+    .filter((j) => j.enabled && j.next_run_at !== null)
+    .map((j) => new Date(j.next_run_at as string).getTime() - now)
+    .filter((ms) => ms > -OVERDUE_MS);
+  return times.length ? Math.min(Math.max(Math.min(...times) + 2000, POLL_MS), LONGEST_MS) : null;
+}
 
 function readView(): 'list' | 'calendar' {
   try {
@@ -102,7 +116,8 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
   const [meta, setMeta] = useState<JobsMeta | null>(null);
   const [failed, setFailed] = useState<JobRun[]>([]);
   const [learning, setLearning] = useState<LearningStatus | null>(null);
-  const [channels, setChannels] = useState<ChannelInfo[] | null>(null);
+  const [readChannels, setChannels] = useState<ChannelInfo[] | null>(null);
+  const channels = useMemo(() => (readChannels ? namedChannels(readChannels, t) : null), [readChannels, t]);
   const [backup, setBackup] = useState<BackupStatus | 'error' | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -194,16 +209,13 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
     };
   }, [projectId, version]);
 
-  // A job that runs is looked at again until it ends.
+  // A job that runs is looked at again until it ends, the list also once the next job is due.
   const anyRunning = jobs.some((j) => j.running);
-  useEffect(() => {
-    if (!anyRunning) return undefined;
-    const id = window.setInterval(() => {
-      polled.current = true;
-      reload();
-    }, POLL_MS);
-    return () => window.clearInterval(id);
-  }, [anyRunning]);
+  const lookAgain = useCallback(async () => {
+    polled.current = true;
+    reload();
+  }, []);
+  usePoll(lookAgain, anyRunning ? POLL_MS : untilNextRun(jobs, now.getTime()), { now: false });
   // After the reads of a reload have started (effects run in order), the next one is the owner's.
   useEffect(() => {
     polled.current = false;
@@ -239,6 +251,8 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
   const time = (iso: string, zone?: string) => formatDateTime(iso, { ...currentOptions(), timeZone: zone ?? timeZone });
   const tr = (key: string, options?: Record<string, unknown>) => t(key, options ?? {});
 
+  // Nothing was read yet: that is not "none" (QA3-06; a phone being turned draws this anew too).
+  const reading = meta === null && !error;
   const visible = jobs.filter((j) => !hidden.has(j.id) && matchesProject(j.project_id, filter));
   const reminders = visible.filter((j) => j.action === 'remind');
   const recurring = visible.filter((j) => j.action !== 'remind');
@@ -249,7 +263,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
     setMenu(null);
     setHidden((h) => new Set(h).add(job.id));
     undo.push({
-      text: t('tasks.undo.jobDeleted', { name: job.name }),
+      text: t('tasks.undo.jobDeleted', { name: inNote(job.name) }),
       undo: () =>
         setHidden((h) => {
           const next = new Set(h);
@@ -454,7 +468,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
       );
     };
     const jobList = (list: Job[], empty: string) =>
-      list.length === 0 ? <p className="ph-empty">{empty}</p> : <ul className="ph-list">{list.map(jobRow)}</ul>;
+      list.length === 0 ? <p className="ph-empty">{reading ? t('common.loading') : empty}</p> : <ul className="ph-list">{list.map(jobRow)}</ul>;
     const body = (shown: Part) => {
       switch (shown) {
         case 'rem':
@@ -463,7 +477,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
           return jobList(recurring, t('tasks.eveTab.empty.recurring'));
         case 'err':
           return failed.length === 0 ? (
-            <p className="ph-empty">{t('tasks.eveTab.empty.failed')}</p>
+            <p className="ph-empty">{reading ? t('common.loading') : t('tasks.eveTab.empty.failed')}</p>
           ) : (
             <ul className="ph-list">
               {failed.map((r) => {
@@ -580,7 +594,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
             chips={PARTS.filter((p) => p !== 'sys').map((p) => ({
               id: p,
               label: nameOf(p),
-              count: p === 'rem' ? reminders.length : p === 'rec' ? recurring.length : p === 'err' ? failed.length : undefined,
+              count: reading ? undefined : p === 'rem' ? reminders.length : p === 'rec' ? recurring.length : p === 'err' ? failed.length : undefined,
             }))}
             end={<BarButton icon={Plus} main label={t('tasks.eveTab.new')} onClick={() => setEditing({ job: null })} />}
           />
@@ -606,8 +620,8 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
         {tabs}
         {trouble}
         <nav className="ph-tiles" aria-label={t('tasks.phone.lists')}>
-          <PhoneTile icon={Bell} tone="warn" label={nameOf('rem')} value={reminders.length} onOpen={() => goPart('rem')} />
-          <PhoneTile icon={Repeat} label={nameOf('rec')} value={recurring.length} onOpen={() => goPart('rec')} />
+          <PhoneTile icon={Bell} tone="warn" label={nameOf('rem')} value={reading ? '…' : reminders.length} onOpen={() => goPart('rem')} />
+          <PhoneTile icon={Repeat} label={nameOf('rec')} value={reading ? '…' : recurring.length} onOpen={() => goPart('rec')} />
           <PhoneTile
             icon={TriangleExclamationPoint}
             tone={failed.length > 0 ? 'err' : 'warn'}
@@ -663,21 +677,21 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
             timeZone={timeZone}
             onOpenCard={openCard}
             onOpenJob={(job) => setEditing({ job })}
-            renderCard={(card) => <CardFace card={named(card)} now={now} timeZone={timeZone} onOpen={() => openCard(card.id)} />}
+            renderCard={(card) => <CardFace card={named(card)} now={now} timeZone={timeZone} onOpen={(c) => openCard(c.id)} />}
           />
         ) : (
           <>
             <section className="tk-section" aria-labelledby="tk-sec-rem">
               <h2 id="tk-sec-rem">
-                {t('tasks.eveTab.sections.reminders')} <span className="tk-count">{reminders.length}</span>
+                {t('tasks.eveTab.sections.reminders')} {!reading && <span className="tk-count">{reminders.length}</span>}
               </h2>
-              {reminders.length === 0 ? <p className="tk-hint">{t('tasks.eveTab.empty.reminders')}</p> : <ul className="tk-jobs">{reminders.map(row)}</ul>}
+              {reminders.length === 0 ? <p className="tk-hint">{reading ? t('common.loading') : t('tasks.eveTab.empty.reminders')}</p> : <ul className="tk-jobs">{reminders.map(row)}</ul>}
             </section>
             <section className="tk-section" aria-labelledby="tk-sec-rec">
               <h2 id="tk-sec-rec">
-                {t('tasks.eveTab.sections.recurring')} <span className="tk-count">{recurring.length}</span>
+                {t('tasks.eveTab.sections.recurring')} {!reading && <span className="tk-count">{recurring.length}</span>}
               </h2>
-              {recurring.length === 0 ? <p className="tk-hint">{t('tasks.eveTab.empty.recurring')}</p> : <ul className="tk-jobs">{recurring.map(row)}</ul>}
+              {recurring.length === 0 ? <p className="tk-hint">{reading ? t('common.loading') : t('tasks.eveTab.empty.recurring')}</p> : <ul className="tk-jobs">{recurring.map(row)}</ul>}
             </section>
             {!projectId && (
               <section className="tk-section" aria-labelledby="tk-sec-sys">
@@ -762,7 +776,7 @@ export function EveTab({ projectId, undo, onOpenCard, phone = false, compact = f
                 {t('tasks.eveTab.sections.failed')} <span className="tk-count">{failed.length}</span>
               </h2>
               {failed.length === 0 ? (
-                <p className="tk-hint">{t('tasks.eveTab.empty.failed')}</p>
+                <p className="tk-hint">{reading ? t('common.loading') : t('tasks.eveTab.empty.failed')}</p>
               ) : (
                 <ul className="tk-jobs">
                   {failed.map((r) => {

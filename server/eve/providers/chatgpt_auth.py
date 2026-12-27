@@ -39,6 +39,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 import httpx
 
 from eve.core.errors import EveError
+from eve.core.tls import shared_tls
 from eve.providers.base import ProviderError
 
 logger = logging.getLogger(__name__)
@@ -202,6 +203,7 @@ def _client(transport: httpx.AsyncBaseTransport | None) -> httpx.AsyncClient:
         headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
         transport=transport,
         follow_redirects=False,
+        verify=shared_tls(),
     )
 
 

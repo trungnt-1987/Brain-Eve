@@ -9,8 +9,8 @@ bằng quyết định của Eve (không phụ thuộc bản mẫu). Lý do: ADR
 |---|---|---|
 | `off` | Không có | - |
 | `readonly` | `readonly` | Không |
-| `safe` (mặc định, `EVE_TOOLS_DEFAULT_MODE`) | `readonly`, `safe` | Không |
-| `full` | Tất cả | Trò chuyện web của chủ (v0.1.2): không hỏi, kể cả sau khi đọc nội dung bên ngoài; nhật ký ghi `approved: full_mode`. Nơi khác (chatbot, Team, việc chạy nền) giữ cơ chế duyệt riêng; `EVE_TOOL_GRANT_MAX_MINUTES` chỉ còn tác dụng cho công cụ `full` gọi ngoài chế độ này |
+| `safe` | `readonly`, `safe` | Không |
+| `full` (mặc định từ v0.1.13, `EVE_TOOLS_DEFAULT_MODE`) | Tất cả | Trò chuyện web của chủ (v0.1.2): không hỏi, kể cả sau khi đọc nội dung bên ngoài; nhật ký ghi `approved: full_mode`. Nơi khác (chatbot, Team, việc chạy nền) giữ cơ chế duyệt riêng; `EVE_TOOL_GRANT_MAX_MINUTES` chỉ còn tác dụng cho công cụ `full` gọi ngoài chế độ này |
 
 Hub kiểm lại mức quyền khi chạy, kể cả khi model gọi một công cụ không được đưa ra.
 

@@ -164,8 +164,8 @@ lời bằng chữ. Các biến khác: [ops/van-hanh.md](../ops/van-hanh.md) m�
 | `EVE_CLAUDE_CODE_MODEL` | `claude-opus-5-5` | Model Claude Code |
 | `EVE_OPENAI_MODEL` | `gpt-5` | Model OpenAI (kiểm tra tên còn hiệu lực) |
 | `EVE_OPENROUTER_MODEL` | `openrouter/auto` | Model OpenRouter |
-| `EVE_GEMINI_MODEL` | `gemini-2.5-flash` | Model Gemini (kiểm tra tên còn hiệu lực) |
-| `EVE_MODELS_TIMEOUT_SECONDS` | `300` | Thời gian tối đa một câu trả lời |
+| `EVE_GEMINI_MODEL` | `gemini-3.5-flash-lite` | Model Gemini (kiểm tra tên còn hiệu lực) |
+| `EVE_MODELS_TIMEOUT_SECONDS` | `300` | Số giây chờ tối đa khi Model im lặng, lúc chưa trả lời cũng như giữa chừng. Câu trả lời đang viết đều thì không bị cắt, tối đa 1 giờ |
 | `EVE_CHAT_CONTEXT_BUDGET_TOKENS` | `100000` | Trần token lịch sử gửi mỗi lượt (giới hạn chi phí) |
 | `EVE_CHAT_COMPACTION_RATIO` | `0.75` | Nén lịch sử khi vượt tỉ lệ này của ngân sách |
 | `EVE_CHAT_SENDS_PER_MINUTE` | `20` | Giới hạn tin gửi mỗi phút |

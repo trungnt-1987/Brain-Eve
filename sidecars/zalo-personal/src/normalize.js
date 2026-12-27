@@ -38,7 +38,7 @@ const KINDS = [
 export const MEDIA_KINDS = new Set(['photo', 'video', 'voice', 'file', 'gif']);
 
 /** The reactions Zalo shows in its picker: a plain name, Zalo's code and the emoji it looks like. */
-export const REACTIONS = {
+const REACTIONS = {
   heart: { code: '/-heart', emoji: '❤️' },
   like: { code: '/-strong', emoji: '👍' },
   haha: { code: ':>', emoji: '😆' },

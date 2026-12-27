@@ -14,6 +14,7 @@ from eve.backup.archive import (
     BrainSource,
     create_backup,
     create_full_backup,
+    drop_work_folders,
     latest_backup,
     prune,
 )
@@ -77,11 +78,19 @@ class BackupService:
         finally:
             os.close(fd)
 
-    def _drop_partials(self) -> None:
-        """Remove archives left half written by a run that was killed (e.g. ``docker stop``).
+    @property
+    def _places(self) -> tuple[Path, Path]:
+        """Where a run may unpack or copy what it needs for a moment."""
+        return self.backup_dir, self.settings.data_dir
 
-        Called by :meth:`create`, whose callers hold :meth:`lock`, so no other run is writing.
+    def _drop_partials(self) -> None:
+        """Remove what a run that was killed (e.g. ``docker stop``) left: half written archives,
+        folders with copied databases or an unpacked archive.
+
+        The callers of :meth:`create` and :meth:`restore_test` hold :meth:`lock`, so no other
+        run is writing.
         """
+        drop_work_folders(*self._places)
         if not self.backup_dir.is_dir():
             return
         for path in self.backup_dir.glob(".eve-backup-*.partial"):
@@ -162,7 +171,8 @@ class BackupService:
     def restore_test(self, archive: Path | None = None, actor: str = "cli") -> RestoreTestReport:
         """Restore test of ``archive`` or the newest local archive."""
         path = archive or latest_backup(self.backup_dir).path
-        report = run_restore_test(path)
+        self._drop_partials()
+        report = run_restore_test(path, places=self._places)
         self._audit(
             "backup.restore_test", report.ok, actor, file=path.name, errors=report.errors[:5]
         )
