@@ -190,8 +190,11 @@ def test_deleting_a_bot_deletes_its_list_and_sends(brain: AppState) -> None:
 # -- the limits -----------------------------------------------------------------------------
 
 
-def claim(links: Any, bot_id: str, account_id: str, chat: str, link_id: int, accepted: int = 0):
-    return links.claim(bot_id, account_id, chat, link_id, accepted=accepted)
+def claim(
+    links: Any, bot_id: str, account_id: str, chat: str, link_id: int, accepted: int = 0
+) -> tuple[str, int]:
+    why, row = links.claim(bot_id, account_id, chat, link_id, accepted=accepted)
+    return str(why), int(row)
 
 
 def test_limits_per_answer_repeat_and_day(brain: AppState) -> None:
@@ -279,6 +282,7 @@ def test_the_bot_names_a_link_and_eve_sends_it_after_the_answer(brain: AppState)
     names = {t.name for t in provider.requests[0].tools}
     assert "gui_link" in names
     system = provider.requests[0].system
+    assert system is not None
     assert "1. Mô tả công việc Editor (gửi khi: Khi ứng viên xin JD)" in system
     assert DOC1 not in system  # the bot never sees an address
     events = brain.chatbots.store.events(bot_id, kinds=("answer",))
@@ -348,7 +352,7 @@ def test_links_are_offered_only_where_allowed(
     ask(brain, bot_id, account_id, "@Nhi xin JD", channel=channel, **chat)
     for request in provider.requests:
         assert "gui_link" not in {t.name for t in request.tools}
-        assert "TÀI LIỆU CÓ THỂ GỬI LINK" not in request.system
+        assert "TÀI LIỆU CÓ THỂ GỬI LINK" not in (request.system or "")
 
 
 def test_other_bots_keep_the_rule_about_links() -> None:
