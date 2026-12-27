@@ -8,6 +8,7 @@ import {
   ClipboardPlus,
   Copy,
   Ellipsis,
+  ExternalLink,
   FileText,
   NotebookPen,
   Pencil,
@@ -27,7 +28,7 @@ import { MessageResonance, type MessageResonanceProps, ReactCorner } from '../fe
 import { PursueMessage, type PursueMessageProps, usePursue } from '../features/resonance/PursueMessage';
 import { ReadAloud, useReadAloud } from '../features/voice/ReadAloud';
 import { EveSymbol } from '../shell/Logo';
-import { copyOrSay } from '../ui/copy';
+import { copyOrSay, useCopy } from '../ui/copy';
 import { Markdown } from './Markdown';
 import { MessageError, MessageFooter, MessageReroute } from './MessageFooter';
 import { type PlanItem, PlanCard } from './PlanCard';
@@ -90,6 +91,28 @@ export interface MessageLook {
   owner: ReactNode;
 }
 
+/** Only an https address of Google Docs is drawn as a link: the server is not trusted blindly. */
+const DOC_LINK = /^https:\/\/docs\.google\.com\/document\/d\/[A-Za-z0-9_-]{10,120}\/edit(\?usp=sharing)?$/;
+
+/** "Mở Google Doc" and "Sao chép link" of a line that made a document (v0.1.35). */
+function DocLink({ url }: { url: string }) {
+  const { t } = useTranslation();
+  const [copied, copy] = useCopy();
+  if (!DOC_LINK.test(url)) return null;
+  return (
+    <>
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        <ExternalLink aria-hidden="true" />
+        {t('chat.receipts.openDoc')}
+      </a>
+      <button type="button" onClick={() => copy(url)}>
+        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        {copied ? t('chat.receipts.copied') : t('chat.receipts.copyLink')}
+      </button>
+    </>
+  );
+}
+
 /**
  * What tools changed for this answer, one line each: "Đã tạo ghi chú «…» · Hoàn tác". While the
  * answer is written the lines show without the button: the change is undone from the stored
@@ -111,6 +134,7 @@ function Receipts({
         <li key={index} className={item.undone ? 'undone' : undefined}>
           <Check aria-hidden="true" />
           <span>{item.label}</span>
+          {item.link && <DocLink url={item.link.url} />}
           {item.undone ? (
             <small>{t('chat.receipts.undone')}</small>
           ) : (

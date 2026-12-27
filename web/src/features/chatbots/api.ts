@@ -39,6 +39,7 @@ export interface Bot {
   customer_profile: boolean;
   accept_friends: boolean;
   use_guide: boolean;
+  send_links: boolean;
   judge_aliases: string[];
   judge_trainers: string[];
   account_ids: string[];
@@ -84,6 +85,7 @@ export interface BotInput {
   customer_profile?: boolean;
   accept_friends?: boolean;
   use_guide?: boolean;
+  send_links?: boolean;
   judge_aliases?: string[];
   account_ids?: string[];
 }
@@ -139,6 +141,33 @@ export const setBotEnabled = (id: string, on: boolean) =>
   request<Bot>("POST", `${base}/${id}/enabled`, { on });
 export const deleteBot = (id: string) =>
   request<null>("DELETE", `${base}/${id}`);
+/** A link of "Tài liệu gửi cho khách" (v0.1.35): the bot may send it to customers. */
+export interface BotLink {
+  id: number;
+  name: string;
+  when_text: string;
+  url: string;
+  enabled: boolean;
+}
+
+/** A Google Doc Eve made, offered when adding a link. */
+export interface MadeDoc {
+  title: string;
+  url: string;
+}
+
+export const listLinks = (id: string) =>
+  request<{ links: BotLink[]; docs: MadeDoc[] }>("GET", `${base}/${id}/links`);
+export const addLink = (id: string, body: { name: string; when_text: string; url: string }) =>
+  request<BotLink>("POST", `${base}/${id}/links`, body);
+export const updateLink = (
+  id: string,
+  linkId: number,
+  body: { name?: string; when_text?: string; enabled?: boolean },
+) => request<BotLink>("PATCH", `${base}/${id}/links/${linkId}`, body);
+export const removeLink = (id: string, linkId: number) =>
+  request<null>("DELETE", `${base}/${id}/links/${linkId}`);
+
 export const tryBot = (
   id: string,
   text: string,

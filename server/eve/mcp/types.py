@@ -93,6 +93,9 @@ class Receipt:
     #: Pictures the tool made (5D): rows as a chat message records them, shown under the
     #: answer and kept with it.
     images: tuple[dict[str, Any], ...] = ()
+    #: A page the tool made (a Google Doc, v0.1.35): ``{"title", "url"}``. The chat shows
+    #: "Mở" and "Sao chép link" under the answer; only an https address of Google is kept.
+    link: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)

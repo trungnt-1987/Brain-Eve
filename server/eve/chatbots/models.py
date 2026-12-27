@@ -17,7 +17,17 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, Index, Integer, String, Text, UniqueConstraint, false, true
+from sqlalchemy import (
+    Boolean,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from eve.core.db import Base, utcnow
@@ -75,6 +85,8 @@ class Chatbot(Base):
     #: May read Eve's own user guide to answer (off by default: only for the bot that supports
     #: Eve's own customers; the guide holds setup and admin text).
     use_guide: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: May send the links of the list "Tài liệu gửi cho khách" (v0.1.35; off by default).
+    send_links: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
@@ -291,4 +303,48 @@ class ChatbotAgentNote(Base):
     #: owner or agent.
     role: Mapped[str] = mapped_column(String(8))
     text_enc: Mapped[str] = mapped_column(Text, default="")
+    at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class ChatbotLink(Base):
+    """A Google Doc link the owner allowed one bot to send to customers (v0.1.35).
+
+    Only the owner writes it (the bot page). The bot never types a link: it names an ``id`` and
+    Eve puts the link in. ``url`` always points to the latest saved version of the document."""
+
+    __tablename__ = "chatbot_links"
+    __table_args__ = (
+        UniqueConstraint("bot_id", "file_id", name="uq_chatbot_link"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[str] = mapped_column(ForeignKey("chatbots.id", ondelete="CASCADE"), index=True)
+    #: What the owner calls it (the bot sees it too).
+    name: Mapped[str] = mapped_column(String(100))
+    #: When the bot should send it: "khi ứng viên xin mô tả công việc".
+    when_text: Mapped[str] = mapped_column(String(300), default="")
+    #: The link as Eve sends it (docs.google.com or drive.google.com only).
+    url: Mapped[str] = mapped_column(String(400))
+    #: The id inside the link: one document is listed once per bot.
+    file_id: Mapped[str] = mapped_column(String(120))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class ChatbotLinkSend(Base):
+    """One link sent in one chat: the limits (no repeat in 10 minutes, 10 a day) read it."""
+
+    __tablename__ = "chatbot_link_sends"
+    __table_args__ = (
+        Index("ix_chatbot_link_sends_chat", "bot_id", "account_id", "chat_id", "at"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bot_id: Mapped[str] = mapped_column(String(16))
+    account_id: Mapped[str] = mapped_column(String(16))
+    chat_id: Mapped[str] = mapped_column(String(128))
+    #: Kept when the owner removes the link from the list, so the day's count stays true.
+    link_id: Mapped[int] = mapped_column(Integer)
     at: Mapped[datetime] = mapped_column(default=utcnow)

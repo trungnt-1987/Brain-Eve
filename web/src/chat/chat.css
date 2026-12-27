@@ -397,6 +397,8 @@
 .cx-receipts small { color: var(--muted); }
 .cx-receipts button { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-hair) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-full); background: transparent; color: var(--brand); font: inherit; font-size: var(--fs-md); cursor: pointer; }
 .cx-receipts button svg { width: 13px; height: 13px; }
+.cx-receipts a { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-hair) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-full); color: var(--brand); font-size: var(--fs-md); text-decoration: none; }
+.cx-receipts a svg { width: 13px; height: 13px; }
 .cx-receipts button:disabled { opacity: 0.6; cursor: default; }
 .cx-composer-box { position: relative; display: flex; flex-direction: row; align-items: flex-end; gap: var(--sp-2); padding: var(--sp-1h); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow); }
 .cx-composer-box:focus-within { border-color: var(--brand-strong); }

@@ -73,3 +73,39 @@ describe('bubbles in a Trợ lý chat', () => {
     expect(onPursue).toHaveBeenCalled();
   });
 });
+
+describe('the line of a Google Doc Eve made (v0.1.35)', () => {
+  const URL = 'https://docs.google.com/document/d/abcdefghijklmnopqrstuvwxyz0123/edit?usp=sharing';
+  const made = (url: string) =>
+    ({
+      ...ANSWER,
+      meta: { receipts: [{ tool: 'document_create', label: 'Đã tạo Google Doc «Thư mời»', link: { title: 'Thư mời', url } }] },
+    }) as unknown as ChatMessage;
+
+  it('opens it in a new tab and copies the link', async () => {
+    const user = userEvent.setup();
+    const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    render(
+      <MemoryRouter>
+        <MessageView message={made(URL)} locale="vi" busy={false} look={LOOK} />
+      </MemoryRouter>,
+    );
+    const open = screen.getByRole('link', { name: 'Mở Google Doc' });
+    expect(open).toHaveAttribute('href', URL);
+    expect(open).toHaveAttribute('target', '_blank');
+    expect(open).toHaveAttribute('rel', expect.stringContaining('noopener'));
+    await user.click(screen.getByRole('button', { name: 'Sao chép link' }));
+    expect(copied).toHaveBeenCalledWith(URL);
+  });
+
+  it('draws no link for an address that is not a Google Doc', () => {
+    render(
+      <MemoryRouter>
+        <MessageView message={made('javascript:alert(1)')} locale="vi" busy={false} look={LOOK} />
+        <MessageView message={made('https://evil.example/document/d/abcdefghijk/edit')} locale="vi" busy={false} look={LOOK} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('link', { name: 'Mở Google Doc' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sao chép link' })).toBeNull();
+  });
+});

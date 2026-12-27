@@ -81,7 +81,7 @@ export type ServerEvent =
       attempts?: number;
     }
   /** A tool changed something; "Hoàn tác" shows once the answer is stored (v0.0.3 B3). */
-  | { type: 'receipt'; id: string; tool: string; label: string }
+  | { type: 'receipt'; id: string; tool: string; label: string; link?: { title: string; url: string } | null }
   /** A picture a tool drew for this answer (5D). */
   | { type: 'image'; id: string; image: ChatAttachment }
   /** The answer claims a memory change that no tool made (v0.0.3 Đợt 5, L43). */

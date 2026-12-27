@@ -5,6 +5,24 @@ import i18n from "../../i18n";
 
 const vi = {
   chatbots: {
+    links: {
+      title: "Tài liệu gửi cho khách",
+      hint: "Bot chỉ gửi được link của các tài liệu Google trong danh sách này. Mỗi câu trả lời gửi tối đa 2 link, cùng một link không gửi lại cho một khách trong 10 phút, tối đa 10 link mỗi khách mỗi ngày. Khách luôn nhận bản mới nhất của tài liệu.",
+      off: "Bot chưa gửi link: cần bật “Cho bot gửi link tài liệu cho khách” và mức Được ghi trở lên rồi lưu.",
+      none: "Chưa có tài liệu nào.",
+      open: "Mở tài liệu",
+      enabled: "Cho gửi",
+      remove: "Xoá {{name}} khỏi danh sách",
+      removeShort: "Xoá",
+      removeConfirm: "Xoá “{{name}}” khỏi danh sách? Bot sẽ không gửi link này nữa. Tài liệu trên Google không bị xoá.",
+      pick: "Chọn tài liệu Eve đã tạo",
+      pickNone: "Chọn…",
+      url: "Địa chỉ tài liệu Google",
+      name: "Tên tài liệu (bot cũng thấy tên này)",
+      when: "Gửi khi nào",
+      whenExample: "Khi khách xin mô tả công việc",
+      add: "Thêm vào danh sách",
+    },
     tabs: "Các phần của Chatbot",
     tab: {
       inbox: "Hội thoại",
@@ -435,6 +453,9 @@ const vi = {
       useGuide: "Dùng tài liệu hướng dẫn Eve để trả lời",
       useGuideHint:
         "Chỉ bật cho chatbot hỗ trợ khách hàng của chính sản phẩm Eve. Tài liệu có nội dung cài đặt và quản trị nên không bật cho bot khác.",
+      sendLinks: "Cho bot gửi link tài liệu cho khách",
+      sendLinksHint:
+        "Chỉ gửi link trong danh sách Tài liệu gửi cho khách, ở chat riêng trên Messenger và Zalo cá nhân. Cần mức Được ghi trở lên.",
       skipLabels: "Nhãn Zalo bot không tham gia",
       skipHint: "Bot không trả lời các cuộc chat có nhãn đã chọn.",
       skipLabelsNone:
@@ -603,6 +624,24 @@ const vi = {
 
 const en = {
   chatbots: {
+    links: {
+      title: "Documents for customers",
+      hint: "The bot can only send links of the Google documents in this list. At most 2 links per answer, the same link is not sent again to one customer within 10 minutes, at most 10 links per customer per day. Customers always get the latest version of a document.",
+      off: "The bot sends no links yet: turn on “Let the bot send document links to customers”, use the level Được ghi or higher, then save.",
+      none: "No document yet.",
+      open: "Open the document",
+      enabled: "May send",
+      remove: "Remove {{name}} from the list",
+      removeShort: "Remove",
+      removeConfirm: "Remove “{{name}}” from the list? The bot will not send this link any more. The document in Google is not deleted.",
+      pick: "Pick a document Eve made",
+      pickNone: "Pick…",
+      url: "Address of the Google document",
+      name: "Name of the document (the bot sees it too)",
+      when: "When to send it",
+      whenExample: "When a customer asks for the job description",
+      add: "Add to the list",
+    },
     tabs: "Chatbot sections",
     tab: {
       inbox: "Conversations",
@@ -1034,6 +1073,9 @@ const en = {
       useGuide: "Use the Eve guide to answer",
       useGuideHint:
         "Turn on only for the chatbot that supports customers of the Eve product itself. The guide covers setup and administration, so leave it off for any other bot.",
+      sendLinks: "Let the bot send document links to customers",
+      sendLinksHint:
+        "Only links from the list Documents for customers, in private chats on Messenger and Zalo personal. Needs the level Được ghi or higher.",
       skipLabels: "Zalo labels the bot stays out of",
       skipHint: "The bot does not answer chats that have a chosen label.",
       skipLabelsNone:

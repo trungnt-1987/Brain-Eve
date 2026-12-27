@@ -5,6 +5,19 @@
 
 ## [Unreleased]
 
+## [0.1.35] - 2026-12-27
+
+Eve tạo được Google Doc và chatbot gửi link tài liệu cho khách. Có đổi cơ sở dữ liệu (thêm bảng, tự chạy khi cập nhật). Chi tiết ở [docs/release/v0.1.35.md](docs/release/v0.1.35.md).
+
+### Thêm
+
+- **Tạo Google Doc từ chat.** Eve soạn văn bản (thư, đơn, mô tả công việc, báo cáo, công văn) rồi tạo Google Doc trong thư mục **Eve** của Google Drive. Ai có link chỉ xem được; có thể để riêng tư. Dưới câu trả lời có nút **Mở Google Doc** và **Sao chép link**. Chưa nối Google thì Eve nhắc một lần và chỉ đường nối.
+- **Chatbot gửi link tài liệu cho khách** (Messenger và Zalo cá nhân, chat riêng). Mục **Tài liệu gửi cho khách** của từng bot do chủ chỉnh; công tắc **Cho bot gửi link tài liệu cho khách**; tối đa 2 link mỗi câu trả lời, không gửi lại một link trong 10 phút, tối đa 10 link mỗi khách mỗi ngày. Bot chỉ chọn tài liệu theo số, không tự viết link.
+
+### Không thay đổi
+
+- Không thêm thư viện, không đổi bộ cài Windows và ảnh Docker. Phần xuất PDF và Word đã huỷ theo yêu cầu.
+
 ## [0.1.34] - 2026-12-27
 
 Bản rà soát toàn bộ mã nguồn: sửa lỗi, tăng bảo mật, chạy nhẹ hơn. Có đổi cơ sở dữ liệu (thêm chỉ mục, tự chạy khi cập nhật). Chi tiết ở [docs/release/v0.1.34.md](docs/release/v0.1.34.md).

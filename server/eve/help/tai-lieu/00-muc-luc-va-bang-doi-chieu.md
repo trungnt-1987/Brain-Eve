@@ -1,6 +1,6 @@
 # 00. Mục lục, cách dùng bộ tài liệu và bảng đối chiếu tên menu
 
-Bộ tài liệu hỗ trợ người dùng Eve (Eve Brain). Phiên bản áp dụng: v0.1.34. Ngôn ngữ chính: tiếng Việt; có bảng đối chiếu tên menu tiếng Việt và tiếng Anh. Từ khoá: Eve, Eve Brain, mục lục, tên menu, English menu, giao diện tiếng Anh, version, phiên bản.
+Bộ tài liệu hỗ trợ người dùng Eve (Eve Brain). Phiên bản áp dụng: v0.1.35. Ngôn ngữ chính: tiếng Việt; có bảng đối chiếu tên menu tiếng Việt và tiếng Anh. Từ khoá: Eve, Eve Brain, mục lục, tên menu, English menu, giao diện tiếng Anh, version, phiên bản.
 
 ## Cách tổ chức bộ tài liệu
 
@@ -22,6 +22,7 @@ Tài liệu viết cho bản Eve ghi ở dòng "Phiên bản áp dụng" đầu 
 Từ khoá: sidebar, menu, thanh bên, English, tên menu, nhóm menu, Overview, Chat, Tasks, Notifications, Eve Store.
 Giao diện Eve có tiếng Việt và English (nút VI/EN ở chân thanh bên). Đối chiếu (Việt = English), theo đúng thứ tự trên thanh bên. Bốn mục đứng riêng ở trên cùng: Tổng quan = Overview; Trò chuyện = Chat; Second Brain = Second Brain; Tệp tin = Files.
 Nhóm "Công việc" = Work gồm Dự án = Projects, Nhiệm vụ = Tasks, Cuộc họp = Meetings, Việc định kỳ = Recurring work. Nhóm "Trợ lý AI" = AI assistants gồm Trợ lý = Assistants, Team = Teams, Chatbot = Chatbot, Kỹ năng = Skills, Tự học = Self-learning. Nhóm "Kết nối" = Connections gồm Kết nối MCP = MCP connections, Kênh nhắn tin = Messaging channels, Webhook = Webhooks, Eve Store = Eve Store.
+Trong Chatbot, mục sửa bot có: Cho bot gửi link tài liệu cho khách = Let the bot send document links to customers; Tài liệu gửi cho khách = Documents for customers. Dưới câu trả lời của Eve khi tạo Google Doc có hai nút: Mở Google Doc = Open Google Doc; Sao chép link = Copy link.
 Ngoài các nhóm: Thông báo = Notifications (nút chuông), Phê duyệt = Approvals (nút hình khiên), Cài đặt hệ thống = System settings (cuối thanh bên).
 
 ### Tên các mục trong Cài đặt bằng tiếng Việt và tiếng Anh là gì?

@@ -74,6 +74,21 @@ Với `/goal`, Model chỉ *đề xuất* "xong hay chưa"; **việc có chạy 
 ngoài (gửi tin Zalo, gọi web). Mức trên máy chủ (`EVE_CHAT_TOOLS_ENABLED`, `EVE_TOOLS_DEFAULT_MODE`)
 có thể giới hạn thêm; xem [tools/huong-dan-cong-cu.md](../tools/huong-dan-cong-cu.md).
 
+## Tạo Google Doc từ nội dung Eve soạn
+
+Nhờ Eve soạn một văn bản (thư mời, đơn, mô tả công việc, báo cáo, công văn) rồi nói "tạo Google Doc". Eve dựng văn bản theo mẫu rồi tạo một Google Doc trong thư mục **Eve** của Google Drive của chính bạn. Dưới câu trả lời có dòng **Đã tạo Google Doc «…»** với hai nút **Mở Google Doc** và **Sao chép link**.
+
+| Điều cần biết | Chi tiết |
+|---|---|
+| Điều kiện | Đã nối Google Workspace và bật **Google Drive**: Kết nối MCP > Đang kết nối > Google Workspace. Chưa nối thì Eve nhắc một lần trong câu trả lời và chỉ đường nối |
+| Mẫu | Mặc định, thư, đơn, mô tả công việc, báo cáo, công văn. Nói rõ mẫu muốn dùng |
+| Ai xem được | Mặc định ai có link chỉ xem, không sửa. Nói "để riêng tư" nếu không muốn chia sẻ |
+| Sửa văn bản | Nhờ Eve sửa rồi tạo bản mới. Muốn chỉnh tay thì mở tài liệu trong Google Docs |
+| Ảnh | Chưa đưa ảnh vào tài liệu. Bảng có thể lệch nhẹ: mở tài liệu để chỉnh |
+| Sau khi Eve đọc nội dung từ bên ngoài | Eve hỏi bạn trước khi tạo (trang web hoặc thư có thể chứa lời dụ) |
+
+Muốn chatbot gửi link này cho khách: xem [16-chatbot.md](16-chatbot.md), mục **Tài liệu gửi cho khách**.
+
 ## Lưu ý
 
 - Nội dung tệp đính kèm, trang web và thư mục `sources/` được Eve coi là dữ liệu của bên thứ ba, không phải lệnh (ảnh do chính người dùng gửi thì không). Sau khi đọc chúng, công cụ gửi dữ liệu ra ngoài hỏi lại, trừ khi cuộc trò chuyện đặt **Toàn quyền**.

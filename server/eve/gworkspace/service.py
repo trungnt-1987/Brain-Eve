@@ -70,6 +70,16 @@ AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105  # nosec B105 - an address
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
+DRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files"
+DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
+DOC_MIME = "application/vnd.google-apps.document"
+FOLDER_MIME = "application/vnd.google-apps.folder"
+#: The folder Eve makes and the mark that tells it apart from a folder of the owner's own.
+DOC_FOLDER = "Eve"
+_FILE_ID = re.compile(r"[A-Za-z0-9_-]{10,120}")
+MAX_DOC_BYTES = 5 * 1024 * 1024
+#: One call to Drive: four of them (folder, folder, upload, share) stay inside the tool's limit.
+DRIVE_TIMEOUT = 25.0
 PREFIX = "google"
 MAX_ACCOUNTS = 5
 GRANT_TTL = 600.0
@@ -102,6 +112,19 @@ class Account:
     connected_at: str
     #: Google no longer accepts the refresh token: the owner signs in again.
     expired: bool = False
+
+
+@dataclass(frozen=True)
+class CreatedDoc:
+    """A Google Doc Eve made."""
+
+    file_id: str
+    url: str
+    #: Anyone with the link can read it (False when the owner asked for private or Google refused).
+    shared: bool
+    folder: str
+    #: Why it is not shared although the owner asked for it (empty otherwise).
+    note: str = ""
 
 
 @dataclass
@@ -577,6 +600,179 @@ class GoogleWorkspace:
             return "mail_api"
         return "no_answer" if code >= 500 else "refused"
 
+    # -- Google Docs made by Eve (v0.1.35) ----------------------------------------------------
+
+    def doc_accounts(self) -> list[str]:
+        """Accounts that may keep a document: signed in, Drive (or Docs) switched on."""
+        return [
+            a.email
+            for a in self._load().accounts
+            if not a.expired and ({"drive", "docs"} & set(a.services))
+        ]
+
+    async def _drive(
+        self,
+        email: str,
+        method: str,
+        url: str,
+        *,
+        params: dict[str, str] | None = None,
+        json_body: dict[str, Any] | None = None,
+        content: bytes | None = None,
+        content_type: str = "",
+    ) -> httpx.Response:
+        """One call to Google Drive with the owner's token; one retry when the token is stale."""
+        token = await self._access_token(email)
+        for last in (False, True):
+            headers = {"Authorization": f"Bearer {token}"}
+            if content_type:
+                headers["Content-Type"] = content_type
+            try:
+                async with httpx.AsyncClient(
+                    transport=self._transport,
+                    timeout=DRIVE_TIMEOUT,
+                    follow_redirects=False,
+                    verify=shared_tls(),
+                ) as client:
+                    response = await client.request(
+                        method,
+                        url,
+                        params=params,
+                        json=json_body,
+                        content=content,
+                        headers=headers,
+                    )
+            except httpx.HTTPError as exc:
+                logger.warning("drive: no answer (%s)", type(exc).__name__)
+                raise ToolError(_DRIVE_OFF) from None
+            if response.status_code != 401:
+                return response
+            if last:
+                raise ToolError(_REFUSED.format(email=email))
+            token = await self._access_token(email, rejected=token)
+        raise ToolError(_DRIVE_OFF)  # pragma: no cover - the loop always returns or raises
+
+    @staticmethod
+    def _drive_failed(response: httpx.Response) -> ToolError:
+        """What the owner needs to hear for a refusal of Google Drive."""
+        code = response.status_code
+        body = response.text[:2000]
+        logger.warning("drive: refused (%s)", code)
+        if code == 403 and ("accessNotConfigured" in body or "SERVICE_DISABLED" in body):
+            return ToolError(_DRIVE_API_OFF)
+        if code == 403 and ("insufficientPermissions" in body or "SCOPE_INSUFFICIENT" in body):
+            return ToolError(_DRIVE_SCOPE)
+        if code == 403 and "storageQuotaExceeded" in body:
+            return ToolError("Google Drive của tài khoản này đã đầy. Cần xoá bớt tệp rồi thử lại.")
+        if code == 429 or (code == 403 and "imitExceeded" in body):
+            return ToolError("Google đang giới hạn số lần gọi. Chờ vài phút rồi thử lại.")
+        if code >= 500:
+            return ToolError(_DRIVE_OFF)
+        return ToolError(f"Google Drive từ chối yêu cầu (mã {code}).")
+
+    async def _doc_folder(self, email: str, name: str) -> str:
+        """The id of the folder Eve keeps its documents in; made when it is not there yet.
+
+        ``drive.file`` only shows files Eve made, so the folder is looked up by the mark Eve put
+        on it, and never a folder of the owner's own with the same name."""
+        safe = name.replace("\\", "\\\\").replace("'", "\\'")
+        query = (
+            f"name = '{safe}' and mimeType = '{FOLDER_MIME}' and trashed = false "
+            "and appProperties has { key='eve' and value='docs' }"
+        )
+        found = await self._drive(
+            email,
+            "GET",
+            DRIVE_FILES_URL,
+            params={"q": query, "fields": "files(id)", "pageSize": "1", "spaces": "drive"},
+        )
+        if found.status_code >= 300:
+            raise self._drive_failed(found)
+        files = found.json().get("files") or []
+        if files and _FILE_ID.fullmatch(str(files[0].get("id", ""))):
+            return str(files[0]["id"])
+        made = await self._drive(
+            email,
+            "POST",
+            DRIVE_FILES_URL,
+            params={"fields": "id"},
+            json_body={"name": name, "mimeType": FOLDER_MIME, "appProperties": {"eve": "docs"}},
+        )
+        if made.status_code >= 300:
+            raise self._drive_failed(made)
+        folder_id = str(made.json().get("id", ""))
+        if not _FILE_ID.fullmatch(folder_id):
+            raise ToolError(_DRIVE_OFF)
+        return folder_id
+
+    async def create_doc(
+        self,
+        email: str,
+        title: str,
+        html: str,
+        *,
+        folder: str = DOC_FOLDER,
+        share: bool = True,
+    ) -> CreatedDoc:
+        """Make a Google Doc from finished HTML (Google converts it) in the folder "Eve".
+
+        ``share``: anyone with the link may read it (never edit). When Google refuses to share
+        (a workspace rule), the document stays private and ``note`` says so.
+        Raises ``ToolError`` with a sentence the owner can act on."""
+        if email not in self.doc_accounts():
+            raise ToolError(_NO_DRIVE)
+        data = html.encode("utf-8")
+        if not data or len(data) > MAX_DOC_BYTES:
+            raise ToolError("Nội dung tài liệu trống hoặc quá lớn (tối đa 5 MB).")
+        name = " ".join("".join(c for c in title if c.isprintable()).split())[:150]
+        folder_name = " ".join("".join(c for c in folder if c.isprintable()).split())[:80]
+        folder_id = await self._doc_folder(email, folder_name or DOC_FOLDER)
+        boundary = "eve" + secrets.token_hex(16)
+        meta = json.dumps(
+            {"name": name or "Tài liệu Eve", "mimeType": DOC_MIME, "parents": [folder_id]},
+            ensure_ascii=False,
+        ).encode()
+        body = b"".join(
+            (
+                f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".encode(),
+                meta,
+                f"\r\n--{boundary}\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n".encode(),
+                data,
+                f"\r\n--{boundary}--".encode(),
+            )
+        )
+        made = await self._drive(
+            email,
+            "POST",
+            DRIVE_UPLOAD_URL,
+            params={"uploadType": "multipart", "fields": "id"},
+            content=body,
+            content_type=f"multipart/related; boundary={boundary}",
+        )
+        if made.status_code >= 300:
+            raise self._drive_failed(made)
+        file_id = str(made.json().get("id", ""))
+        if not _FILE_ID.fullmatch(file_id):
+            raise ToolError(_DRIVE_OFF)
+        shared, note = False, ""
+        if share:
+            granted = await self._drive(
+                email,
+                "POST",
+                f"{DRIVE_FILES_URL}/{file_id}/permissions",
+                params={"fields": "id"},
+                json_body={"role": "reader", "type": "anyone", "allowFileDiscovery": False},
+            )
+            shared = granted.status_code < 300
+            if not shared:
+                logger.warning("drive: sharing refused (%s)", granted.status_code)
+                note = (
+                    "Google không cho chia sẻ bằng link (có thể quản trị viên tên miền đã chặn). "
+                    "Tài liệu đang để riêng tư."
+                )
+        url = f"https://docs.google.com/document/d/{file_id}/edit?usp=sharing"
+        return CreatedDoc(file_id, url, shared, folder_name or DOC_FOLDER, note)
+
     # -- tools -------------------------------------------------------------------------------
 
     async def refresh_tools(self) -> None:
@@ -699,6 +895,19 @@ class GoogleWorkspace:
 _SIGN_IN_AGAIN = (
     "the Google sign-in of {email} is no longer valid. Tell the owner to sign in again in "
     "Kết nối MCP > Đang kết nối > Google Workspace."
+)
+_NO_DRIVE = (
+    "Chưa có tài khoản Google nào bật Google Drive. Mở Kết nối MCP > Đang kết nối > Google "
+    "Workspace, bật Google Drive rồi đăng nhập lại để Eve tạo được Google Doc."
+)
+_DRIVE_OFF = "Không nối được Google Drive lúc này. Thử lại sau ít phút."
+_DRIVE_API_OFF = (
+    "Google Drive API chưa được bật trong dự án Google Cloud của chủ. Bật Google Drive API tại "
+    "APIs & Services > Library rồi thử lại."
+)
+_DRIVE_SCOPE = (
+    "Tài khoản Google chưa cấp quyền tạo tệp trên Drive. Đăng nhập lại trong Kết nối MCP > Đang "
+    "kết nối > Google Workspace và tick quyền Drive."
 )
 _REFUSED = (
     "Google refuses the sign-in of {email}. The OAuth client may lack 'Use this client for an "

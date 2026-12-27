@@ -76,6 +76,7 @@ from eve.core.log import redact_text
 from eve.core.notify_policy import NotifyPolicy, describe, digest_text
 from eve.desktop.helpers import Helpers
 from eve.desktop.host import Desktop
+from eve.documents.tool import DocumentTools
 from eve.files.area import FileArea
 from eve.github.oauth import DeviceFlow
 from eve.github.service import GitHubService
@@ -1188,6 +1189,8 @@ class AppState:
         )
         tooling.hub.add_provider(direct)
         # Notes, tasks and reminders from a chat (v0.0.3 B3), each with "Hoàn tác".
+        # A Google Doc from text Eve wrote (v0.1.35), kept in the owner's own Drive.
+        tooling.hub.register(DocumentTools(google, db, audit).tool())
         brain_tools = BrainTools(brain, jobs)
         brain_tools.scope = scope.view
         brain_tools.direct_wiki = direct.enabled

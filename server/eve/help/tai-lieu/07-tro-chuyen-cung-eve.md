@@ -1,6 +1,6 @@
 # 07. Trò chuyện cùng Eve
 
-Cách hỏi Eve trong ứng dụng: màn hình Trò chuyện, gửi tệp và ảnh, tạo ảnh, nói bằng micro, nghe đọc to, quyền công cụ, hoàn tác thay đổi. Phiên bản áp dụng: v0.1.34. Từ khoá: Trò chuyện, chat, Cuộc trò chuyện mới, đính kèm file, tạo ảnh, micro, đọc to, Hoàn tác, quyền công cụ, An toàn, Toàn quyền, Chỉ đọc, Tắt công cụ.
+Cách hỏi Eve trong ứng dụng: màn hình Trò chuyện, gửi tệp và ảnh, tạo ảnh, nói bằng micro, nghe đọc to, quyền công cụ, hoàn tác thay đổi. Phiên bản áp dụng: v0.1.35. Từ khoá: Trò chuyện, chat, Cuộc trò chuyện mới, đính kèm file, tạo ảnh, micro, đọc to, Hoàn tác, quyền công cụ, An toàn, Toàn quyền, Chỉ đọc, Tắt công cụ.
 
 ## Màn hình Trò chuyện
 
@@ -51,6 +51,10 @@ Nút "+" có 11 dòng: Đính kèm file, Tạo ảnh, Ghim thư mục làm việ
 ### Lệnh /plan và /goal trong chat là gì?
 Từ khoá: /plan, /goal, lệnh gạch chéo, kế hoạch, mục tiêu, làm tiếp tự động, Tắt mục tiêu.
 Gõ "/" ở đầu ô nhập để mở danh sách lệnh. /plan kèm việc cần làm là một lượt chỉ đọc: các công cụ ghi không được đưa cho Model, Eve đưa ra kế hoạch ngắn và hỏi có làm theo không; đồng ý ở tin sau thì Eve mới làm thật. /goal kèm mục tiêu cụ thể: Eve làm từng vòng, tối đa 5 vòng, tự kiểm tra xem đã đạt chưa rồi mới làm tiếp (đúng quyền đã cấp); Model chỉ đề xuất xong hay chưa, việc chạy tiếp do Eve quyết. Dừng khi đạt, bị chặn, cần hỏi chủ, hai vòng thiếu y hệt nhau hoặc hết vòng. Thanh phía trên ô nhập có nút "Tắt mục tiêu" (/goal clear cũng tắt); vòng tự động chỉ chạy khi cuộc trò chuyện đó đang mở.
+
+### Nhờ Eve soạn một văn bản rồi tạo Google Doc thế nào?
+Từ khoá: Google Doc, tạo Google Doc, soạn văn bản, thư mời, đơn, mô tả công việc, JD, báo cáo, công văn, link tài liệu, Google Drive, Sao chép link.
+Nhờ Eve soạn nội dung (thư, đơn, mô tả công việc, báo cáo, công văn) rồi nói "tạo Google Doc". Eve dùng công cụ document_create: dựng văn bản theo mẫu (mặc định, thư, đơn, mô tả công việc, báo cáo, công văn) và tạo một Google Doc trong thư mục "Eve" của Google Drive của chính người dùng. Mặc định ai có link chỉ xem được, không sửa được; muốn để riêng thì nói "để riêng tư". Dưới câu trả lời có dòng "Đã tạo Google Doc «…»" với nút Mở Google Doc và Sao chép link. Muốn sửa văn bản, nhờ Eve sửa rồi tạo bản mới. Điều kiện: đã nối Google Workspace và bật Google Drive ở Kết nối MCP > Đang kết nối > Google Workspace. Chưa nối thì Eve nhắc một lần ngay trong câu trả lời và chỉ đường nối. Ảnh trong nội dung chưa được đưa vào Google Doc; bảng có thể lệch nhẹ nên mở tài liệu để chỉnh nếu cần. Công cụ này ở mức An toàn nên chạy không hỏi, kể cả khi tài liệu được chia sẻ bằng link; muốn chắc thì nói "để riêng tư". Mỗi giờ tạo tối đa 20 tài liệu. Trong Chat, sau khi Eve đọc nội dung từ bên ngoài (trang web, thư) thì Eve hỏi chủ trước khi tạo. Trong Team, Trợ lý cũng dùng được công cụ này; Team ở chế độ hỏi thì hỏi chủ, Team ở chế độ tự động thì chạy luôn và chỉ ghi nhận.
 
 ### Biến câu trả lời thành ghi chú hoặc việc cần làm thế nào?
 Từ khoá: lưu thành ghi chú, tạo việc, Mở thẻ, từ chat sang nhiệm vụ.
